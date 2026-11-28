@@ -21,7 +21,7 @@
 	- [5. Styling Individual Lyric Lines](#5-styling-individual-lyric-lines)
 		- [Base Structure](#base-structure)
 		- [Base Styling for Each Lyric](#base-styling-for-each-lyric)
-		- [Activating a Lyric](#activating-a-lyric)
+		- [Styling the Sung Line](#styling-the-sung-line)
 		- [Styling Each Word](#styling-each-word)
 		- [Applying the Wobble Animation](#applying-the-wobble-animation)
 		- [Implementing the Swipe (Karaoke) Transition](#implementing-the-swipe-karaoke-transition)
@@ -98,11 +98,12 @@ If you're new to CSS, don't worry! This guide will walk you through the main com
 > [!IMPORTANT]
 > **Lyrics are drawn on a canvas.** Better Lyrics renders lyrics with braccato's WebGL renderer. The lyric lines are still in the page, laid out but invisible, and a canvas draws them.
 >
-> - **Still works:** the `--blyrics-*` variables, the comment knobs, selectors that scope those variables (such as `[data-agent="v2"]`), and layout properties like `font-*`, `letter-spacing` and `text-align`.
-> - **No longer shows:** paint on lines and words (`opacity`, `filter`, `transform`, `color`, shadows, backgrounds, animations and transitions, `::before`/`::after`, `:hover`). Variables stand in for the common cases: the hovered line's look (`--blyrics-line-hover-*`), the other lines while browsing (`--blyrics-line-opacity-browsing`), saturation and brightness by distance, sung-word opacity and the word lift (`--blyrics-word-past-opacity`, `--blyrics-word-rest-transform`), text shadows (`--blyrics-text-shadow`, `--blyrics-active-text-shadow`, `--blyrics-line-hover-text-shadow`), boxes behind lines (`--blyrics-line-bg-color`, `--blyrics-line-border-color`), the instrumental icon (`--blyrics-instrumental-icon`) and the no-lyrics message (`--blyrics-no-lyrics-text`, `--blyrics-no-lyrics-icon`). See [the theme guide](STYLING-SKILL.md#effects).
-> - **Never set:** `.blyrics--active`, `.blyrics--animating`, `.blyrics--paused` and `[data-word-state]`.
+> - **Still works:** the `--blyrics-*` variables, the comment knobs (including the `blyrics-line-scroll-*` timings), selectors that scope those variables (such as `[data-agent="v2"]`), and layout properties like `font-*`, `letter-spacing`, padding and margins on lines and translations, and `text-align`, which lines follow at any specificity.
+> - **Read back:** a few paint properties are drawn as before: the romanization's `background` (`background: none` removes its box), the `color` and `opacity` of translations and romanizations, a `.blyrics--instrumental-icon` rule's size, `--blyrics-glow-color` on a word's `::after`, and the credits' `color`.
+> - **No longer shows:** other paint on lines and words (`opacity`, `filter`, `transform`, `color`, shadows, backgrounds, animations and transitions, `::before`/`::after`, `:hover`). Variables stand in for the common cases: the sung line's look (`--blyrics-active-scale`, `--blyrics-active-text-shadow`, `--blyrics-line-active-bg-color`, `--blyrics-line-active-border-color`, `--blyrics-translated-active-color`, `--blyrics-romanized-active-color`), the hovered line's look (`--blyrics-line-hover-*`), the other lines while browsing (`--blyrics-line-opacity-browsing`), saturation and brightness by distance, sung-word opacity and the word lift (`--blyrics-word-past-opacity`, `--blyrics-word-rest-transform`), text shadows (`--blyrics-text-shadow`, `--blyrics-active-text-shadow`, `--blyrics-line-hover-text-shadow`), boxes behind lines (`--blyrics-line-bg-color`, `--blyrics-line-border-color`), the instrumental icon (`--blyrics-instrumental-icon`, `--blyrics-instrumental-pulse-*`, `--blyrics-instrumental-idle-opacity`) and the no-lyrics message (`--blyrics-no-lyrics-text`, `--blyrics-no-lyrics-icon`). See [the theme guide](STYLING-SKILL.md#effects).
+> - **Never set:** `.blyrics--active`, `.blyrics--animating`, `.blyrics--paused` and `[data-word-state]`. [Styling the Sung Line](#styling-the-sung-line) lists what replaces rules keyed off them.
 >
-> Sections 5 and 6 below still describe the old DOM renderer in places. Fading and blurring lines around the sung one is now `--blyrics-line-opacity[-before|-after]` and `--blyrics-line-blur[-before|-after]`, lists of values for the sung line and then 1, 2, 3… lines away (see [the theme guide](STYLING-SKILL.md#effects)). Run `npx create-bl-theme@beta migrate --write` to convert an older theme. If your design needs an effect that has no variable, ask in the [Better Lyrics Discord](https://discord.gg/UsHE3d5fWF) so it can be added to the renderer.
+> Fading and blurring lines around the sung one is now `--blyrics-line-opacity[-before|-after]` and `--blyrics-line-blur[-before|-after]`, lists of values for the sung line and then 1, 2, 3… lines away (see [the theme guide](STYLING-SKILL.md#effects)). Run `npx create-bl-theme@beta migrate --write` to convert an older theme. If your design needs an effect that has no variable, ask in the [Better Lyrics Discord](https://discord.gg/UsHE3d5fWF) so it can be added to the renderer.
 
 ## 2. Understanding the CSS Structure
 
@@ -207,7 +208,7 @@ These custom properties allow for easy customization of colors, sizes, and other
 
 ### Animations
 
-JavaScript controls animation timing with the Web Animations API, but the visual values are CSS variables.
+The renderer times every animation itself, and the visual values are CSS variables.
 
 | Variable                                      | Default Value                     | Description                                                                                  |
 | --------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -262,26 +263,14 @@ JavaScript controls animation timing with the Web Animations API, but the visual
 | `--blyrics-instrumental-wave-path-low`        | `path("M -4 3 Q 1 4 5 3 ...")`    | Wave surface at the bottom of its oscillation                                                |
 | `--blyrics-instrumental-wave-oscillation-duration` | `1.25s`                    | Duration of each instrumental wave surface oscillation loop                                   |
 | `--blyrics-instrumental-wave-oscillation-easing` | `ease-in-out`                  | Easing for the instrumental wave surface oscillation                                          |
-| `--blyrics-line-scroll-duration`              | `750ms`                          | Per-line scroll-triggered translate animation duration                              |
-| `--blyrics-line-scroll-above-duration`        | `calc(750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 1) * 10ms)` | Duration for lines above the active line; can use line-scroll input variables       |
-| `--blyrics-line-scroll-below-duration`        | `calc(750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 1, 2.71828) * 80ms + var(--blyrics-line-scroll-abs-relative-index) * 20ms)` | Duration for lines below the active line; can use line-scroll input variables      |
-| `--blyrics-line-scroll-timing-function`       | Same as `--blyrics-lyric-scroll-timing-function` | Per-line scroll-triggered translate animation easing                              |
-| `--blyrics-line-scroll-start-easing`          | `--blyrics-line-scroll-timing-function` | Easing attached to the start keyframe                                               |
-| `--blyrics-line-scroll-end-easing`            | `linear`                          | Easing attached to the end keyframe                                                           |
-| `--blyrics-line-scroll-relative-index`        | Set by JS                         | Relative line index during line-scroll animation; active line is `0`, below lines are positive |
-| `--blyrics-line-scroll-abs-relative-index`    | Set by JS                         | Absolute value of `--blyrics-line-scroll-relative-index`                                      |
-| `--blyrics-line-scroll-side`                  | Set by JS                         | Direction-aware side used for side-specific knobs: `above`, `active`, or `below`              |
-| `--blyrics-line-scroll-delta-px`              | Set by JS                         | Signed scroll delta for the autoscroll that triggered the animation                           |
-| `--blyrics-line-scroll-distance-px`           | Set by JS                         | Absolute scroll distance for the autoscroll that triggered the animation                      |
-| `--blyrics-line-scroll-translate-y-start`     | `--blyrics-line-scroll-delta-px`  | Shared per-line scroll animation start Y offset                                              |
-| `--blyrics-line-scroll-translate-y-end`       | `0px`                             | Shared per-line scroll animation end Y offset                                                |
-| `--blyrics-line-scroll-above-translate-y-start` | Shared start value             | Start Y offset for lines above the active line                                               |
-| `--blyrics-line-scroll-below-translate-y-start` | Shared start value             | Start Y offset for lines below the active line                                               |
-| `--blyrics-line-scroll-above-start-easing`    | Shared start easing              | Start keyframe easing for lines above the active line                                        |
-| `--blyrics-line-scroll-below-start-easing`    | Shared start easing              | Start keyframe easing for lines below the active line                                        |
+| `--blyrics-line-scroll-relative-index`        | Set while the timings are worked out | Input to the `blyrics-line-scroll-*` duration formulas: the line's distance from the active line, negative above it and positive below |
+| `--blyrics-line-scroll-abs-relative-index`    | Set while the timings are worked out | Input to the formulas: absolute value of `--blyrics-line-scroll-relative-index` |
+| `--blyrics-line-scroll-side`                  | Set while the timings are worked out | Input to the formulas: `above`, `active`, or `below` |
 | `--blyrics-timing-offset`                     | `0.115s`                          | Offsets lyrics highlighting for synced lyrics                                                |
 | `--blyrics-richsync-timing-offset`            | `0.150s`                          | Offsets highlighting for richsynced lyrics                                                   |
 | `--blyrics-scroll-timing-offset`              | `0.5s`                            | Offsets the scroll time after other timing offsets                                           |
+
+Of the `--blyrics-instrumental-*` variables in this table, the WebGL renderer reads only `--blyrics-instrumental-fill-fade-duration`, `--blyrics-instrumental-fill-fade-easing` and `--blyrics-instrumental-wave-oscillation-duration`; [Instrumental CSS Variables](#instrumental-css-variables) lists the ones it reads.
 
 Animation effect flags use `1`/`0` values:
 
@@ -292,36 +281,56 @@ Animation effect flags use `1`/`0` values:
 | `--blyrics-animate-highlight-swipe` | `1` | Enable rich-sync swipe |
 | `--blyrics-animate-highlight-glow` | `1` | Enable highlight glow |
 | `--blyrics-animate-highlight-fade` | `1` | Enable animated line-synced highlight fade and highlight fade-out; rich-sync word-timed fade-in is always instant |
-| `--blyrics-animate-scroll` | `1` | Enable smooth WAAPI scroll animation |
+| `--blyrics-animate-scroll` | `1` | Enable the smooth scroll glide |
 | `--blyrics-animate-instrumental` | `1` | Enable instrumental fill travel, wave flattening, and wave oscillation |
 
-The default CSS includes a `prefers-reduced-motion: reduce` block that disables the vestibular triggers (zoom-on-active line scale, translateX word wobble, and instrumental fill / wave motion) and flattens the active/inactive scale delta to `1`. Smooth scroll remains enabled as the position indicator for synced lyrics, but the engine suppresses side-specific line-scroll differential effects so every visible line uses the shared scroll duration, easing, and offsets. The karaoke swipe on richsync lyrics and the highlight glow stay on because they are a moving edge of color and a fading halo rather than movement of the text; and the line-synced highlight fade-in / highlight fade-out are opacity transitions, not motion.
+The default CSS includes a `prefers-reduced-motion: reduce` block that disables the vestibular triggers (zoom-on-active line scale, translateX word wobble, and instrumental fill / wave motion) and flattens the active/inactive scale delta to `1`. Smooth scroll remains enabled as the position indicator for synced lyrics, but the engine suppresses side-specific line-scroll differential effects so every visible line uses the shared scroll duration and easing. The karaoke swipe on richsync lyrics and the highlight glow stay on because they are a moving edge of color and a fading halo rather than movement of the text; and the line-synced highlight fade-in / highlight fade-out are opacity transitions, not motion.
 
-Scroll smoothing uses per-line `translate` animations. When the lyrics pane autoscrolls, JS finds the lyric lines visible in the previous or current viewport and sets input variables on those lines: `--blyrics-line-scroll-relative-index` (`0` active, positive below, negative above), `--blyrics-line-scroll-abs-relative-index`, `--blyrics-line-scroll-side`, `--blyrics-line-scroll-delta-px`, and `--blyrics-line-scroll-distance-px`. Visible lyric lines also receive inline `will-change: transform, translate` so text rasterization does not shift when a scroll animation starts. A line still moving from an earlier scroll, or from making room for a translation, carries that motion into the next one as a single animation, so while a line scrolls or slides that animation replaces any `translate` a theme sets on the line itself.
+Scroll smoothing glides each line on the canvas. When the lyrics pane autoscrolls, every line that was or will be in view starts from where it was drawn and glides to its new place, each on its own duration and easing. Glides that overlap add together, so a line still moving from one scroll carries that motion into the next.
 
-Side-specific knobs are relative to scroll direction. On a downward scroll, lines above the active line use `above` settings and lines below use `below` settings. On an upward scroll, those sides swap so the animation can mirror the movement direction. The numeric `--blyrics-line-scroll-relative-index` does not swap; it always describes real line position, with negative values above the active line and positive values below it.
+The timings come from the `blyrics-line-scroll-*` comment settings (see [the knobs table](#additional-configuration-options-knobs)). Each line has a side:
 
-Configure line-scroll style values with comment-based knobs, not `:root` declarations. JS copies those values onto each animated line before resolving the Web Animation, so formulas that reference per-line variables resolve in the correct line scope. The resolved keyframes are snapshotted before the animation starts, which lets later scrolls update the same line variables without changing animations that are already running.
+- **`above`**: a line ahead of the motion. On a downward scroll these are the lines above the active line; on an upward scroll the sides swap, so the timing mirrors the direction.
+- **`active`**: the line the scroll is for.
+- **`below`**: a line behind the motion.
 
-The default two-keyframe animation starts each visible line at the signed scroll delta and animates it back to `0`. Scrolls have no duration-based gate; the default per-line visual tail uses `750ms` plus a side-specific relative-index delay. Lines above the active lyric get a subtle logarithmic tail. Lines below get a stronger logarithmic tail plus a small linear term, so farther trailing lines keep finishing progressively later during larger jumps instead of flattening at a fixed cap.
+A side's own setting, such as `blyrics-line-scroll-below-duration`, wins over the shared `blyrics-line-scroll-duration`. A duration can be a `calc()` formula over `--blyrics-line-scroll-abs-relative-index` (how many lines from the active one), `--blyrics-line-scroll-relative-index` (the same, negative above the active line and positive below; it does not swap with the scroll direction) and `--blyrics-line-scroll-side`.
+
+Configure them with comment settings, not `:root` declarations. The renderer works the formulas out once per theme, for each side and each distance up to 32 lines from the active one, and lines further away take the 32nd line's timing. A missing, invalid or nonpositive duration becomes `750ms`.
+
+By default, lines ahead of the motion move a little faster than the active line and lines behind it a little slower, so the lines spread apart and settle. Lines behind get a logarithmic tail plus a small linear term, so farther trailing lines keep finishing later during larger jumps. These are the defaults, written out:
 
 ```css
 /*
-blyrics-line-scroll-translate-y-start = var(--blyrics-line-scroll-delta-px);
-blyrics-line-scroll-translate-y-end = 0px;
-blyrics-line-scroll-duration = 750ms;
-blyrics-line-scroll-start-easing = var(--blyrics-line-scroll-timing-function);
+blyrics-line-scroll-duration = calc(
+    750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 2, 2.71828) * 80ms +
+      (var(--blyrics-line-scroll-abs-relative-index) + 1) * 20ms
+  );
 blyrics-line-scroll-below-duration = calc(
-    750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 1, 2.71828) * 80ms +
-      var(--blyrics-line-scroll-abs-relative-index) * 20ms
+    750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 2, 2.71828) * 80ms +
+      (var(--blyrics-line-scroll-abs-relative-index) + 1) * 20ms
   );
 blyrics-line-scroll-above-duration = calc(
-    750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 1) * 10ms
+    750ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 20ms
   );
+blyrics-line-scroll-timing-function = var(--blyrics-lyric-scroll-timing-function);
+blyrics-line-scroll-start-easing = var(--blyrics-line-scroll-timing-function);
 */
 ```
 
-The engine animates the individual `translate` property instead of `transform`, so this effect can run alongside the existing line-scale transform animation. Per-line scroll effects can overlap: a new scroll starts as soon as an ungrouped lyric reaches its scroll time, even while earlier line animations are running. A line still moving when the next scroll starts gets one new animation that begins where the line is and carries its remaining motion, so overlapping scrolls replace each other rather than adding up.
+To make every line move together instead, give all three the same duration:
+
+```css
+/*
+blyrics-line-scroll-duration = 750ms;
+blyrics-line-scroll-above-duration = 750ms;
+blyrics-line-scroll-below-duration = 750ms;
+*/
+```
+
+The distance effects (`--blyrics-line-opacity`, `--blyrics-line-blur` and the rest) move to the next sung line over the active line's glide, with its duration and easing, so a fade or blur follows the scroll.
+
+The DOM renderer's `translate-y` and `end-easing` settings are not read, and neither are `--blyrics-line-scroll-index`, `--blyrics-line-scroll-active-index`, `--blyrics-line-scroll-delta-px` and `--blyrics-line-scroll-distance-px`. A `translate` or `transform` a theme sets on a line does not show.
 
 ### Layout
 
@@ -421,27 +430,17 @@ The following options are avalible:
 | `blyrics-passive-scroll-bottom-pause-s`   | `1.5`     | For unsynced lyrics auto-scroll: seconds to pause at the bottom before scrolling back to top.                                              |
 | `blyrics-passive-scroll-reset-duration-s` | `0.6`     | For unsynced lyrics auto-scroll: seconds for the scroll-back-to-top animation.                                                             |
 | `blyrics-passive-scroll-top-pause-s`      | `0.8`     | For unsynced lyrics auto-scroll: seconds to pause at the top before scrolling down again.                                                  |
-| `blyrics-line-scroll-duration`            | `750ms` | Per-line scroll animation duration.                                                                                  |
-| `blyrics-line-scroll-above-duration`      | `calc(750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 1) * 10ms)` | Duration for visible lines above the active line.                                                                   |
+| `blyrics-line-scroll-duration`            | `calc(750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 2, 2.71828) * 80ms + (var(--blyrics-line-scroll-abs-relative-index) + 1) * 20ms)` | Each line's glide duration, shared by every side. See [the line-scroll glide](#animations). |
+| `blyrics-line-scroll-above-duration`      | `calc(750ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 20ms)` | Duration for lines ahead of the motion.                                                                   |
 | `blyrics-line-scroll-active-duration`     | Inherits line-scroll duration | Duration for the active line.                                                                                        |
-| `blyrics-line-scroll-below-duration`      | `calc(750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 1, 2.71828) * 80ms + var(--blyrics-line-scroll-abs-relative-index) * 20ms)` | Duration for visible lines below the active line.                                                                    |
+| `blyrics-line-scroll-below-duration`      | Same formula as `blyrics-line-scroll-duration` | Duration for lines behind the motion.                                                                    |
 | `blyrics-line-scroll-timing-function`     | `var(--blyrics-lyric-scroll-timing-function)` | Shared line-scroll easing.                                                                            |
-| `blyrics-line-scroll-start-easing`        | `var(--blyrics-line-scroll-timing-function)` | Easing attached to the start keyframe.                                                                  |
-| `blyrics-line-scroll-end-easing`          | `linear` | Easing attached to the end keyframe.                                                                                         |
-| `blyrics-line-scroll-above-start-easing`  | Inherits shared start easing | Start keyframe easing for visible lines above the active line.                                                 |
-| `blyrics-line-scroll-active-start-easing` | Inherits shared start easing | Start keyframe easing for the active line.                                                              |
-| `blyrics-line-scroll-below-start-easing`  | Inherits shared start easing | Start keyframe easing for visible lines below the active line.                                                 |
-| `blyrics-line-scroll-above-end-easing`    | Inherits shared end easing | End keyframe easing for visible lines above the active line.                                                   |
-| `blyrics-line-scroll-active-end-easing`   | Inherits shared end easing | End keyframe easing for the active line.                                                                |
-| `blyrics-line-scroll-below-end-easing`    | Inherits shared end easing | End keyframe easing for visible lines below the active line.                                                   |
-| `blyrics-line-scroll-translate-y-start`   | `var(--blyrics-line-scroll-delta-px)` | Shared line-scroll start offset.                                                                       |
-| `blyrics-line-scroll-translate-y-end`     | `0px` | Shared line-scroll end offset.                                                                                         |
-| `blyrics-line-scroll-above-translate-y-start` | Inherits shared start offset | Start offset for visible lines above the active line.                                                        |
-| `blyrics-line-scroll-active-translate-y-start` | Inherits shared start offset | Start offset for the active line.                                                                      |
-| `blyrics-line-scroll-below-translate-y-start` | Inherits shared start offset | Start offset for visible lines below the active line.                                                        |
-| `blyrics-line-scroll-above-translate-y-end` | Inherits shared end offset | End offset for visible lines above the active line.                                                          |
-| `blyrics-line-scroll-active-translate-y-end` | Inherits shared end offset | End offset for the active line.                                                                        |
-| `blyrics-line-scroll-below-translate-y-end` | Inherits shared end offset | End offset for visible lines below the active line.                                                          |
+| `blyrics-line-scroll-start-easing`        | `var(--blyrics-line-scroll-timing-function)` | The glide's easing.                                                                  |
+| `blyrics-line-scroll-above-start-easing`  | Inherits shared start easing | Easing for lines ahead of the motion.                                                 |
+| `blyrics-line-scroll-active-start-easing` | Inherits shared start easing | Easing for the active line.                                                              |
+| `blyrics-line-scroll-below-start-easing`  | Inherits shared start easing | Easing for lines behind the motion.                                                 |
+
+The side versions are ignored under reduced motion. The DOM renderer's `blyrics-line-scroll-end-easing`, `blyrics-line-scroll-translate-y-start` and `blyrics-line-scroll-translate-y-end` settings, and their side versions, are not read.
 
 `blyrics-early-scroll-consider-s` is an independent lookahead in seconds. When a lyric triggers an autoscroll, nearby upcoming lines within this window participate in choosing the target. Entering the window alone does not trigger a scroll. Lines included in that scroll do not trigger another scroll when their own scroll time arrives. Seeking and resuming autoscroll can still reposition the viewport.
 
@@ -507,7 +506,7 @@ Tip: Pay attention to the units of the values; Some values are in *seconds* (s),
 
 ### Dynamic Properties
 
-`--blyrics-duration` is a special custom property that is set dynamically by the extension's main script. It represents the duration of the current lyric line and is used to ensure that animations are synchronized with the music playback.
+The renderer times every lyric effect itself, so it publishes no per-line or per-word variables. The DOM renderer's `--blyrics-duration`, the duration of the current lyric line, is not set.
 
 To learn more about CSS custom properties, check out the [MDN Web Docs on Using CSS custom properties](https://developer.mozilla.org/en-US/docs/Web/CSS/Using_CSS_custom_properties).
 
@@ -529,7 +528,7 @@ The main container for the lyrics is styled using the `.blyrics-container` class
 }
 ```
 
-This sets the overall appearance of the lyrics container, including typography, positioning, and scroll behavior. The `isolation: isolate` property creates a new stacking context to prevent z-index issues with other page elements. Autoscroll updates the viewport position and smooths the movement with additive per-line `translate` animations.
+This sets the overall appearance of the lyrics container, including typography, positioning, and scroll behavior. The `isolation: isolate` property creates a new stacking context to prevent z-index issues with other page elements. Autoscroll updates the viewport position, and the renderer smooths the movement by gliding each line on the canvas (see [Animations](#animations)).
 
 ### Container Data Attributes
 
@@ -584,9 +583,9 @@ Use `data-loader-visible` to adjust styles when the loader is active:
 ## 5. Styling Individual Lyric Lines
 
 > [!NOTE]
-> With the WebGL renderer, the selectors in this section scope variables and layout. The paint and state classes they use (`opacity`, `filter`, `.blyrics--active` and so on) do not show; see the note in [section 1](#1-introduction-to-css-and-better-lyrics).
+> With the WebGL renderer, the selectors in this section scope variables and layout. Paint on these elements (`opacity`, `filter`, `transform` and so on) does not show, and state classes such as `.blyrics--active` are never set; see the note in [section 1](#1-introduction-to-css-and-better-lyrics).
 
-Lyric lines are rendered as normal block and inline text so the browser can wrap at natural whitespace. Timed words are still represented by spans, and animation timing is driven by the Web Animations API.
+Lyric lines are laid out as normal block and inline text in a hidden copy of the lyrics, so the browser wraps them at natural whitespace, and the renderer draws that layout on a canvas. Timed words are still spans, so selectors can scope variables to single words, but the renderer times every effect itself.
 
 ### Base Structure
 
@@ -597,41 +596,30 @@ The lyrics use a hierarchical structure with specific class names:
 - `.blyrics-line-main` - Main lyric text row inside a line
 - `.blyrics-background-line` - Background vocal row, shown below the main row when background vocals are present
 - `.blyrics-bidi-run` - Inline text-flow wrapper that lets the browser apply native bidi ordering across timed word spans
-- `.blyrics-highlight-run` - An `aria-hidden` copy of a text row's runs, positioned over the visible text; it holds the `.blyrics-word-highlight` overlays
-- `.blyrics-sweep-context` - Present in a row with words that flow inline without letters (joining scripts such as Arabic, words mixing directions, long words with the letter wave off); it holds the sweep for those words, see [The highlight sweep](#the-highlight-sweep)
 - `.blyrics-bidi-sensitive` - Applied to lyric text rows that contain RTL script; changes word wrappers to inline text flow for correct browser bidi and wrapping
 - `.blyrics-word-group` - Word group; syllable-synced parts for one word stay together. It is `inline-block` for LTR-only rows and `display: contents` inside `.blyrics-bidi-sensitive`
 - `.blyrics-word-group-long` - Added to a `.blyrics-word-group` whose word is longer than twice `blyrics-long-word-wrap-threshold`. The group and its `.blyrics--word` spans become `display: inline` so the word can wrap. See [Long Words](#long-words)
-- `.blyrics--word` - Each word within a line (a `<span>`)
-- `.blyrics-word-highlight` - Real active-color overlay for a timed word; every timed word has one. Its swipe and glow are drawn by `.blyrics-sweep-*` elements, see [The highlight sweep](#the-highlight-sweep)
+- `.blyrics--word` / `.blyrics-word-highlight` - Each timed word (a `<span>` with both classes). Scope per-word variables such as `--blyrics-glow-color` here
+- `.blyrics--letter` - A letter, when the letter wave splits a word
 - `.blyrics-background-lyric` - Background vocal word group or timed word
+
+The DOM renderer's highlight copy (`.blyrics-highlight-run`), its `.blyrics-sweep-*` elements and `.blyrics-line-synced-word` are not built.
 
 Example:
 
 ```html
-<div class="blyrics--line" data-agent="v1" data-time="10.259" data-duration="10.291">
+<div class="blyrics--line" data-agent="v1" data-line-number="4" dir="auto" lang="en">
   <div class="blyrics-line-main" dir="auto">
-    <span class="blyrics-bidi-run blyrics-highlight-run" dir="auto" aria-hidden="true">
-      <span class="blyrics-word-group">
-        <span class="blyrics--word blyrics-word-highlight blyrics-sweep-cell blyrics-word-highlight--sweep" data-time="10.259" data-duration="0.42" data-content="Hello" data-word-state="active">
-          <span class="blyrics-sweep-mask">
-            <span class="blyrics-sweep-text">Hello<span class="blyrics-sweep-glow blyrics-sweep-glow--wide">Hello</span><span class="blyrics-sweep-glow blyrics-sweep-glow--tight">Hello</span></span>
-          </span>
-        </span>
-      </span>
-      text
-    </span>
     <span class="blyrics-bidi-run" dir="auto">
-      <span class="blyrics-word-group">
-        <span class="blyrics--word" data-time="10.259" data-duration="0.42" data-content="Hello" data-word-state="active">Hello</span>
+      <span class="blyrics-word-group" dir="auto">
+        <span class="blyrics--word blyrics-word-highlight" dir="auto">Hello</span>
       </span>
-      text
+      <span class="blyrics-word-group" dir="auto">
+        <span class="blyrics--word blyrics-word-highlight" dir="auto" data-long-word="true">world</span>
+      </span>
     </span>
   </div>
-  <div class="blyrics-background-line">
-    <span class="blyrics-bidi-run blyrics-highlight-run" dir="auto" aria-hidden="true">
-      <span class="blyrics-word-group blyrics-background-lyric">...</span>
-    </span>
+  <div class="blyrics-background-line" dir="auto">
     <span class="blyrics-bidi-run" dir="auto">
       <span class="blyrics-word-group blyrics-background-lyric">...</span>
     </span>
@@ -647,12 +635,9 @@ Example:
 .blyrics-container > div {
   cursor: pointer;
   padding: var(--blyrics-padding) 0.25em !important;
-  transform: scale(var(--blyrics-scale));
-  transform-origin: left center;
 }
 
 .blyrics--line {
-  color: var(--blyrics-lyric-inactive-color);
   unicode-bidi: plaintext;
   white-space: normal;
 }
@@ -679,104 +664,80 @@ Example:
 }
 ```
 
-- **Inactive Scale**: The element is scaled by `--blyrics-scale` for inactive lyrics
+- **Scale**: Lines other than the sung one are drawn at `--blyrics-scale`, and the sung one at `--blyrics-active-scale`. Each line scales about the side its `text-align` puts it on, so `transform` and `transform-origin` on lines are not needed and are not read
+- **Padding**: `var(--blyrics-padding) 0.25em !important` by default, as before, so replace it with an `!important` rule of your own. Margins on lines, and padding and margins on translations, apply as written
 - **Text Layout**: Uses normal inline text flow, not flexbox or CSS `order`
 - **Word Grouping**: Syllable-synced parts inside a word stay in one `.blyrics-word-group`. In LTR-only rows it is an unbreakable inline box; in RTL-sensitive rows it becomes `display: contents` so browser bidi can order and wrap the line correctly. Long words are the exception, see [Long Words](#long-words)
 - **Background Vocals**: Primary lyric background vocals are moved to `.blyrics-background-line`; timed romanization does not split background parts onto a separate line
-- **Transform Origin**: Set to `left center` for proper scaling animation
 
-### Activating a Lyric
+### Styling the Sung Line
 
-When a lyric becomes active, the line gets `.blyrics--active` for current-line state and its scale is animated with `element.animate()`:
+The renderer never sets `.blyrics--active`, `.blyrics--animating` or `.blyrics--paused`, so rules keyed off them do nothing. It gives the sung line the default cursor and the other lines the pointer by itself, and it draws the sung line's look from variables:
+
+| What a rule did | Use instead |
+| --------------- | ----------- |
+| Scaled the sung line up, or the others down | `--blyrics-active-scale` for the sung line, `--blyrics-scale` for the rest |
+| Gave the sung line a glow or shadow | `--blyrics-active-text-shadow` |
+| Put a box behind the sung line | `--blyrics-line-active-bg-color` and `--blyrics-line-active-border-color` |
+| Brightened the sung line's translation or romanization | `--blyrics-translated-active-color` and `--blyrics-romanized-active-color` |
+| Dimmed or blurred the other lines, with `:not(.blyrics--active)` or sibling chains such as `.blyrics--active + div` | The distance lists: `--blyrics-line-opacity`, `--blyrics-line-blur`, `--blyrics-line-saturate` and `--blyrics-line-brightness`, with `-before` and `-after` versions for one side |
+| Dimmed words already sung (`[data-word-state="past"]`) | `--blyrics-word-past-opacity` |
+| Held words lower until they are sung (`[data-word-state="upcoming"]`) | `--blyrics-word-rest-transform` |
+| Changed a line under the mouse (`:hover`) | The hover set, `--blyrics-line-hover-*` |
 
 ```css
-.blyrics--active {
-  cursor: default;
+.blyrics-container {
+  /* the sung line at full strength, then fading and blurring 1, 2, 3… lines away */
+  --blyrics-line-opacity: 1 0.6 0.35 0.2;
+  --blyrics-line-blur: 0 1px 2px 3px;
+}
+
+.blyrics--line {
+  --blyrics-active-scale: 1.02;
+  --blyrics-active-text-shadow: 0 0 1rem rgb(255 255 255 / 0.4);
+  --blyrics-line-active-bg-color: rgb(255 255 255 / 0.08);
+  border-radius: 1rem;
+}
+
+.blyrics--translated {
+  --blyrics-translated-active-color: rgb(255 255 255 / 0.85);
 }
 ```
 
-The scale animation uses `--blyrics-scale`, `--blyrics-active-scale`, and `--blyrics-scale-transition-duration`. Lyric timing is managed by the Web Animations API.
+The sung box, shadow and translation colours ease in and out over the line's scale transition (`--blyrics-scale-transition-duration`), and the hovered look wins over them while the pointer is on the line. The sung box and translation colours are unset by default, which keeps the sung line as it is at rest.
 
-> **Important:** Prefer styling stable structure classes and data attributes. The extension may select multiple nearby lines for scrolling, so avoid assumptions that exactly one `.blyrics--active` line exists.
-
-#### Two clocks: `.blyrics--active` vs `.blyrics--animating`
-
-A line carries two independent state classes, and they do **not** open and close together.
-
-| Class | Clock | Window |
-| ----- | ----- | ------ |
-| `.blyrics--active` | Scroll clock: audio time plus `--blyrics-scroll-timing-offset` (0.5s default) | Opens `--blyrics-early-scroll-consider-s` before the line, closes when the scroll target moves on |
-| `.blyrics--animating` | Audio clock | Opens ~2s before the line so animations can be prepared, closes only once the line's own words have finished |
-| `.blyrics--paused` | Play state | Present on the line and on each of its words whenever playback is paused. Lets theme-authored CSS animations freeze alongside the engine's `element.animate()` pause |
-
-Because the scroll clock deliberately runs ahead of the audio, `.blyrics--active` is dropped roughly half a second **before** a line stops being sung. Anything that dims, blurs, or shrinks previous lines should account for that:
-
-```css
-/* dims the previous line while its last word is still playing */
-.blyrics-container > div:not(.blyrics--active) {
-  opacity: 0.33;
-}
-
-/* keeps it lit until the line is genuinely done */
-.blyrics-container > div.blyrics--animating {
-  opacity: 1;
-}
-```
-
-Use `.blyrics--active` for scroll-anchored affordances (which line is centered, cursor, hit targets) and `.blyrics--animating` for anything that must survive until the singing stops.
+The distance lists count every line the last autoscroll followed as the sung line, so lines sung together all stay at full strength. They move on with autoscroll, over the sung line's glide (see [Animations](#animations)), so they follow the scroll clock, which runs `--blyrics-scroll-timing-offset` ahead of the audio. All of these are listed with their defaults in [the theme guide](STYLING-SKILL.md#effects).
 
 ### Styling Each Word
 
-Every word uses the `.blyrics--word` class:
+Every word uses the `.blyrics--word` class. The renderer draws each word itself:
 
-```css
-.blyrics--word {
-  color: var(--blyrics-lyric-inactive-color);
-  position: relative;
-  unicode-bidi: normal;
-  white-space: inherit;
-}
-```
-
-- **Color**: Set to inactive color initially
-- **Active Overlay**: Every timed word has a real `.blyrics-word-highlight`. A row's overlays sit in a `.blyrics-highlight-run`, an `aria-hidden` copy of the run laid over the visible text so both share one layout. The swipe and glow inside it are described in [The highlight sweep](#the-highlight-sweep)
-- **Wrapped Words**: A word past the wrap threshold carries `<wbr>` points in both copies, so the overlay wraps exactly like the visible text
-- **Line-Synced Words**: Zero-duration line-synced words get `.blyrics-line-synced-word` and fade in without the rich-sync swipe
+- **Color**: A word is drawn in `--blyrics-lyric-inactive-color`, lit with `--blyrics-lyric-active-color`, and glows in `--blyrics-glow-color`. All three resolve per word, so set them on word selectors such as `[data-long-word]`. A `color` rule on a word is not read
+- **Wrapped Words**: A word past the wrap threshold carries `<wbr>` break points, so it wraps inside itself
+- **Line-Synced Words**: Words of line-synced lyrics skip the rich-sync swipe and fade in one after another, `blyrics-line-synced-animation-delay` apart
 - **RTL-Sensitive Words**: Rows containing RTL script use `.blyrics-bidi-sensitive`; their `.blyrics--word` spans compute to `display: inline` and their `.blyrics-word-group` wrappers compute to `display: contents`
 
 #### Long Words
 
 A word longer than twice `blyrics-long-word-wrap-threshold` (default `10`, so anything over 20 characters, like `Oh-oh-oh-oh-oh-oh-oh-oh`) gets `.blyrics-word-group-long` on its group. The group and its `.blyrics--word` spans switch to `display: inline`, and the engine puts a `<wbr>` break point every `blyrics-long-word-wrap-threshold` characters, so the word wraps instead of running off the line.
 
-Browsers ignore `transform` on inline elements. So inside a long group, a per-syllable animation on `.blyrics--word` does nothing. Neither does the built-in word wobble, since it moves the whole group. You can fix this two ways.
-
-Raise the threshold so no word counts as long. Every group stays an unbreakable `inline-block`, and both per-syllable animations and the wobble work again. A word wider than the lyrics panel will overflow instead of wrapping:
+A long word does not wobble, because it can break across lines. To bring the wobble back, raise the threshold so no word counts as long. Every group stays an unbreakable `inline-block`, and a word wider than the lyrics panel will overflow instead of wrapping:
 
 ```css
 /* blyrics-long-word-wrap-threshold = 1000; */
 ```
 
-Or keep the wrapping and make the syllables atomic again. They still wrap between each other and per-syllable animations work, but the wobble stays off because the group is still inline:
-
-```css
-.blyrics-word-group-long .blyrics--word:not(.blyrics-bidi-sensitive *) {
-  display: inline-block;
-}
-```
-
-With this rule, one syllable can no longer break in the middle. Leave RTL-sensitive rows inline, see [Supporting Right-to-Left (RTL) Languages](#11-supporting-right-to-left-rtl-languages).
+The renderer sets the display of words itself, so making the syllables of a long word `inline-block` again does not bring the wobble back.
 
 #### Word Data Attributes
 
-Each word span has the following data attributes:
+Each word span has the following data attribute:
 
 | Attribute        | Description                                                                 |
 | ---------------- | --------------------------------------------------------------------------- |
-| `data-time`       | Start time of the word in seconds                                           |
-| `data-duration`   | Duration of the word in seconds                                             |
-| `data-content`    | The word text |
 | `data-long-word`  | Present (with value `"true"`) when word duration exceeds the threshold      |
-| `data-word-state` | `upcoming`, `active`, or `past`: whether the word is not yet reached, being sung, or already sung |
+
+The DOM renderer's `data-time`, `data-duration`, `data-content` and `data-word-state` are not set.
 
 #### Targeting Long Words
 
@@ -792,31 +753,28 @@ Words with duration exceeding `blyrics-long-word-threshold` (default: 1500ms) ge
 }
 ```
 
-`--blyrics-glow-color` resolves per word against each `.blyrics-word-highlight`, so different long words can glow different colors.
+`--blyrics-glow-color` resolves per word, so different long words can glow different colors. A glow colour set on the word's `::after`, where the DOM renderer drew the glow, is read too, so `.blyrics--word[data-long-word]::after { --blyrics-glow-color: … }` from an older theme still keeps the glow to held words.
 
 Changing the threshold triggers a lyric reload automatically.
 
 #### Styling by Word State
 
-`data-word-state` marks whether a word is being sung. It carries `upcoming` before the word starts, `active` while it is being sung, and `past` once it has finished, and it is written on both layers of a word (the base `.blyrics--word` and its `.blyrics-word-highlight` overlay), so you can key either. A word stays `active` for exactly as long as it is sung, so a transition on the flip is the whole of a per-word karaoke effect where whole words change rather than sweeping:
+The renderer does not set `data-word-state`, and styles on single words do not show, so a per-word karaoke effect is built from variables instead. Each word goes from `--blyrics-lyric-inactive-color` to `--blyrics-lyric-active-color` as the swipe crosses it, and `--blyrics-animate-highlight-swipe: 0` makes whole words switch at once rather than sweeping. Two more variables cover the usual states:
 
 ```css
 .blyrics--word {
-  color: var(--blyrics-lyric-inactive-color);
-  transition: color 180ms ease;
-}
-
-.blyrics--word[data-word-state="active"],
-.blyrics--word[data-word-state="past"] {
-  color: var(--blyrics-lyric-active-color);
+  /* words already sung dim while their line is still sung */
+  --blyrics-word-past-opacity: 0.7;
+  /* words still to come wait lower, and rise as they are sung */
+  --blyrics-word-rest-transform: translateY(3px);
 }
 ```
 
-The renderer writes `data-word-state` only when a word's state changes, not every frame, so selecting on it adds no per-frame cost. A line-synced word, which has no duration of its own, is `active` from its start until the next word begins.
+Both are read per word, so selectors scope them.
 
 ### Applying the Wobble Animation
 
-The wobble effect is created by JavaScript with `element.animate()`, but the keyframe values come from CSS variables:
+The renderer draws the wobble itself, from keyframe values in CSS variables:
 
 ```css
 :root {
@@ -828,41 +786,25 @@ The wobble effect is created by JavaScript with `element.animate()`, but the key
 }
 ```
 
-Use `--blyrics-animate-word-wobble: 0` to disable the wobble effect.
+Use `--blyrics-animate-word-wobble: 0` to disable the wobble effect. The transforms take translations and scales; rotations and skews are ignored.
 
-> **RTL note:** Word wobble uses CSS transforms on `.blyrics--word`. Rows that contain RTL script are rendered as true inline text (`.blyrics-bidi-sensitive .blyrics--word { display: inline; }`) so the browser can apply the Unicode Bidirectional Algorithm correctly. Transforms do not reliably apply to normal inline text, so word wobble should be treated as unavailable for RTL-sensitive rows.
+> **RTL note:** The renderer moves each word itself rather than through a CSS transform on the span, so the wobble works on rows that contain RTL script too. Only long words (`.blyrics-word-group-long`) stay still.
 
 ### Implementing the Swipe (Karaoke) Transition
 
 #### The highlight sweep
 
-The swipe runs on the compositor, so it keeps moving while the page is busy. Each overlay, or each letter of a lettered word that wraps, is a sweep cell holding a `.blyrics-sweep-mask`: a fixed soft-edged mask over a `.blyrics-sweep-text` copy of the text. The engine slides the mask one way and the text the other by the same distance, so the letters stay put and only the edge moves across them. The glow's two halos, `.blyrics-sweep-glow--wide` and `.blyrics-sweep-glow--tight`, are copies of the text inside the same mask, with clear glyphs and a `text-shadow`; the engine crossfades them by opacity to stand in for a glow that shrinks as it fades.
+The renderer draws the swipe on the canvas: a soft edge crosses each word, mixing its inactive and lit colours, and the glow is a blur of the letters behind the edge. There are no sweep elements to style. To shape it:
 
-```html
-<span class="blyrics--word blyrics-word-highlight blyrics-sweep-cell blyrics-word-highlight--sweep">
-  <span class="blyrics-sweep-mask">
-    <span class="blyrics-sweep-text">
-      Hello
-      <span class="blyrics-sweep-glow blyrics-sweep-glow--wide">Hello</span>
-      <span class="blyrics-sweep-glow blyrics-sweep-glow--tight">Hello</span>
-    </span>
-  </span>
-</span>
-```
-
-With the letter wave on, the text and each halo hold `.blyrics--letter` spans. A lettered word that flows inline (a long word, or one in a `.blyrics-bidi-sensitive` row) puts a cell in each letter instead: `.blyrics--letter.blyrics-sweep-cell`. A word that flows inline without letters keeps its overlay text only for layout, with `.blyrics-word-highlight--context` and clear text; its cells are `.blyrics-sweep-window` elements in the row's `.blyrics-sweep-context`, one over each box the word breaks into, each holding a `.blyrics-sweep-clone` copy of the row with the word marked `.blyrics-sweep-target`.
-
-To style it:
-
-- **Color**: the swept text is `--blyrics-lyric-active-color`, and the halos are `--blyrics-glow-color`. Both resolve per word, so they can be set on `.blyrics-word-highlight` selectors such as `[data-long-word]`.
+- **Color**: the swept text is `--blyrics-lyric-active-color`, and the glow is `--blyrics-glow-color`. Both resolve per word, so they can be set on `.blyrics-word-highlight` selectors such as `[data-long-word]`.
 - **Edge**: `--blyrics-highlight-swipe-start-from` and `--blyrics-highlight-swipe-start-to` set where the lit edge starts and ends, in widths of the word, and `--blyrics-highlight-swipe-end-to` minus `--blyrics-highlight-swipe-start-to` sets how wide the soft edge is. The edge is fixed, so it does not grow or shrink during the swipe.
 - **Glow**: `--blyrics-highlight-glow-radius-from` sets the halo radius. Each word's or letter's glow starts when the edge reaches it.
 
-The sweep has no custom properties to read. Earlier versions animated `--lyric-transition-amount-start` and `--lyric-transition-amount-end` behind a `background-clip: text` gradient; those are gone, so a theme that drew its own sweep from them no longer moves. Rich-synced words make the overlay visible instantly at the word start time; they do not fade in. Line-synced words (`.blyrics-line-synced-word`) skip the swipe and fade the fully lit overlay in word by word.
+Earlier versions animated `--lyric-transition-amount-start` and `--lyric-transition-amount-end` behind a `background-clip: text` gradient; those are gone, so a theme that drew its own sweep from them no longer moves. Rich-synced words light instantly at the word start time; they do not fade in. Line-synced words skip the swipe and fade in fully lit, word by word.
 
 #### Timing Model
 
-The swipe and glow are driven by `element.animate()`:
+The renderer times the swipe and glow:
 
 - Rich-sync swipe starts at `wordStart - blyrics-swipe-lead-ratio * wordDuration`
 - Rich-sync swipe duration is `blyrics-swipe-duration-ratio * wordDuration`
@@ -871,34 +813,31 @@ The swipe and glow are driven by `element.animate()`:
 - Line-synced opacity fade-in starts at its generated word time and uses `--blyrics-lyric-highlight-fade-in-duration`
 - Glow starts when the swipe's edge reaches each word or letter (at `wordStart` for line-synced words) and lasts `max(wordDuration * --blyrics-highlight-glow-duration-ratio, --blyrics-highlight-glow-min-duration)`
 - Fade-out uses `--blyrics-lyric-highlight-fade-out-duration`
-- `--blyrics-animate-highlight-swipe: 0` keeps rich-sync timing in JS but makes each word fully highlighted instantly at `wordStart` instead of moving the edge
+- `--blyrics-animate-highlight-swipe: 0` keeps rich-sync timing but makes each word fully highlighted instantly at `wordStart` instead of moving the edge
 
 
 ## 6. Creating Animation Effects
 
 > [!NOTE]
-> With the WebGL renderer, keyframes and transitions on lyric elements do not run. Shape the built-in effects with their variables (`--blyrics-word-wobble-transform-*`, `--blyrics-letter-wave-*`, `--blyrics-highlight-*`, `--blyrics-scale-transition-duration`).
+> With the WebGL renderer, keyframes and transitions on lyric elements do not run. Shape the built-in effects with their variables (`--blyrics-word-wobble-transform-*`, `--blyrics-letter-wave-*`, `--blyrics-highlight-*`, `--blyrics-scale-transition-duration`, the `blyrics-line-scroll-*` settings), and see [Styling the Sung Line](#styling-the-sung-line) for what replaces state-based effects.
 
-Most lyric timing uses the Web Animations API, but the same conceptual effects remain:
+The renderer draws every lyric effect itself: the line scale, the word wobble and letter wave, the swipe and glow, the instrumental icon and the scroll glide. Each takes its values from CSS variables, so a theme changes the motion without writing keyframes. The wobble, for example, is a keyframe set written as variables:
 
 ```css
-@keyframes blyrics-wobble {
-  0% {
-    transform: scaleX(1);
-  }
-  12.5% {
-    transform: translateX(0.05em) scaleX(1.025);
-    animation-timing-function: ease-in-out;
-  }
-  75% {
-    transform: translateX(0) scaleX(1);
-  }
-  100% {
-    transform: scaleX(1);
-    animation-timing-function: ease-out;
-  }
+:root {
+  --blyrics-word-wobble-transform-from: scaleX(1);
+  --blyrics-word-wobble-transform-peak: translateX(0.05em) scaleX(1.025);
+  --blyrics-word-wobble-peak-offset: 0.125;
+  --blyrics-word-wobble-peak-easing: ease-in-out;
+  --blyrics-word-wobble-transform-settle: translateX(0) scaleX(1);
+  --blyrics-word-wobble-settle-offset: 0.75;
+  --blyrics-word-wobble-transform-to: scaleX(1);
 }
+```
 
+Keyframes still run everywhere outside the lyrics, which are ordinary page elements. The loader uses two:
+
+```css
 @keyframes blyrics-spin {
   0% {
     transform: translateY(-50%) rotate(0deg);
@@ -919,11 +858,10 @@ Most lyric timing uses the Web Animations API, but the same conceptual effects r
 ```
 
 These animations create:
-- **blyrics-wobble**: Subtle horizontal movement and scale for active lyrics (includes `scaleX(1.025)` for emphasis)
 - **blyrics-spin**: Rotating animation for the loading spinner
 - **blyrics-shimmer**: Shimmer animation for loading text
 
-Theme authors should prefer CSS variables and stable structural selectors. The default line scale, word swipe, word glow, instrumental fill, and lyric scroll smoothing are all run with `element.animate()`. The word glow is no longer a `drop-shadow` keyframe: it is two halo copies with a fixed `text-shadow`, crossfaded by opacity (see [The highlight sweep](#the-highlight-sweep)).
+Theme authors should prefer CSS variables and stable structural selectors. Every easing variable also takes `linear()`, so spring curves can be written directly. Effects that have no variable, such as custom keyframes on lines or rotated text, are not possible yet; ask in the [Better Lyrics Discord](https://discord.gg/UsHE3d5fWF) so they can be added to the renderer.
 
 ## 7. Modifying YouTube Music's Layout
 
@@ -1202,7 +1140,7 @@ The `.blyrics-rtl` class is applied when RTL language content is detected, ensur
 
 When a text row contains RTL script, the row also receives `.blyrics-bidi-sensitive`. In that mode, `.blyrics-word-group` becomes `display: contents` and `.blyrics--word` becomes normal inline text. This is intentional: `inline-block` word boxes make each RTL word correct internally but can make the word sequence render in the wrong order. Do not reverse DOM order for RTL lyrics; that breaks wrapping and timing. Use normal logical order and let browser bidi layout produce the visual order.
 
-Because RTL-sensitive word spans are inline, transform-based word wobble does not apply reliably on those rows. Highlight timing, glow, swipe, click seeking, and line selection still use the same timed `.blyrics--word` elements.
+The renderer draws and moves each word itself, so the word wobble, highlight timing, glow, swipe, click seeking and line selection all work on RTL-sensitive rows, even though their word spans are inline.
 
 ### Agent-Based Alignment
 
@@ -1212,7 +1150,6 @@ For multi-voice lyrics (duets, conversations), the `data-agent` attribute contro
 .blyrics--line[data-agent="v2"],
 .blyrics--line[data-agent="v3"] {
   text-align: right;
-  transform-origin: right center !important;
 }
 ```
 
@@ -1223,7 +1160,9 @@ For multi-voice lyrics (duets, conversations), the `data-agent` attribute contro
 | `data-agent="v3"`    | Tertiary voice (right-aligned)                       |
 | `data-agent="v1000"` | Both speakers simultaneously (duet/chorus, centered) |
 
-This right-aligns secondary voices (v2, v3) while the primary voice (v1) remains left-aligned, creating a visual conversation layout. When both speakers sing simultaneously (v1000), the lyrics are centered. The lyric layout does not use flexbox; use `text-align` and `transform-origin` for agent-specific alignment.
+This right-aligns secondary voices (v2, v3) while the primary voice (v1) remains left-aligned, creating a visual conversation layout. When both speakers sing simultaneously (v1000), the lyrics are centered. The lyric layout does not use flexbox; use `text-align` for agent-specific alignment.
+
+The renderer follows each line's computed `text-align` (`left`, `right`, `center`, `start` or `end`), so a rule of yours replaces these defaults at any specificity. A line scales about the side its text is aligned to, so a centered line shrinks toward its middle and no `transform-origin` is needed. The instrumental dots follow the same alignment.
 
 ## 12. Adding a Watermark
 
@@ -1349,6 +1288,8 @@ When the lyrics name their songwriters, a `.blyrics-credits` line ("Written by A
 }
 ```
 
+The credits are drawn in their own `color`, so a rule on `[data-credits-focused]` like the one above changes it when they take the focus. The colour eases with their opacity, from one to the other. Their opacity comes from the two variables above, not from an `opacity` rule.
+
 The credits are a `<p>`, not a `<div>`, so rules written for lyric lines as `.blyrics-container > div` (hover effects, per-line opacity and blur) do not apply to them. Style them through `.blyrics-credits`.
 
 To hide the credits, set `.blyrics-credits { display: none; }` (autoscroll then ignores them), or declare `/* blyrics-hide-credits = true; */` so they are never built.
@@ -1400,7 +1341,34 @@ This CSS feature query detects when ThemeSong is active and adjusts the layout a
 }
 ```
 
-Provides distinct styling for translated lyrics and romanized text, with romanized text getting a subtle background container. If romanization is timed, it can contain the same `.blyrics-line-main`, `.blyrics-word-group`, and `.blyrics--word` structure as the primary lyric line, but background parts are not split into a separate `.blyrics-background-line` inside romanization.
+Provides distinct styling for translated lyrics and romanized text, with romanized text getting a subtle background container.
+
+The renderer reads these elements back and draws what they say:
+
+- **Color and opacity:** each is drawn in its own `color` (by default `--blyrics-translated-color`), so a translation and a romanization can differ, and their `opacity` applies. `display: none` drops them.
+- **Spacing:** their padding and margins apply, as they do on lines.
+- **The romanization's box:** it is one solid fill with the romanization's own `padding` and `border-radius`. A background colour you give `.blyrics--romanized` fills it, and `background: none` removes it. A gradient, or the default above, keeps the default translucent box. `--blyrics-romanized-bg-color` wins over all of these, and `transparent` draws no box.
+
+```css
+/* no box behind romanizations */
+.blyrics--romanized {
+  background: none;
+}
+```
+
+While their line is sung, each can ease to a colour of its own over the line's scale transition. Both are unset by default, and the romanization's falls back to the translation's. They are read from the `.blyrics--translated` and `.blyrics--romanized` elements, so selectors scope them:
+
+```css
+.blyrics--translated {
+  --blyrics-translated-active-color: rgb(255 255 255 / 0.85);
+}
+
+.blyrics--romanized {
+  --blyrics-romanized-active-color: rgb(255 255 255 / 0.7);
+}
+```
+
+If romanization is timed, it can contain the same `.blyrics-line-main`, `.blyrics-word-group`, and `.blyrics--word` structure as the primary lyric line, but background parts are not split into a separate `.blyrics-background-line` inside romanization.
 
 ## 17. Instrumental Breaks
 
@@ -1409,93 +1377,52 @@ Better Lyrics detects instrumental breaks (intros, outros, and mid-song gaps) an
 ### Instrumental Break Structure
 
 ```html
-<div class="blyrics--instrumental blyrics--line" data-instrumental="true" data-time="0" data-duration="33" data-agent="v1">
-  <svg class="blyrics--instrumental-icon" viewBox="0 0 24 24">
-    <defs>
-      <filter id="blyrics-glow-...">...</filter>
-      <clipPath id="blyrics-wave-clip-..." class="blyrics--wave-clip">
-        <path class="blyrics--wave-rect" d="..." />
-        <path class="blyrics--wave-path" d="..." />
-      </clipPath>
-    </defs>
-    <path class="blyrics--instrumental-bg" d="..." />
-    <g filter="url(#blyrics-glow-...)">
-      <path class="blyrics--instrumental-fill" clip-path="url(#blyrics-wave-clip-...)" d="..." />
-    </g>
-  </svg>
+<div class="blyrics--instrumental blyrics--line" data-instrumental="true" data-line-number="0" data-agent="v1" dir="auto">
+  <span class="brs-note blyrics--instrumental-icon"></span>
 </div>
 ```
 
+The note is drawn on the canvas, in the box of the `.blyrics--instrumental-icon` span. The DOM renderer's SVG, with its paths and clip, is not built. The span's `width`, `height` and margins size the note, but its `display` is the renderer's, so `display: none` on `.blyrics--instrumental-icon` no longer hides it. To hide or replace the icon, use `--blyrics-instrumental-icon` (note, dots or text) or `--blyrics-instrumental-idle-opacity`.
+
 ### Instrumental CSS Variables
 
-| Variable             | Default Value | Description                                    |
-| -------------------- | ------------- | ---------------------------------------------- |
-| `--blyrics-duration` | (dynamic)     | Duration of the break in ms (set by extension) |
+Set these on `.blyrics-container`; they are read from there once, so per-line selectors do not scope them.
+
+| Variable | Default Value | Description |
+| -------- | ------------- | ----------- |
+| `--blyrics-instrumental-icon` | `note` | What is drawn: `note`, `dots` (Apple Music's three dots, lit one after another in reading order), or a string such as `"♫"`, which fills from the bottom and glows like the note |
+| `--blyrics-instrumental-pulse-scale` | `1` | The icon swells to this scale and back once a period while the break plays; `1` for none |
+| `--blyrics-instrumental-pulse-duration` | `1.5s` | One swell |
+| `--blyrics-instrumental-pulse-opacity` | `1` | The icon's opacity at the swell, so it breathes with the pulse; `1` for none |
+| `--blyrics-instrumental-idle-opacity` | `1` | The icon's opacity while its break is not playing. It eases to `1` as the break starts, over the line's scale transition; `0` hides the icon until then |
+| `--blyrics-instrumental-fill-fade-duration` | `150ms` | How long the fill takes to fade in as the break starts |
+| `--blyrics-instrumental-fill-fade-easing` | `ease` | Easing of that fade |
+| `--blyrics-instrumental-wave-oscillation-duration` | `1.25s` | One loop of the fill's wavy surface |
+
+The pulse, and the opacity that breathes with it, stops under reduced motion and with `--blyrics-animate-instrumental: 0`.
+
+The DOM renderer's `--blyrics-instrumental-fill-transform-*`, `--blyrics-instrumental-wave-transform-*`, `--blyrics-instrumental-wave-path-high` / `-low`, `--blyrics-instrumental-wave-oscillation-easing` and `--blyrics-duration` have no effect.
 
 ### Instrumental Classes
 
 | Class                         | Purpose                                                            |
 | ----------------------------- | ------------------------------------------------------------------ |
 | `.blyrics--instrumental`      | Base container for instrumental breaks (also has `.blyrics--line`) |
-| `.blyrics--instrumental-icon` | The SVG music note icon                                            |
-| `.blyrics--instrumental-bg`   | Background path of the music note (uses inactive color)            |
-| `.blyrics--instrumental-fill` | Fill path of the music note (uses active color)                    |
-| `.blyrics--wave-clip`         | ClipPath for the fill animation                                    |
-| `.blyrics--wave-rect`         | Static lower block of the fill clip                                |
-| `.blyrics--wave-path`         | Animated wavy top edge inside the clip                             |
+| `.blyrics--instrumental-icon` | The box the icon is drawn in; a rule on it sizes the icon, but `display: none` does not hide it |
 
 ### Instrumental Animation
 
-When the note becomes active, the engine fades in `.blyrics--instrumental-fill`, moves `.blyrics--wave-clip` upward to fill the note, flattens `.blyrics--wave-path` over the break duration, and runs a looping wave-surface `d` path animation on `.blyrics--wave-path`.
-
-Use `--blyrics-instrumental-fill-transform-*` for the fill travel, `--blyrics-instrumental-wave-transform-*` for the wave flattening, and `--blyrics-instrumental-wave-oscillation-duration` / `--blyrics-instrumental-wave-oscillation-easing` for the visible wave loop.
-
-The shape of that loop is `--blyrics-instrumental-wave-path-high` and `--blyrics-instrumental-wave-path-low`, the two `path()` values the surface morphs between. Redraw them to change the wave's amplitude or how many crests it has:
-
-```css
-/* A taller, slower swell with two bumps instead of five */
-.blyrics-container {
-  --blyrics-instrumental-wave-path-high: path("M -4 3 Q 4 1.5 13 3 Q 22 4.5 30 3 L 30 4 L -4 4 Z");
-  --blyrics-instrumental-wave-path-low: path("M -4 3 Q 4 4.5 13 3 Q 22 1.5 30 3 L 30 4 L -4 4 Z");
-  --blyrics-instrumental-wave-oscillation-duration: 2s;
-}
-```
-
-Both paths must use the same commands in the same order with the same number of arguments, as in the pair above where each is `M Q Q L L Z`. A browser only interpolates two paths smoothly when their command sequences match; a mismatched pair falls back to discrete interpolation and the wave snaps at the halfway point instead of flowing.
-
-Two things constrain the geometry. The paths close along `L 30 4 L -4 4 Z` so the surface overlaps the static block below it, which `.blyrics--wave-rect` draws from `y = 3.9` down. And a quadratic sits a quarter of the way from its endpoints to its control point, so a control at `y = 4.5` peaks at `3.75` and stays clear of that edge, while a control at `y = 5` would peak at exactly `4` and pinch the surface shut.
+While the break plays, the note fills from the bottom with a wavy surface that rises over the break, and the filled part glows. The fill fades in over `--blyrics-instrumental-fill-fade-duration` as the break starts, and when the break ends the fill fades out over `--blyrics-lyric-highlight-fade-out-duration`. Its colours are the lyric colours: unfilled in `--blyrics-lyric-inactive-color`, filling with `--blyrics-lyric-active-color`. A theme with `blyrics-image-highlights = true;` fills it with an image instead (see [Optional instrumental image](#optional-instrumental-image)).
 
 ### Styling Instrumental Breaks
 
-Instrumental breaks are always visible and styled like regular lyrics lines. They have the `.blyrics--line` class and support `data-agent` for alignment (v1, v2, v3, v1000). The icon uses `--blyrics-lyric-inactive-color` for the background and `--blyrics-lyric-active-color` for the fill:
+Instrumental breaks are styled like regular lyrics lines. They have the `.blyrics--line` class and support `data-agent` for alignment (v1, v2, v3, v1000), and they follow the line's `text-align`. The icon's box has these defaults, which a `.blyrics--instrumental-icon` rule of yours replaces, as it did the DOM renderer's icon:
 
 ```css
 .blyrics--instrumental-icon {
   height: var(--blyrics-font-size);
-  width: calc(var(--blyrics-font-size) + var(--blyrics-font-size) / 3);
-  overflow: visible;
+  width: calc(var(--blyrics-font-size) * 4 / 3);
   margin-left: calc(var(--blyrics-font-size) / -3);
-}
-
-/* Right-aligned for secondary/tertiary vocals */
-.blyrics--instrumental[data-agent="v2"] .blyrics--instrumental-icon,
-.blyrics--instrumental[data-agent="v3"] .blyrics--instrumental-icon {
-  margin-left: 0;
-  margin-right: calc(var(--blyrics-font-size) / -3);
-}
-
-/* Centered for duets */
-.blyrics--instrumental[data-agent="v1000"] .blyrics--instrumental-icon {
-  margin-left: 0;
-  margin-right: 0;
-}
-
-.blyrics--instrumental-bg {
-  fill: var(--blyrics-lyric-inactive-color);
-}
-
-.blyrics--instrumental-fill {
-  fill: var(--blyrics-lyric-active-color);
 }
 ```
 
@@ -1508,24 +1435,32 @@ To customize instrumental breaks:
   height: 4rem;
 }
 
-/* Custom background/fill colors */
-.blyrics--instrumental-bg {
-  fill: rgba(255, 255, 255, 0.3);
+/* Custom unfilled and filled colours */
+.blyrics--instrumental {
+  --blyrics-lyric-inactive-color: rgba(255, 255, 255, 0.3);
+  --blyrics-lyric-active-color: rgba(255, 255, 255, 1);
 }
-.blyrics--instrumental-fill {
-  fill: rgba(255, 255, 255, 1);
+
+/* Dots that pulse, and stay faint until their break plays */
+.blyrics-container {
+  --blyrics-instrumental-icon: dots;
+  --blyrics-instrumental-pulse-scale: 1.1;
+  --blyrics-instrumental-pulse-opacity: 0.7;
+  --blyrics-instrumental-idle-opacity: 0.3;
 }
 ```
+
+`fill` rules on the DOM renderer's `.blyrics--instrumental-bg` and `.blyrics--instrumental-fill` paths, and `::before` / `::after` icons on instrumental lines, do not show. A theme that hid the DOM renderer's icon with `display: none` to draw its own still gets the note; set `--blyrics-instrumental-icon` to the text it drew instead, or `--blyrics-instrumental-idle-opacity: 0` to keep the icon hidden until its break plays.
 
 ### Data Attributes
 
 | Attribute           | Description                                        |
 | ------------------- | -------------------------------------------------- |
 | `data-instrumental` | `"true"` indicates this is an instrumental         |
-| `data-time`         | Start time of the break in seconds                 |
-| `data-duration`     | Duration of the break in seconds                   |
 | `data-line-number`  | Index of this element in the lyrics array          |
 | `data-agent`        | Voice alignment: `"v1"`, `"v2"`, `"v3"`, `"v1000"` |
+
+The DOM renderer's `data-time` and `data-duration` are not set.
 
 ## 18. Autoscroll Resume Button
 
@@ -1987,7 +1922,7 @@ ytmusic-player-page[video-mode][blyrics-karaoke] :is(#player, .html5-video-playe
 
 ### Stage Lines
 
-Style lines as you do in the scrolling view. Colors, fonts and animations carry over. The stage only decides where each line sits. The stage marks each line with extra attributes:
+Style lines as you do in the scrolling view. Colors, fonts and the effect variables carry over; keyframes and transitions on lines do not run here either. The stage only decides where each line sits. The stage marks each line with extra attributes:
 
 | Attribute | Meaning |
 |-----------|---------|
@@ -1995,10 +1930,10 @@ Style lines as you do in the scrolling view. Colors, fonts and animations carry 
 | `data-stage-role="previous"` | The line that just finished |
 | `data-stage-role="queued"` | A line waiting its turn |
 | `data-stage-role="gone"` | A line that has left the stage |
-| `data-stage-visible` | The line is on screen; without it the line is `visibility: hidden` |
+| `data-stage-visible` | On the credits: they are on screen |
 | `.blyrics-container[data-stage-duet]` | The sung lines use both sides: `v1` lines sit on the left, `v2` and `v3` on the right, `v1000` stays centred. A song with one singer stays centred whichever voice it is |
 
-The stage fades lines in and out through `--blyrics-stage-opacity`, and it sets `opacity` from that property with `!important`. Do not set `opacity` on stage lines. It is overridden, so it cannot show a hidden line or hold one that is leaving.
+The renderer fades the stage's lines in and out itself, and `opacity` on them does not show. The credits fade through `--blyrics-stage-opacity`, which sets their `opacity` with `!important`, so `opacity` set on them is overridden and cannot show them early or hold them as they leave.
 
 ## 25. Floating Window Music Video
 

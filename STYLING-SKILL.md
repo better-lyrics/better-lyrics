@@ -10,14 +10,21 @@ Better Lyrics draws lyrics with braccato's WebGL renderer (`@braccato/core` 2). 
   - every `--blyrics-*` variable below;
   - the comment knobs;
   - selectors that scope variables (colours resolve per element, so `[data-agent="v2"] { --blyrics-lyric-active-color: … }` colours just those lines);
-  - layout properties on lines: `font-*`, `letter-spacing`, `line-height`, `text-align`.
+  - layout properties on lines: `font-*`, `letter-spacing`, `line-height`, `text-align`. `text-align` (`left`, `right`, `center`, `start`, `end`) applies at any specificity, and a line scales about the side it is aligned to, so `transform-origin` is not needed.
+- **Read back from the stylesheet:** a few properties on the renderer's own elements are drawn as they were in the DOM renderer:
+  - `background` on `.blyrics--romanized`: a colour fills the romanization's box, `background: none` removes it, and a gradient keeps the default box;
+  - `color` and `opacity` on `.blyrics--translated` and `.blyrics--romanized`, each its own, and `display: none` drops them;
+  - `padding` and `margin` on lines and translations;
+  - `width`, `height` and margins on `.blyrics--instrumental-icon`, which size the instrumental note (its `display` is the renderer's, so `display: none` does not hide it);
+  - `--blyrics-glow-color` set on a word's `::after`, such as `.blyrics--word[data-long-word]::after`;
+  - the credits' `color`, which can follow `.blyrics-container[data-credits-focused]` and eases with their opacity.
 - **Does not show:**
-  - paint on lyric elements: `opacity`, `filter`, `transform`, `color`, `text-shadow`, `background`, `border`, `box-shadow`, `-webkit-text-stroke`, `mix-blend-mode`. The variables in [Effects](#effects) stand in for the common cases;
+  - other paint on lyric elements: `opacity`, `filter`, `transform`, `color`, `text-shadow`, `background`, `border`, `box-shadow`, `-webkit-text-stroke`, `mix-blend-mode`. The variables in [Effects](#effects) stand in for the common cases;
   - `animation`, `transition` and `@keyframes` on lyric elements;
   - `::before` / `::after` on lyric elements. They take up no room either, on instrumental and no-lyrics lines too. The instrumental icon and the no-lyrics message have variables (see [Instrumental and no lyrics](#instrumental-and-no-lyrics));
   - `:hover` on lines, except what the hover variables cover (see [Effects](#effects)).
-- **Never set:** `.blyrics--active`, `.blyrics--animating`, `.blyrics--paused` and `[data-word-state]`, so nothing keyed off them applies. `.blyrics-user-scrolling` is still set on the container.
-- **Spacing:** the space around a line is `--blyrics-padding`. The renderer sets lines' and words' own `padding` and `margin`.
+- **Never set:** `.blyrics--active`, `.blyrics--animating`, `.blyrics--paused` and `[data-word-state]`, so nothing keyed off them applies. Use the sung-line variables instead (see [Instead of `.blyrics--active`](#instead-of-blyrics--active)). The sung line gets the default cursor and the rest the pointer, without a rule. `.blyrics-user-scrolling` is still set on the container.
+- **Spacing:** the space around a line is `--blyrics-padding`. As in the DOM renderer, lines' `padding` defaults to `var(--blyrics-padding) 0.25em !important`, so a theme replaces it with an `!important` rule. Margins on lines, and padding and margins on translations, are the theme's. Words' own `padding` and `margin` are always `0`.
 
 Fading and blurring lines around the sung one is done with lists (see [Effects](#effects)). Everything outside the lyrics (YouTube Music's layout, the background, the footer, the loader, the player) is ordinary DOM and styles as usual.
 
@@ -114,6 +121,7 @@ Leave font-family overrides unset for language-aware CJK defaults. If adding a f
   --blyrics-letter-wave-rise-easing: ease-in-out;
   --blyrics-letter-wave-fall-easing: ease-out;
   --blyrics-instrumental-fill-fade-duration: 150ms;
+  --blyrics-instrumental-fill-fade-easing: ease;
   --blyrics-instrumental-wave-oscillation-duration: 1.25s;
   --blyrics-timing-offset: 0.115s;
   --blyrics-richsync-timing-offset: 0.150s;
@@ -163,7 +171,7 @@ Every easing variable also takes `linear()`, so spring curves can be written dir
 - `--blyrics-line-opacity`, `--blyrics-line-blur`, `--blyrics-line-saturate` and `--blyrics-line-brightness` set both sides at once; `-before` and `-after` set one side.
 - The last value holds beyond the end: `1 0.5` dims every other line, and a trailing `0` hides the rest.
 - Blurs are `px` or `rem` and mean what `blur()` means. Saturations and brightnesses are numbers, `1` for unchanged, and mean what `saturate()` and `brightness()` mean: `--blyrics-line-saturate: 1 0.8` and `--blyrics-line-brightness: 1 0.6` replace `filter: saturate(80%) brightness(.6)` on the other lines.
-- The renderer interpolates between lines as the view scrolls, and eases the effects off while the reader scrolls.
+- Every line the last autoscroll followed (the sung line, and any sung with it) is at distance 0. When autoscroll moves on, the effects move with it over the sung line's glide, with its duration and easing (see [Scroll timing](#configuration-knobs)), and they ease off while the reader scrolls.
 - They are read once from `.blyrics-container`, so per-line selectors do not scope them, but `.blyrics-container[data-sync="richsync"]` or `[data-sync="synced"]` does.
 
 `--blyrics-blur-amount` is the player bar's frost. On the player page it is skipped while
@@ -226,16 +234,47 @@ The active shadow eases in and out with the line's scale transition, and the hov
 
 ```css
 .blyrics--line {
-  --blyrics-line-bg-color: rgb(255 255 255 / 0.06);     /* default transparent */
-  --blyrics-line-border-color: rgb(255 255 255 / 0.1);  /* a border inside the box's edge; default transparent */
-  --blyrics-line-border-width: 1px;                     /* default */
-  border-radius: 1rem;                                  /* the box's corners */
+  --blyrics-line-bg-color: rgb(255 255 255 / 0.06);           /* default transparent */
+  --blyrics-line-border-color: rgb(255 255 255 / 0.1);        /* a border inside the box's edge; default transparent */
+  --blyrics-line-border-width: 1px;                           /* default */
+  --blyrics-line-active-bg-color: rgb(255 255 255 / 0.12);    /* while the line is sung; default unset */
+  --blyrics-line-active-border-color: rgb(255 255 255 / 0.2); /* while the line is sung; default unset */
+  border-radius: 1rem;                                        /* the box's corners */
 }
 ```
 
-The box covers the line's whole box, padding included, and scales, fades and blurs with the line. It is read per line, so `.blyrics-container[data-layout="stage"] > .blyrics--line` gives only the stage view's lines a box. Only solid colours are drawn. The hovered line's box is `--blyrics-line-hover-bg-color` / `--blyrics-line-hover-border-color`.
+The box covers the line's whole box, padding included, and scales, fades and blurs with the line. It is read per line, so `.blyrics-container[data-layout="stage"] > .blyrics--line` gives only the stage view's lines a box. Only solid colours are drawn. While the line is sung the box eases to the active colours over the line's scale transition. The hovered line's box is `--blyrics-line-hover-bg-color` / `--blyrics-line-hover-border-color`, which wins while the pointer is on the line. An active colour left unset keeps the box's resting colour while the line is sung.
 
-`--blyrics-romanized-bg-color` is the box behind a romanization (`transparent` draws none), with `.blyrics--romanized`'s own `padding` and `border-radius`.
+`--blyrics-romanized-bg-color` is the box behind a romanization (`transparent` draws none), with `.blyrics--romanized`'s own `padding` and `border-radius`. Without it, the theme's `background` on `.blyrics--romanized` decides: a colour fills the box, `background: none` removes it, and a gradient keeps the default box.
+
+#### Translations and romanizations
+
+```css
+.blyrics--translated {
+  --blyrics-translated-active-color: rgb(255 255 255 / 0.85); /* while the line is sung; default unset */
+}
+
+.blyrics--romanized {
+  --blyrics-romanized-active-color: rgb(255 255 255 / 0.7);   /* falls back to the translation's; default unset */
+}
+```
+
+- At rest each takes its own `color` (by default `--blyrics-translated-color`), and while its line is sung it eases to its active colour over the line's scale transition.
+- Their `opacity` is drawn, and `display: none` drops them.
+- The active colours are read from the `.blyrics--translated` and `.blyrics--romanized` elements, so selectors scope them.
+
+#### Instead of `.blyrics--active`
+
+| A rule that styled | Becomes |
+|--------------------|---------|
+| the sung line's scale | `--blyrics-active-scale`, and `--blyrics-scale` for the rest |
+| the sung line's glow or shadow | `--blyrics-active-text-shadow` |
+| a box behind the sung line | `--blyrics-line-active-bg-color`, `--blyrics-line-active-border-color` |
+| the sung line's translation or romanization colour | `--blyrics-translated-active-color`, `--blyrics-romanized-active-color` |
+| other lines' opacity, blur or filter, `:not(.blyrics--active)`, or sibling chains such as `.blyrics--active + div` | the distance lists: `--blyrics-line-opacity`, `-blur`, `-saturate`, `-brightness`, with `-before` / `-after` |
+| sung words (`[data-word-state="past"]`) | `--blyrics-word-past-opacity` |
+| words still to come (`[data-word-state="upcoming"]`) | `--blyrics-word-rest-transform` |
+| `:hover` on lines | the hover set, `--blyrics-line-hover-*` |
 
 #### Instrumental and no lyrics
 
@@ -244,16 +283,22 @@ The box covers the line's whole box, padding included, and scales, fades and blu
   --blyrics-instrumental-icon: dots;         /* note (default), dots, or a string such as "♫" */
   --blyrics-instrumental-pulse-scale: 1.05;  /* swells to this and back while the instrumental plays; default 1 */
   --blyrics-instrumental-pulse-duration: 1.5s; /* one swell; default */
+  --blyrics-instrumental-pulse-opacity: 0.6;   /* the icon's opacity at the swell, breathing with it; default 1 (none) */
+  --blyrics-instrumental-idle-opacity: 0;      /* while its break is not playing, easing to 1 as it starts; default 1 */
   --blyrics-no-lyrics-text: "No lyrics found"; /* replaces Better Lyrics' own message */
   --blyrics-no-lyrics-icon: "♫";               /* drawn above the message */
 }
+
+.blyrics--instrumental-icon { width: 4rem; height: 4rem; } /* sizes the note, as it sized the DOM renderer's icon */
 
 .blyrics-container[data-no-lyrics="true"] .blyrics-no-lyrics-icon { font-size: 6rem; }
 ```
 
 - `dots` are Apple Music's three dots, lit one after another. A string fills from the bottom and glows like the note.
+- The pulse, and the opacity that breathes with it, stops under reduced motion and with `--blyrics-animate-instrumental: 0`. The idle opacity eases to 1 over the line's scale transition.
+- The note is an element of its own, `.blyrics--instrumental-icon`, so its `width`, `height` and margins come from the theme's rule. By default it is `--blyrics-font-size` tall and a third wider. Its `display` is pinned, so `display: none` on it does not hide the note: hide or replace the icon with `--blyrics-instrumental-icon` or `--blyrics-instrumental-idle-opacity`.
 - The no-lyrics icon is a real `.blyrics-no-lyrics-icon` element, `4em` by default. Its size and colour are its own `font-size` and `color`. The message takes the line's style.
-- They are read once from `.blyrics-container`.
+- The variables are read once from `.blyrics-container`.
 - A theme that hides Better Lyrics' message to draw its own in a pseudo-element shows Better Lyrics' message instead. Use `--blyrics-no-lyrics-text`.
 
 ### Footer
@@ -282,7 +327,7 @@ Sync credits from providers that name contributors (Spicy Lyrics) render after t
 }
 ```
 
-`p.blyrics-credits` follows the last line. It is not a `div`, so `.blyrics-container > div` line rules skip it; style it through `.blyrics-credits`. Hide with `display: none` or the `blyrics-hide-credits` knob.
+`p.blyrics-credits` follows the last line. It is not a `div`, so `.blyrics-container > div` line rules skip it; style it through `.blyrics-credits`. Its `color` is drawn, and `.blyrics-container[data-credits-focused] .blyrics-credits { color: … }` changes it when the credits take the focus, easing with their opacity. Hide with `display: none` or the `blyrics-hide-credits` knob.
 
 ## Configuration Knobs
 
@@ -318,8 +363,35 @@ blyrics-swipe-duration-ratio = 1.6;
 | `blyrics-passive-scroll-bottom-pause-s` | `1.5` | Unsynced auto-scroll: pause at bottom (s) |
 | `blyrics-passive-scroll-reset-duration-s` | `0.6` | Unsynced auto-scroll: scroll-back-to-top duration (s) |
 | `blyrics-passive-scroll-top-pause-s` | `0.8` | Unsynced auto-scroll: pause at top (s) |
+| `blyrics-line-scroll-duration` | `calc(750ms + log(var(--blyrics-line-scroll-abs-relative-index) + 2, 2.71828) * 80ms + (var(--blyrics-line-scroll-abs-relative-index) + 1) * 20ms)` | Each line's glide duration, shared by every side |
+| `blyrics-line-scroll-above-duration` | `calc(750ms + min(var(--blyrics-line-scroll-abs-relative-index), 6) * 20ms)` | Lines ahead of the motion |
+| `blyrics-line-scroll-active-duration` | the shared duration | The line the scroll is for |
+| `blyrics-line-scroll-below-duration` | same formula as the shared one | Lines behind the motion |
+| `blyrics-line-scroll-timing-function` | `var(--blyrics-lyric-scroll-timing-function)` | Shared glide easing |
+| `blyrics-line-scroll-start-easing` | `var(--blyrics-line-scroll-timing-function)` | The glide's easing; `-above-`, `-active-` and `-below-start-easing` set one side |
 
-**Scroll timing**: `blyrics-early-scroll-consider-s` defaults to `0.54` seconds independently of animation duration. Lookahead only affects the target when another lyric triggers a scroll; entering the window alone does not scroll. Lines included in a committed scroll cannot trigger again at their own start. Seeking, resuming autoscroll and relayout may still reposition the view. The view glides to each new target over 750ms, eased by `--blyrics-lyric-scroll-timing-function`; the DOM renderer's per-line scroll knobs and variables (`blyrics-line-scroll-*`, `--blyrics-line-scroll-*`, `--blyrics-lyric-scroll-duration`) are not read.
+**Scroll timing**: `blyrics-early-scroll-consider-s` defaults to `0.54` seconds independently of animation duration. Lookahead only affects the target when another lyric triggers a scroll; entering the window alone does not scroll. Lines included in a committed scroll cannot trigger again at their own start. Seeking, resuming autoscroll and relayout may still reposition the view.
+
+**Line-scroll glide**: each line glides to its new place on its own timing, from the `blyrics-line-scroll-*` settings above, as in the DOM renderer:
+
+- **Sides:** `above` is a line ahead of the motion, `active` the line the scroll is for, `below` a line behind it. A side's own setting wins over the shared one. By default `above` lines move a little faster and `below` lines a little slower than the active one, so the lines spread apart and settle.
+- **Formulas:** a duration can be a `calc()` over `--blyrics-line-scroll-abs-relative-index` (distance from the active line), `--blyrics-line-scroll-relative-index` (negative above, positive below) and `--blyrics-line-scroll-side` (`above`, `active` or `below`).
+- **Reach:** the formulas are worked out once per theme, for lines up to 32 away from the active one. Lines further away take the 32nd's timing.
+- **Fallbacks:** a missing, invalid or nonpositive duration is 750ms. Under reduced motion the side versions are ignored, so every line takes the shared timing.
+- **Not read:** the `translate-y` and `end-easing` settings, `--blyrics-line-scroll-index`, `--blyrics-line-scroll-active-index`, `--blyrics-line-scroll-delta-px`, `--blyrics-line-scroll-distance-px` and `--blyrics-lyric-scroll-duration`.
+
+To make the lines move together, give every side the same duration:
+
+```css
+/*
+blyrics-line-scroll-duration = 750ms;
+blyrics-line-scroll-above-duration = 750ms;
+blyrics-line-scroll-below-duration = 750ms;
+blyrics-line-scroll-timing-function = cubic-bezier(0.22, 1, 0.36, 1);
+*/
+```
+
+The distance effects move with the active line's glide (see [Effects](#effects)).
 
 **PiP scroll position**: knobs are shared by the panel, fullscreen and PiP. To give PiP its own position, set `--blyrics-target-scroll-pos-ratio` under `.blyrics-pip-shell`: `.blyrics-pip-shell .blyrics-container { --blyrics-target-scroll-pos-ratio: 0.37; }`. It overrides `blyrics-target-scroll-pos-ratio` wherever it resolves. Plain number, clamped to `0` to `1`, `%` not converted, non-numbers fall back to the knob. Read once per theme apply, and panel and fullscreen share one view, so a fullscreen-only selector won't switch on toggle.
 
@@ -355,7 +427,8 @@ The lines are laid out in this DOM but drawn on a canvas beside it. Use it to sc
 │   │   └── … .blyrics-word-group.blyrics-background-lyric
 │   ├── .blyrics--romanized.blyrics-content-line
 │   └── .blyrics--translated.blyrics-content-line
-├── .blyrics--instrumental.blyrics--line [data-instrumental="true"] (the icon is drawn on the canvas)
+├── .blyrics--instrumental.blyrics--line [data-instrumental="true"]
+│   └── .blyrics--instrumental-icon (span; sizes the note, which is drawn on the canvas)
 ├── p.blyrics-credits
 └── .blyrics-footer (ordinary DOM: styles as usual)
 ```
@@ -420,7 +493,7 @@ The renderer animates everything on the canvas from the variables above. What ea
 - **Words:** they wobble through `--blyrics-word-wobble-transform-*`, letters wave through `--blyrics-letter-wave-*`, and lines scale between `--blyrics-scale` and `--blyrics-active-scale`.
 - **Rich-sync timing:** a swipe starts at `wordStart - blyrics-swipe-lead-ratio * wordDuration` and lasts `blyrics-swipe-duration-ratio * wordDuration`. Line-synced words fade in at their time.
 - **Switches:** `--blyrics-animate-*` turns each effect off. `prefers-reduced-motion: reduce` turns the motion off.
-- **Instrumental note:** drawn by the renderer in the lyric colours. `--blyrics-instrumental-fill-fade-duration` and `--blyrics-instrumental-wave-oscillation-duration` tune it.
+- **Instrumental note:** drawn by the renderer in the lyric colours. The fill fades in over `--blyrics-instrumental-fill-fade-duration` (150ms), eased by `--blyrics-instrumental-fill-fade-easing` (`ease`), as the break starts, and fades out over `--blyrics-lyric-highlight-fade-out-duration` as it ends. `--blyrics-instrumental-wave-oscillation-duration` sets its wave's loop.
 
 ### Keyframes
 
@@ -669,10 +742,10 @@ With the "Karaoke subtitles" option on (the default) and a music video in fullsc
 | `--blyrics-karaoke-plate-radius` | Default `0.46em`; corner radius of both plates and the title card. The line clip follows it |
 | `--blyrics-font-size` | Sets the karaoke lyric size, as elsewhere |
 | `--blyrics-scale` / `--blyrics-active-scale` | Forced to `1` on `#blyrics-karaoke .blyrics-container`; no line scaling in karaoke |
-| `--blyrics-stage-opacity` | Set by the engine; stage line `opacity` reads it with `!important` |
+| `--blyrics-stage-opacity` | Set by the engine on the credits, whose `opacity` reads it with `!important` |
 | `ytmusic-player-page[video-mode][blyrics-karaoke] :is(#player, .html5-video-player)` | Background is `transparent !important`, so bars around a non-matching video show the theme or album art backdrop; set `#000 !important` to restore black |
 
-Never set `opacity` on stage lines. It is overridden, so a theme cannot show a hidden line or hold a leaving one.
+The renderer fades stage lines itself, and `opacity` on them does not show. On the credits it is overridden, so a theme cannot show them early or hold them as they leave.
 
 ```css
 :root {
@@ -890,7 +963,7 @@ ytmusic-player-page::before {
 
 ### 13. Instrumental Customization
 
-The renderer draws the icon in the lyric colours: unfilled in `--blyrics-lyric-inactive-color`, filling with `--blyrics-lyric-active-color`. Scope those to `.blyrics--instrumental` to colour it differently. `--blyrics-animate-instrumental: 0` stops its motion. `--blyrics-instrumental-icon` swaps the note for Apple Music's dots or a string, and `--blyrics-instrumental-pulse-scale` makes it swell (see [Instrumental and no lyrics](#instrumental-and-no-lyrics)).
+The renderer draws the icon in the lyric colours: unfilled in `--blyrics-lyric-inactive-color`, filling with `--blyrics-lyric-active-color`. Scope those to `.blyrics--instrumental` to colour it differently. `--blyrics-animate-instrumental: 0` stops its motion. `--blyrics-instrumental-icon` swaps the note for Apple Music's dots or a string, `--blyrics-instrumental-pulse-scale` and `--blyrics-instrumental-pulse-opacity` make it swell and breathe, and `--blyrics-instrumental-idle-opacity` dims or hides it until its break plays (see [Instrumental and no lyrics](#instrumental-and-no-lyrics)). A `.blyrics--instrumental-icon` rule sizes it, but `display: none` there does not hide it.
 
 ```css
 .blyrics--instrumental {
@@ -901,6 +974,8 @@ The renderer draws the icon in the lyric colours: unfilled in `--blyrics-lyric-i
 .blyrics-container {
   --blyrics-instrumental-icon: "♫";
   --blyrics-instrumental-pulse-scale: 1.05;
+  --blyrics-instrumental-pulse-opacity: 0.7;
+  --blyrics-instrumental-idle-opacity: 0.4;
 }
 ```
 
@@ -917,7 +992,7 @@ Target sustained notes for special effects:
 }
 ```
 
-`--blyrics-glow-color` resolves per word, so different long words can glow different colors. Tune the halo with `--blyrics-highlight-glow-radius-from`; `--blyrics-highlight-glow-radius-to: 0` lets it fade out. `--blyrics-highlight-glow-filter-*` is not read.
+`--blyrics-glow-color` resolves per word, so different long words can glow different colors. One set on a word's `::after`, where the DOM renderer drew the glow (`.blyrics--word[data-long-word]::after { --blyrics-glow-color: … }`), is read too, so older themes that keep the glow to held words that way still do. Tune the halo with `--blyrics-highlight-glow-radius-from`; `--blyrics-highlight-glow-radius-to: 0` lets it fade out. `--blyrics-highlight-glow-filter-*` is not read.
 
 ### 15. Pause Behavior
 
