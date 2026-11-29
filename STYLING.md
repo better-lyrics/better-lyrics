@@ -706,7 +706,7 @@ The renderer never sets `.blyrics--active`, `.blyrics--animating` or `.blyrics--
 
 The sung box, shadow and translation colours ease in and out over the line's scale transition (`--blyrics-scale-transition-duration`), and the hovered look wins over them while the pointer is on the line. The sung box and translation colours are unset by default, which keeps the sung line as it is at rest.
 
-The distance lists count every line the last autoscroll followed as the sung line, so lines sung together all stay at full strength. They move on with autoscroll, over the sung line's glide (see [Animations](#animations)), so they follow the scroll clock, which runs `--blyrics-scroll-timing-offset` ahead of the audio. All of these are listed with their defaults in [the theme guide](STYLING-SKILL.md#effects).
+The distance lists count every line the last autoscroll followed as the sung line, so lines sung together all stay at full strength. They move on with autoscroll, over the sung line's glide (see [Animations](#animations)), so the lines to come follow the scroll clock, which runs `--blyrics-scroll-timing-offset` ahead of the audio. A line still being sung keeps full strength until its words end or the next line starts, whichever is later, then eases to its `-before` values. All of these are listed with their defaults in [the theme guide](STYLING-SKILL.md#effects).
 
 ### Styling Each Word
 
