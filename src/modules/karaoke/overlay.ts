@@ -145,7 +145,14 @@ export function createKaraokeOverlay(options: KaraokeOverlayOptions): KaraokeOve
     return geometry;
   };
 
+  // No clip stays on while the overlay is hidden. The room can change meanwhile (the window taken to
+  // another screen), which can leave the clip outside the window, and the renderer counts a stage
+  // clipped out of the window as off the page: it stops, and never reports the box that would move it.
   function clipMount(mount: HTMLElement, rect: StageBox, radius: number): void {
+    if (parts?.root.hidden) {
+      unclipMount(mount);
+      return;
+    }
     mount.style.clipPath = `xywh(${rect.x.toFixed(1)}px ${rect.y.toFixed(1)}px ${rect.width.toFixed(1)}px ${rect.height.toFixed(1)}px round ${radius.toFixed(1)}px)`;
     isMountClipped = true;
   }
@@ -215,7 +222,10 @@ export function createKaraokeOverlay(options: KaraokeOverlayOptions): KaraokeOve
       if (!parts || parts.root.hidden === !visible) return;
       parts.root.hidden = !visible;
       stopObserving();
-      if (!visible) return;
+      if (!visible) {
+        unclipMount(parts.mount);
+        return;
+      }
       measurePlayerBar();
       if (bar) stopBarObserver = bar.observeShown(shown => parts?.root.toggleAttribute("data-bar", shown));
       const barElement = bar?.element();
