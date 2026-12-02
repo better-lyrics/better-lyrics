@@ -4,6 +4,7 @@ import { injectI18nCssVars, loadLocaleOverride, subscribeToLocaleChanges } from 
 import { purgeExpiredKeys, saveCacheInfo } from "@core/storage";
 import { prewarmAuthenticationToken } from "@modules/lyrics/providers/unified";
 import { initProviders } from "@modules/lyrics/providers/shared";
+import { initRankedSelectionFlag } from "@modules/lyrics/ranking";
 import { disposeKaraoke, syncKaraoke } from "@modules/karaoke/karaokeView";
 import { loadKaraokeSettings } from "@modules/karaoke/settings";
 import { setupRequestSniffer } from "@modules/lyrics/requestSniffer/requestSniffer";
@@ -90,6 +91,7 @@ async function modify(isDisposed: () => boolean): Promise<void> {
   disableInertWhenFullscreen();
   setupAltHoverHandler();
   initProviders();
+  initRankedSelectionFlag();
   prewarmAuthenticationToken();
   setUpVideoModeListener();
   logCore(

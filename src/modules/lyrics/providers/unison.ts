@@ -8,10 +8,10 @@ import {
 } from "@/core/constants";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
 import { getIdentity, signPayload } from "@/core/keyIdentity";
-import { LRCParser, parseLRC, PlainParser } from "@braccato/parsers";
-import type { LyricSourceResult, ProviderParameters } from "./shared";
+import { LRCParser, parseLRC, parseTTMLContent, PlainParser, TTMLParser } from "@braccato/parsers";
+import type { LyricSourceKey, LyricSourceResult, ProviderParameters } from "./shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
-import { warnUnison } from "@core/logger";
+import { logError, warnUnison } from "@core/logger";
 import type { Mark, UnisonActor } from "@modules/unison/types";
 
 interface SubmitterInfo {
@@ -43,7 +43,7 @@ interface UnisonResponse {
 type UnisonStreamResults =
   | { stage: "shared"; found: true; data: UnisonResponse }
   | { stage: "shared"; found: false }
-  | { stage: "personal"; found: true; unchanged?: true; data: UnisonResponse }
+  | { stage: "personal"; found: true; unchanged?: true; data: UnisonResponse; challenger?: UnisonResponse }
   | { stage: "personal"; found: false }
   | { stage: "personal"; error: true };
 
@@ -164,11 +164,35 @@ const UNISON_CACHE_VERSION = 1;
 const UNISON_KEYS = ["unison-richsynced", "unison-wordsynced", "unison-synced", "unison-plain"] as const;
 
 const streams = new Map<string, StreamState>();
+/** Cold lyrics Unison offered for client-side exploration, from the personal stage. */
+const challengers = new Map<string, UnisonResponse>();
+const challengerListeners = new Set<(videoId: string) => void>();
 const served = new Map<string, ServedUnison>();
 let listeners: UnisonListeners | null = null;
 
 export function setUnisonListeners(next: UnisonListeners): void {
   listeners = next;
+}
+
+/** Calls `listener` once Unison's challenger for a video is known (or known to be missing). */
+export function onUnisonChallenger(listener: (videoId: string) => void): () => void {
+  challengerListeners.add(listener);
+  return () => challengerListeners.delete(listener);
+}
+
+function notifyChallenger(videoId: string): void {
+  for (const listener of [...challengerListeners]) {
+    try {
+      listener(videoId);
+    } catch (err) {
+      logError("Unison challenger listener failed", err);
+    }
+  }
+}
+
+/** Whether a stream is still due to send the personal answer that carries the challenger. */
+export function isUnisonChallengerPending(videoId: string): boolean {
+  return streams.get(videoId)?.personalReceived === false;
 }
 
 const cacheKey = (videoId: string) => `blyrics_${videoId}_unison`;
@@ -231,6 +255,7 @@ export function endUnisonStream(videoId: string): void {
   if (!state) return;
   streams.delete(videoId);
   wakeAll(state);
+  if (!state.personalReceived) notifyChallenger(videoId);
   if (!state.personalReceived && served.has(videoId)) void revalidate(videoId);
 }
 
@@ -312,6 +337,13 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
   }
 
   if (state) state.personalReceived = true;
+  if ("challenger" in results && results.challenger?.lyrics) challengers.set(videoId, results.challenger);
+  else challengers.delete(videoId);
+  if (challengers.size > UNISON_MAX_SERVED_ENTRIES) {
+    const oldest = challengers.keys().next().value;
+    if (oldest !== undefined) challengers.delete(oldest);
+  }
+  notifyChallenger(videoId);
   await applyPersonal(videoId, lookup);
   markAnswered(state);
 }
@@ -419,6 +451,49 @@ function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): voi
       sourceMap["unison-plain"].lyricSourceResult = plain ? { ...result, lyrics: plain } : null;
       break;
     }
+  }
+}
+
+/**
+ * The cold Unison lyric offered as an exploration challenger for a video, parsed like a served one.
+ * It is never ranked on its own; exploration treats it as one more cold candidate.
+ */
+export function unisonChallenger(
+  videoId: string,
+  durationMs: number
+): { key: LyricSourceKey; result: LyricSourceResult } | null {
+  const data = challengers.get(videoId);
+  if (!data?.lyrics) return null;
+  const base = {
+    cacheAllowed: false,
+    source: "Unison",
+    sourceHref: chrome.runtime.getURL("pages/unison.html"),
+    unisonData: toUnisonData(data),
+    musicVideoSynced: false,
+  };
+  switch (data.format) {
+    case "ttml": {
+      const { lyrics, isWordSynced, language } = parseTTMLContent(data.lyrics, { songDurationMs: durationMs });
+      if (lyrics.length === 0) return null;
+      return {
+        key: isWordSynced ? "unison-richsynced" : "unison-synced",
+        result: { ...base, lyrics, language, songwriters: TTMLParser.metadata(data.lyrics).songwriters },
+      };
+    }
+    case "lrc": {
+      const lyrics = parseLRC(data.lyrics, durationMs);
+      if (!lyrics?.length) return null;
+      return {
+        key: data.syncType === "richsync" ? "unison-wordsynced" : "unison-synced",
+        result: { ...base, lyrics, songwriters: LRCParser.metadata(data.lyrics).songwriters },
+      };
+    }
+    case "plain": {
+      const lyrics = PlainParser.parse(data.lyrics);
+      return lyrics?.length ? { key: "unison-plain", result: { ...base, lyrics } } : null;
+    }
+    default:
+      return null;
   }
 }
 

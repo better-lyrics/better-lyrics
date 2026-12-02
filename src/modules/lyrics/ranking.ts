@@ -1,0 +1,543 @@
+/**
+ * @fileoverview The crowd ranking of a song's lyric sources: where it comes from and how a candidate
+ * is scored against it.
+ *
+ * Unison ranks every voted fingerprint for a video and sends the result, together with the priors for
+ * unvoted sources, in the lyrics stream (a shared stage from the Worker's copy, then a personal stage
+ * carrying this listener's votes). When the stream carries none, it is fetched from Unison directly.
+ * The last ranking per video is kept next to the lyric cache: fresh for an hour, usable for a week.
+ * The bundled priors only stand in while no ranking has arrived at all.
+ *
+ * Only the client sees the lyric bodies, so it adds the YouTube penalty and the agreement bonus on top
+ * of the server's rank. Order: proven first, then rank, then prior.
+ */
+
+import {
+  RANKED_SELECTION_FLAG,
+  RANKING_CACHE_TTL_MS,
+  RANKING_FRESH_MS,
+  type SyncType,
+  UNISON_RANKINGS_URL,
+} from "@constants";
+import { getIdentity } from "@core/keyIdentity";
+import { logCore, warnUnison } from "@core/logger";
+import { getTransientStorage, setTransientStorage } from "@core/storage";
+import type { LyricSourceKey } from "@modules/lyrics/providers/shared";
+
+// -- Contract shapes --------------------------
+
+export type Confidence = "low" | "medium" | "high";
+
+interface RankingEntry {
+  fingerprint: string;
+  providers: string[];
+  syncType: SyncType;
+  lineCount: number;
+  rank: number;
+  voteScore: number;
+  effectiveScore: number;
+  voteCount: number;
+  /**
+   * The effective number of votes behind effectiveScore, (Σw)² / Σw² over the reputation weights;
+   * what the server's vote term uses. Missing from rankings cached before Unison sent it.
+   */
+  effectiveVotes?: number;
+  /** Scored counts behind effectiveScore. Missing from rankings cached before Unison sent them. */
+  upvotes?: number;
+  downvotes?: number;
+  confidence: Confidence;
+  proven: boolean;
+  hidden: boolean;
+  userVote?: 1 | -1 | null;
+}
+
+interface RankingUnison {
+  id: number;
+  syncType: SyncType;
+  rank: number;
+  voteScore: number;
+  effectiveScore: number;
+  voteCount: number;
+  effectiveVotes?: number;
+  upvotes?: number;
+  downvotes?: number;
+  confidence: Confidence;
+  proven: boolean;
+  sealed: boolean;
+}
+
+interface RankingPayload {
+  schema: 1;
+  videoId: string;
+  version: number;
+  priorsVersion: number;
+  priors: Record<string, number>;
+  w: number;
+  voting: boolean;
+  entries: RankingEntry[];
+  unison: RankingUnison | null;
+}
+
+type RankingStreamEvent =
+  | { stage: "shared" | "personal"; ranking: RankingPayload }
+  | { stage: "personal"; error: true };
+
+// -- Priors --------------------------
+
+/** Today's default order, which seeds the server's priors. Kept verbatim from the contract. */
+const PRIOR_ORDER = [
+  "bLyrics-richsynced",
+  "unison-richsynced",
+  "spicy-richsynced",
+  "binimum-richsynced",
+  "unison-wordsynced",
+  "portato-richsynced",
+  "bLyrics-synced",
+  "unison-synced",
+  "spicy-synced",
+  "yt-captions",
+  "binimum-synced",
+  "lrclib-synced",
+  "legato-synced",
+  "yt-lyrics",
+  "unison-plain",
+  "lrclib-plain",
+] as const;
+
+const BUNDLED_PRIORS: Readonly<Record<string, number>> = Object.fromEntries(
+  PRIOR_ORDER.map((key, index) => [key, 1 - index / (PRIOR_ORDER.length - 1)])
+);
+
+export function priorOf(ranking: RankingPayload | null, key: string): number {
+  return ranking?.priors[key] ?? BUNDLED_PRIORS[key] ?? 0;
+}
+
+/** Keys in prior order, best first; the order prefetching walks. */
+export function keysByPrior(ranking: RankingPayload | null, keys: readonly LyricSourceKey[]): LyricSourceKey[] {
+  return [...keys].sort((a, b) => priorOf(ranking, b) - priorOf(ranking, a));
+}
+
+// -- Scoring --------------------------
+
+const YT_PENALTY = 1.2;
+const AGREEMENT_BONUS = 0.2;
+
+const UNISON_KEY_BY_SYNC: Record<SyncType, LyricSourceKey> = {
+  syllable: "unison-richsynced",
+  word: "unison-wordsynced",
+  line: "unison-synced",
+  unsynced: "unison-plain",
+};
+
+interface CandidateFacts {
+  key: LyricSourceKey;
+  fingerprint: string | null;
+  /** The Unison lyric's id, for Unison keys. */
+  unisonId: number | null;
+  /** The listener's own vote on a Unison lyric, which the lyric data carries rather than the ranking. */
+  unisonVote: 1 | -1 | null;
+  /** The YouTube mismatch weight (0 to 1); 0 when YouTube has no lyrics or they are not known yet. */
+  youtubeMismatch: number;
+  /** It agrees with most of the other sources. */
+  agrees: boolean;
+}
+
+export interface CandidateScore {
+  /** 1 proven, 0 normal, -1 downvoted by this listener. Pins sit above, at 2, set by the caller. */
+  tier: number;
+  rank: number;
+  prior: number;
+  mismatch: number;
+  hidden: boolean;
+  confidence: Confidence;
+  voteCount: number;
+  /** The effective number of votes behind the score; the raw count when the ranking lacks it. */
+  effectiveVotes: number;
+  effectiveScore: number;
+  /** Has this listener downvoted it. */
+  downvoted: boolean;
+}
+
+export function findEntry(ranking: RankingPayload | null, fingerprint: string | null): RankingEntry | null {
+  if (!ranking || !fingerprint) return null;
+  return ranking.entries.find(entry => entry.fingerprint === fingerprint) ?? null;
+}
+
+function unisonFor(ranking: RankingPayload | null, facts: CandidateFacts): RankingUnison | null {
+  const unison = ranking?.unison;
+  return unison && facts.unisonId !== null && unison.id === facts.unisonId ? unison : null;
+}
+
+export function scoreCandidate(ranking: RankingPayload | null, facts: CandidateFacts): CandidateScore {
+  const prior = priorOf(ranking, facts.key);
+  const mismatch = facts.key === "yt-lyrics" ? 0 : facts.youtubeMismatch;
+  const unison = unisonFor(ranking, facts);
+  const entry = unison ? null : findEntry(ranking, facts.fingerprint);
+
+  let base = prior;
+  let proven = false;
+  let confidence: Confidence = "low";
+  let voteCount = 0;
+  let effectiveVotes = 0;
+  let effectiveScore = 0;
+  let downvoted = facts.unisonVote === -1;
+  if (unison) {
+    base = unison.rank;
+    ({ proven, confidence, voteCount, effectiveScore } = unison);
+    effectiveVotes = unison.effectiveVotes ?? voteCount;
+  } else if (entry) {
+    // The server's rank uses the best prior among the providers it has seen; this one may be new.
+    base = Math.max(entry.rank, prior + entry.voteScore);
+    ({ proven, confidence, voteCount, effectiveScore } = entry);
+    effectiveVotes = entry.effectiveVotes ?? voteCount;
+    downvoted = entry.userVote === -1;
+  }
+
+  return {
+    tier: downvoted ? -1 : proven ? 1 : 0,
+    rank: base - YT_PENALTY * mismatch + (facts.agrees ? AGREEMENT_BONUS : 0),
+    prior,
+    mismatch,
+    hidden: entry?.hidden ?? false,
+    confidence,
+    voteCount,
+    effectiveVotes,
+    effectiveScore,
+    downvoted,
+  };
+}
+
+interface UpperBound {
+  tier: number;
+  rank: number;
+  prior: number;
+  /** The bound comes from votes rather than the prior, so the provider is worth waiting for. */
+  voted: boolean;
+}
+
+/** The best a provider that has not answered yet could score, from what it has served for the video. */
+export function upperBoundFor(ranking: RankingPayload | null, key: LyricSourceKey): UpperBound {
+  const prior = priorOf(ranking, key);
+  const bound: UpperBound = { tier: 0, rank: prior, prior, voted: false };
+  const raise = (rank: number, proven: boolean) => {
+    if (proven) bound.tier = 1;
+    if (rank > bound.rank) {
+      bound.rank = rank;
+      bound.voted = true;
+    }
+    if (proven) bound.voted = true;
+  };
+  for (const entry of ranking?.entries ?? []) {
+    if (entry.hidden || !entry.providers.includes(key)) continue;
+    raise(Math.max(entry.rank, prior + entry.voteScore), entry.proven);
+  }
+  const unison = ranking?.unison;
+  if (unison && UNISON_KEY_BY_SYNC[unison.syncType] === key) raise(unison.rank, unison.proven);
+  return bound;
+}
+
+// -- Listener votes --------------------------
+
+/** A vote this listener cast on the lyrics on screen, from the footer card or the dock. */
+interface ListenerVote {
+  videoId: string;
+  providerKey: string | null;
+  /** Null for a Unison lyric, which is voted on by id. */
+  fingerprint: string | null;
+  vote: 1 | -1 | null;
+}
+
+const voteListeners = new Set<(vote: ListenerVote) => void>();
+
+export function onListenerVote(listener: (vote: ListenerVote) => void): () => void {
+  voteListeners.add(listener);
+  return () => voteListeners.delete(listener);
+}
+
+export function notifyListenerVote(vote: ListenerVote): void {
+  for (const listener of voteListeners) {
+    try {
+      listener(vote);
+    } catch (err) {
+      warnUnison("a vote listener failed", err);
+    }
+  }
+}
+
+// -- Flag --------------------------
+
+let rankedSelection = false;
+let flagInitialized = false;
+
+export function isRankedSelectionEnabled(): boolean {
+  return rankedSelection;
+}
+
+export function initRankedSelectionFlag(): void {
+  if (flagInitialized) return;
+  flagInitialized = true;
+  chrome.storage.sync.get({ [RANKED_SELECTION_FLAG]: false }, items => {
+    rankedSelection = items[RANKED_SELECTION_FLAG] === true;
+  });
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "sync" && changes[RANKED_SELECTION_FLAG]) {
+      rankedSelection = changes[RANKED_SELECTION_FLAG].newValue === true;
+    }
+  });
+}
+
+// -- Store --------------------------
+
+const RANKING_CACHE_VERSION = 1;
+const VIDEO_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const FINGERPRINT = /^blf1:[0-9a-f]{64}$/;
+
+interface HeldRanking {
+  payload: RankingPayload;
+  personal: boolean;
+  savedAt: number;
+  /** When the request that produced it was made; a vote cast later is newer than its `userVote`. */
+  requestedAt: number;
+}
+
+interface CachedRanking extends HeldRanking {
+  version: number;
+}
+
+type RankingListener = (videoId: string, ranking: RankingPayload) => void;
+
+const held = new Map<string, HeldRanking>();
+const MAX_HELD = 50;
+const listeners = new Set<RankingListener>();
+/** Videos whose stream is open, when it opened, and whether it has delivered a personal ranking. */
+const streams = new Map<string, { personal: boolean; startedAt: number }>();
+const directFetches = new Map<string, Promise<void>>();
+
+export function onRankingChanged(listener: RankingListener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+const cacheKey = (videoId: string) => `blyrics_${videoId}_ranking`;
+
+// Everything downstream does arithmetic on these fields, so a payload is taken whole or not at all.
+const SYNC_TYPES: ReadonlySet<unknown> = new Set(["syllable", "word", "line", "unsynced"]);
+const CONFIDENCES: ReadonlySet<unknown> = new Set(["low", "medium", "high"]);
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isCount = (value: unknown): boolean => isFiniteNumber(value) && value >= 0;
+const isOptionalCount = (value: unknown): boolean => value === undefined || isCount(value);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+function hasScore(value: Record<string, unknown>): boolean {
+  return (
+    isFiniteNumber(value.rank) &&
+    isFiniteNumber(value.voteScore) &&
+    isFiniteNumber(value.effectiveScore) &&
+    isCount(value.voteCount) &&
+    isOptionalCount(value.effectiveVotes) &&
+    isOptionalCount(value.upvotes) &&
+    isOptionalCount(value.downvotes) &&
+    CONFIDENCES.has(value.confidence) &&
+    typeof value.proven === "boolean" &&
+    SYNC_TYPES.has(value.syncType)
+  );
+}
+
+function isRankingEntry(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.fingerprint === "string" &&
+    FINGERPRINT.test(value.fingerprint) &&
+    Array.isArray(value.providers) &&
+    value.providers.every(provider => typeof provider === "string") &&
+    isCount(value.lineCount) &&
+    typeof value.hidden === "boolean" &&
+    (value.userVote === undefined || value.userVote === null || value.userVote === 1 || value.userVote === -1) &&
+    hasScore(value)
+  );
+}
+
+function isRankingUnison(value: unknown): boolean {
+  return (
+    value === null ||
+    (isRecord(value) && isFiniteNumber(value.id) && typeof value.sealed === "boolean" && hasScore(value))
+  );
+}
+
+function isRankingPayload(value: unknown, videoId: string): value is RankingPayload {
+  if (!isRecord(value)) return false;
+  return (
+    value.schema === 1 &&
+    value.videoId === videoId &&
+    isFiniteNumber(value.version) &&
+    isFiniteNumber(value.priorsVersion) &&
+    isFiniteNumber(value.w) &&
+    typeof value.voting === "boolean" &&
+    isRecord(value.priors) &&
+    Object.values(value.priors).every(isFiniteNumber) &&
+    Array.isArray(value.entries) &&
+    value.entries.every(isRankingEntry) &&
+    isRankingUnison(value.unison)
+  );
+}
+
+async function readCached(videoId: string): Promise<HeldRanking | null> {
+  const raw = await getTransientStorage(cacheKey(videoId));
+  if (typeof raw !== "string") return null;
+  try {
+    const parsed = JSON.parse(raw) as CachedRanking;
+    if (parsed?.version !== RANKING_CACHE_VERSION || !isRankingPayload(parsed.payload, videoId)) return null;
+    if (!isFiniteNumber(parsed.savedAt)) return null;
+    return {
+      payload: parsed.payload,
+      personal: parsed.personal === true,
+      savedAt: parsed.savedAt,
+      requestedAt: isFiniteNumber(parsed.requestedAt) ? parsed.requestedAt : parsed.savedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function hold(videoId: string, entry: HeldRanking): void {
+  held.delete(videoId);
+  held.set(videoId, entry);
+  if (held.size > MAX_HELD) {
+    const oldest = held.keys().next().value;
+    if (oldest !== undefined) held.delete(oldest);
+  }
+}
+
+function isNewer(incoming: RankingPayload, personal: boolean, current: HeldRanking | undefined): boolean {
+  if (!current) return true;
+  if (incoming.version > current.payload.version) return true;
+  // A live personal answer is authoritative, even at an equal or lower version: it carries this
+  // listener's votes, and a reset counter must not pin an old copy. A stale copy gives way too.
+  if (personal) return true;
+  return incoming.version < current.payload.version && Date.now() - current.savedAt >= RANKING_FRESH_MS;
+}
+
+/** Applies a ranking for a video when it is newer than the one held, and tells listeners. */
+async function applyRanking(videoId: string, payload: unknown, personal: boolean, requestedAt: number): Promise<void> {
+  if (!isRankingPayload(payload, videoId)) {
+    warnUnison("ignoring a malformed ranking", videoId);
+    return;
+  }
+  if (!isNewer(payload, personal, held.get(videoId))) return;
+  const entry: HeldRanking = { payload, personal, savedAt: Date.now(), requestedAt };
+  hold(videoId, entry);
+  const cached: CachedRanking = { version: RANKING_CACHE_VERSION, ...entry };
+  // Listeners run first, each on its own: the stream should not wait on a storage write, and one
+  // failing listener must not keep the others, or the write, from running.
+  for (const listener of listeners) {
+    try {
+      listener(videoId, payload);
+    } catch (err) {
+      warnUnison("a ranking listener failed", err);
+    }
+  }
+  await setTransientStorage(cacheKey(videoId), JSON.stringify(cached), RANKING_CACHE_TTL_MS);
+}
+
+/** When the request behind the video's held ranking was made, or null when none is held. */
+export function rankingRequestedAt(videoId: string): number | null {
+  return held.get(videoId)?.requestedAt ?? null;
+}
+
+/** The ranking held in memory for a video, without touching storage. */
+export function currentRanking(videoId: string): RankingPayload | null {
+  return held.get(videoId)?.payload ?? null;
+}
+
+/** The ranking for a video from memory or the local cache, or null when neither has a usable one. */
+export async function loadRanking(videoId: string): Promise<RankingPayload | null> {
+  const inMemory = held.get(videoId);
+  if (inMemory) return inMemory.payload;
+  const cached = await readCached(videoId);
+  if (!cached || held.has(videoId)) return held.get(videoId)?.payload ?? null;
+  hold(videoId, cached);
+  return cached.payload;
+}
+
+function isFresh(videoId: string): boolean {
+  const entry = held.get(videoId);
+  return !!entry && Date.now() - entry.savedAt < RANKING_FRESH_MS;
+}
+
+// -- Stream --------------------------
+
+export function beginRankingStream(videoId: string): void {
+  if (!streams.has(videoId)) streams.set(videoId, { personal: false, startedAt: Date.now() });
+}
+
+/** When the stream closes without a personal ranking, Unison is asked directly, unless the song was left. */
+export function endRankingStream(videoId: string, aborted: boolean): void {
+  const state = streams.get(videoId);
+  streams.delete(videoId);
+  if (state && !state.personal && !aborted) void fetchRanking(videoId);
+}
+
+export function handleRankingStreamEvent(videoId: string, event: RankingStreamEvent): void {
+  if (!isRecord(event)) return;
+  const state = streams.get(videoId);
+  if ("error" in event) {
+    logCore("The lyrics stream could not fetch a ranking; asking Unison directly");
+    if (state) state.personal = true;
+    void fetchRanking(videoId);
+    return;
+  }
+  const personal = event.stage === "personal";
+  if (personal && state) state.personal = true;
+  void applyRanking(videoId, event.ranking, personal, state?.startedAt ?? Date.now());
+}
+
+// -- Direct lookup --------------------------
+
+async function fetchDirect(videoId: string): Promise<unknown> {
+  const url = new URL(UNISON_RANKINGS_URL);
+  url.searchParams.set("v", videoId);
+  const keyId = await getIdentity().then(
+    identity => identity.keyId,
+    () => null
+  );
+  const response = await fetch(url.toString(), {
+    signal: AbortSignal.timeout(10000),
+    headers: keyId ? { "x-key-id": keyId } : {},
+  });
+  if (!response.ok) return null;
+  return response.json();
+}
+
+/**
+ * Asks Unison for the video's ranking, joining a request already in flight. With `fresh`, a request
+ * in flight is not joined but followed by a new one, so the answer reflects anything done since.
+ */
+export function fetchRanking(videoId: string, fresh = false): Promise<void> {
+  if (!VIDEO_ID.test(videoId)) return Promise.resolve();
+  const pending = directFetches.get(videoId);
+  if (pending && !fresh) return pending;
+  const request = (pending ?? Promise.resolve())
+    .then(() => {
+      const requestedAt = Date.now();
+      return fetchDirect(videoId).then(payload =>
+        payload ? applyRanking(videoId, payload, true, requestedAt) : undefined
+      );
+    })
+    .catch(err => warnUnison("ranking lookup failed", err))
+    .finally(() => {
+      if (directFetches.get(videoId) === request) directFetches.delete(videoId);
+    });
+  directFetches.set(videoId, request);
+  return request;
+}
+
+/**
+ * Makes sure a fresh ranking is on its way when no stream will bring one, as when every source was
+ * served from the lyric cache.
+ */
+export function ensureFreshRanking(videoId: string): void {
+  if (streams.has(videoId) || isFresh(videoId)) return;
+  void fetchRanking(videoId);
+}

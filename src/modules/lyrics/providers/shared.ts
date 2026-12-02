@@ -11,7 +11,8 @@ import ytLyrics, { type YTLyricSourceResult } from "./yt";
 import { ytCaptions } from "./ytCaptions";
 import unison, { type UnisonData } from "@modules/lyrics/providers/unison";
 import { mergePreferredProviders } from "./providerList";
-import { logCore } from "@core/logger";
+import { logCore, logError } from "@core/logger";
+import { fingerprintLyrics, FINGERPRINT_PREFIX, type LyricFingerprint } from "@modules/lyrics/fingerprint";
 /** Current version of the lyrics cache format */
 const LYRIC_CACHE_VERSION = "2.2.0";
 
@@ -67,6 +68,8 @@ export interface LyricSourceResult {
   songwriters?: string[];
   unisonData?: UnisonData;
   contributors?: LyricContributor[];
+  /** The blf1 fingerprint of the parsed lines, added once the result is fetched. */
+  fingerprint?: LyricFingerprint;
 }
 
 export interface LyricContributor {
@@ -237,9 +240,29 @@ export function getLyrics(
   const lyricSource = providerParameters.sourceMap[sourceName];
   const pending = inFlight.get(lyricSource);
   if (pending) return pending;
-  const request = fetchLyrics(providerParameters, sourceName).finally(() => inFlight.delete(lyricSource));
+  const request = fetchLyrics(providerParameters, sourceName)
+    .then(result => attachFingerprint(sourceName, result))
+    .finally(() => inFlight.delete(lyricSource));
   inFlight.set(lyricSource, request);
   return request;
+}
+
+const SYNC_TYPE_BY_KEY = new Map(PROVIDER_CONFIGS.map(config => [config.key, config.syncType]));
+
+/** Every result is fingerprinted after parsing, cached ones included, so it can be ranked and voted on. */
+async function attachFingerprint(
+  sourceName: LyricSourceKey,
+  result: LyricSourceResult | null
+): Promise<LyricSourceResult | null> {
+  const syncType = SYNC_TYPE_BY_KEY.get(sourceName);
+  if (!result?.lyrics?.length || !syncType) return result;
+  if (result.fingerprint?.id.startsWith(FINGERPRINT_PREFIX) && result.fingerprint.syncType === syncType) return result;
+  try {
+    result.fingerprint = await fingerprintLyrics(syncType, result.lyrics);
+  } catch (err) {
+    logError("Fingerprinting failed", sourceName, err);
+  }
+  return result;
 }
 
 /** Resolves once any request already made for this source has finished, without starting one. */

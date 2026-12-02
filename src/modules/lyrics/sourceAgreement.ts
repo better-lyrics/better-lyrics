@@ -1,18 +1,35 @@
 /**
- * @fileoverview Decides whether lyric sources that failed the check against YouTube's own lyrics
- * vouch for each other instead.
+ * @fileoverview Checks lyric sources against YouTube's own lyrics and against each other.
  *
  * YouTube's lyrics are sometimes truncated or belong to another song, and then every source fails
  * the check even though they all found the right one. Independent sources landing on the same text
  * is the stronger signal, so a majority that agrees is let through.
+ *
+ * The priority-list selection uses the check as a filter: a mismatch is withdrawn, and the agreeing
+ * majority is put back when nothing matches. Ranked selection uses it as a penalty instead, so votes
+ * can overrule it: {@link youtubeMismatch} scales a rank penalty, and agreeing with the majority earns
+ * a small bonus.
  */
 
 import { stringSimilarity } from "@modules/lyrics/lyricParseUtils";
 
 const LYRICS_MATCH_THRESHOLD = 0.5;
+const LYRICS_MISMATCH_THRESHOLD = 0.3;
 
 export function lyricsMatch(a: string, b: string): boolean {
   return stringSimilarity(a, b) >= LYRICS_MATCH_THRESHOLD;
+}
+
+/**
+ * How far lyrics are from YouTube's, as a penalty weight: 0 at a similarity of 0.5 or more, 1 at 0.3
+ * or less, linear between, and 0 when YouTube has no lyrics to compare with.
+ */
+export function youtubeMismatch(text: string, youtubeText: string | null): number {
+  if (youtubeText === null) return 0;
+  const similarity = stringSimilarity(text, youtubeText);
+  if (similarity >= LYRICS_MATCH_THRESHOLD) return 0;
+  if (similarity <= LYRICS_MISMATCH_THRESHOLD) return 1;
+  return (LYRICS_MATCH_THRESHOLD - similarity) / (LYRICS_MATCH_THRESHOLD - LYRICS_MISMATCH_THRESHOLD);
 }
 
 interface SourceText<K> {

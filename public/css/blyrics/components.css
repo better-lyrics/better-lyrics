@@ -455,6 +455,50 @@
 	font-weight: 500;
 }
 
+/* -- Votes on other sources and exploration ---------------------------- */
+
+.blyrics-footer__container.blyrics-footer__unison-card.blyrics-footer__provider-vote-card {
+	cursor: default;
+	padding: 1rem 1rem 1rem 1.5rem;
+}
+
+.blyrics-footer__container.blyrics-footer__unison-card.blyrics-footer__provider-vote-card:hover {
+	background-color: hsla(0, 0%, 100%, 0.04);
+}
+
+.blyrics-footer__provider-vote-card .blyrics-footer__unison-author {
+	gap: 4px;
+	font-size: 14px;
+}
+
+.blyrics-footer__container.blyrics-footer__explore {
+	flex-basis: 100%;
+	gap: 0.75rem;
+	margin-top: 1rem;
+	white-space: normal;
+}
+
+.blyrics-footer__explore-back {
+	background: none;
+	border: none;
+	padding: 0;
+	color: var(--blyrics-footer-link-color);
+	font: inherit;
+	cursor: pointer;
+	text-underline-offset: 2px;
+}
+
+.blyrics-footer__explore-back:hover,
+.blyrics-footer__explore-back:focus-visible {
+	text-decoration: underline;
+}
+
+.blyrics-footer__explore-back:disabled {
+	opacity: 0.5;
+	cursor: default;
+	text-decoration: none;
+}
+
 /* -- Editor credit ---------------------------- */
 
 .blyrics-footer,
