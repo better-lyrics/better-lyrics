@@ -37,6 +37,11 @@ interface RankingEntry {
   voteScore: number;
   effectiveScore: number;
   voteCount: number;
+  /**
+   * The effective number of votes behind effectiveScore, (Σw)² / Σw² over the reputation weights;
+   * what the server's vote term uses. Missing from rankings cached before Unison sent it.
+   */
+  effectiveVotes?: number;
   /** Scored counts behind effectiveScore. Missing from rankings cached before Unison sent them. */
   upvotes?: number;
   downvotes?: number;
@@ -53,6 +58,7 @@ interface RankingUnison {
   voteScore: number;
   effectiveScore: number;
   voteCount: number;
+  effectiveVotes?: number;
   upvotes?: number;
   downvotes?: number;
   confidence: Confidence;
@@ -145,6 +151,8 @@ export interface CandidateScore {
   hidden: boolean;
   confidence: Confidence;
   voteCount: number;
+  /** The effective number of votes behind the score; the raw count when the ranking lacks it. */
+  effectiveVotes: number;
   effectiveScore: number;
   /** Has this listener downvoted it. */
   downvoted: boolean;
@@ -170,15 +178,18 @@ export function scoreCandidate(ranking: RankingPayload | null, facts: CandidateF
   let proven = false;
   let confidence: Confidence = "low";
   let voteCount = 0;
+  let effectiveVotes = 0;
   let effectiveScore = 0;
   let downvoted = facts.unisonVote === -1;
   if (unison) {
     base = unison.rank;
     ({ proven, confidence, voteCount, effectiveScore } = unison);
+    effectiveVotes = unison.effectiveVotes ?? voteCount;
   } else if (entry) {
     // The server's rank uses the best prior among the providers it has seen; this one may be new.
     base = Math.max(entry.rank, prior + entry.voteScore);
     ({ proven, confidence, voteCount, effectiveScore } = entry);
+    effectiveVotes = entry.effectiveVotes ?? voteCount;
     downvoted = entry.userVote === -1;
   }
 
@@ -190,6 +201,7 @@ export function scoreCandidate(ranking: RankingPayload | null, facts: CandidateF
     hidden: entry?.hidden ?? false,
     confidence,
     voteCount,
+    effectiveVotes,
     effectiveScore,
     downvoted,
   };
@@ -324,6 +336,7 @@ function hasScore(value: Record<string, unknown>): boolean {
     isFiniteNumber(value.voteScore) &&
     isFiniteNumber(value.effectiveScore) &&
     isCount(value.voteCount) &&
+    isOptionalCount(value.effectiveVotes) &&
     isOptionalCount(value.upvotes) &&
     isOptionalCount(value.downvotes) &&
     CONFIDENCES.has(value.confidence) &&

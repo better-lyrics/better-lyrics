@@ -37,6 +37,8 @@ function candidate(id: string, overrides: Partial<ExploreCandidate> = {}): Explo
     voteCount: 0,
     effectiveScore: 0,
     ...overrides,
+    // Equal weights unless a check says otherwise: the effective count is the raw one.
+    effectiveVotes: overrides.effectiveVotes ?? overrides.voteCount ?? 0,
   };
 }
 
@@ -94,6 +96,14 @@ assert.deepEqual(scoreBounds(Number.NaN, Number.NaN), { lower: -1, upper: 1 }, "
     "show",
     "when the top fails the YouTube check too, the check is skipped"
   );
+}
+
+{
+  // 20 votes at 0.6 settle against a 0.9 top, but not when one heavy voter makes them worth about 3.
+  const evenly = candidate("same", { voteCount: 20, effectiveScore: 0.6 });
+  const heavy = candidate("same", { voteCount: 20, effectiveVotes: 3, effectiveScore: 0.6 });
+  assert.equal(decideExploration(plan(0), top, [top, evenly]).kind, "none", "evenly weighted votes settle it");
+  assert.equal(decideExploration(plan(0), top, [top, heavy]).kind, "show", "the bounds use the effective vote count");
 }
 
 // -- ε --------------------------

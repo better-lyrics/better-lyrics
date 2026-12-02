@@ -276,6 +276,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
         hidden: false,
         downvoted: false,
         voteCount: 0,
+        effectiveVotes: 0,
         effectiveScore: 0,
       };
     }
@@ -290,6 +291,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
       hidden: scored.hidden,
       downvoted: scored.downvoted,
       voteCount: scored.voteCount,
+      effectiveVotes: scored.effectiveVotes,
       effectiveScore: scored.effectiveScore,
     };
   }
