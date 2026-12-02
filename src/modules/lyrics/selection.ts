@@ -130,6 +130,7 @@ export type SwapCause =
   | "invalidated"
   | "youtube"
   | "richer"
+  | "pinned"
   | "changed"
   | "listener"
   | "explore"
@@ -143,6 +144,8 @@ interface RankedSelectionOptions<K, R> {
   upperBound: (key: K) => RankedScore & { voted: boolean };
   /** The source whose lyrics every candidate is checked against; it is briefly waited for. */
   referenceKey?: K;
+  /** Whether a result fails that check. A held pick that does is no longer protected from swaps. */
+  isPenalized?: (key: K, result: R) => boolean;
   display: (key: K, result: R, cause: SwapCause) => void;
   displayNone?: () => void;
   /** Milliseconds until the result's first lyric line starts, negative once it has. */
@@ -175,6 +178,9 @@ interface RankedSelection<K, R> extends Selection<K, R> {
   ranked: () => K[];
 }
 
+/** The tier of the listener's own pin, which replaces anything below it at any point in the song. */
+export const PIN_TIER = 2;
+
 function compareScores(a: RankedScore, b: RankedScore): number {
   return a.tier - b.tier || a.rank - b.rank || a.prior - b.prior;
 }
@@ -185,7 +191,8 @@ function compareScores(a: RankedScore, b: RankedScore): number {
  * wait while YouTube's lyrics are unknown, and, when votes put a slow provider on top, until the
  * voted wait runs out or the first lyric line is near. Before the first line starts anything better
  * replaces what is shown. After it, only an invalidated result (withdrawn, hidden, rejected by the
- * listener or failing the YouTube check) or a richer sync type that outranks it by the margin does.
+ * listener or failing the YouTube check), the listener's pin, or a richer sync type that outranks it
+ * by the margin does.
  */
 export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R>): RankedSelection<K, R> {
   const { keys, score, upperBound, referenceKey, display, msUntilFirstLine } = options;
@@ -310,6 +317,7 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
 
     const current = displayed;
     const currentVerdict = verdictOf(current.key);
+    if (held === current.key && options.isPenalized?.(current.key, current.result)) held = null;
     if (isValid(current.key)) {
       if (currentVerdict.kind === "displayable" && currentVerdict.result !== current.result) {
         show(current.key, currentVerdict.result, "changed");
@@ -326,6 +334,7 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
       }
       let cause: SwapCause | null = null;
       if (msUntilFirstLine(current.result) > 0) cause = "upgrade";
+      else if (top.score.tier >= PIN_TIER && top.score.tier > shownScore.tier) cause = "pinned";
       else if (shownScore.penalized) cause = "youtube";
       else if (top.score.syncRank > shownScore.syncRank && top.score.rank - shownScore.rank >= richerMargin) {
         cause = "richer";

@@ -256,7 +256,13 @@ export function onListenerVote(listener: (vote: ListenerVote) => void): () => vo
 }
 
 export function notifyListenerVote(vote: ListenerVote): void {
-  for (const listener of voteListeners) listener(vote);
+  for (const listener of voteListeners) {
+    try {
+      listener(vote);
+    } catch (err) {
+      warnUnison("a vote listener failed", err);
+    }
+  }
 }
 
 // -- Flag --------------------------
@@ -291,6 +297,8 @@ interface HeldRanking {
   payload: RankingPayload;
   personal: boolean;
   savedAt: number;
+  /** When the request that produced it was made; a vote cast later is newer than its `userVote`. */
+  requestedAt: number;
 }
 
 interface CachedRanking extends HeldRanking {
@@ -302,8 +310,8 @@ type RankingListener = (videoId: string, ranking: RankingPayload) => void;
 const held = new Map<string, HeldRanking>();
 const MAX_HELD = 50;
 const listeners = new Set<RankingListener>();
-/** Videos whose stream is open, and whether it has delivered a personal ranking. */
-const streams = new Map<string, { personal: boolean }>();
+/** Videos whose stream is open, when it opened, and whether it has delivered a personal ranking. */
+const streams = new Map<string, { personal: boolean; startedAt: number }>();
 const directFetches = new Map<string, Promise<void>>();
 
 export function onRankingChanged(listener: RankingListener): () => void {
@@ -313,17 +321,65 @@ export function onRankingChanged(listener: RankingListener): () => void {
 
 const cacheKey = (videoId: string) => `blyrics_${videoId}_ranking`;
 
-function isRankingPayload(value: unknown, videoId: string): value is RankingPayload {
-  const payload = value as RankingPayload | null;
+// Everything downstream does arithmetic on these fields, so a payload is taken whole or not at all.
+const SYNC_TYPES: ReadonlySet<unknown> = new Set(["syllable", "word", "line", "unsynced"]);
+const CONFIDENCES: ReadonlySet<unknown> = new Set(["low", "medium", "high"]);
+
+const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isCount = (value: unknown): boolean => isFiniteNumber(value) && value >= 0;
+const isOptionalCount = (value: unknown): boolean => value === undefined || isCount(value);
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  !!value && typeof value === "object" && !Array.isArray(value);
+
+function hasScore(value: Record<string, unknown>): boolean {
   return (
-    !!payload &&
-    payload.schema === 1 &&
-    payload.videoId === videoId &&
-    typeof payload.version === "number" &&
-    !!payload.priors &&
-    typeof payload.priors === "object" &&
-    Array.isArray(payload.entries) &&
-    payload.entries.every(entry => typeof entry?.fingerprint === "string" && FINGERPRINT.test(entry.fingerprint))
+    isFiniteNumber(value.rank) &&
+    isFiniteNumber(value.voteScore) &&
+    isFiniteNumber(value.effectiveScore) &&
+    isCount(value.voteCount) &&
+    isOptionalCount(value.upvotes) &&
+    isOptionalCount(value.downvotes) &&
+    CONFIDENCES.has(value.confidence) &&
+    typeof value.proven === "boolean" &&
+    SYNC_TYPES.has(value.syncType)
+  );
+}
+
+function isRankingEntry(value: unknown): boolean {
+  return (
+    isRecord(value) &&
+    typeof value.fingerprint === "string" &&
+    FINGERPRINT.test(value.fingerprint) &&
+    Array.isArray(value.providers) &&
+    value.providers.every(provider => typeof provider === "string") &&
+    isCount(value.lineCount) &&
+    typeof value.hidden === "boolean" &&
+    (value.userVote === undefined || value.userVote === null || value.userVote === 1 || value.userVote === -1) &&
+    hasScore(value)
+  );
+}
+
+function isRankingUnison(value: unknown): boolean {
+  return (
+    value === null ||
+    (isRecord(value) && isFiniteNumber(value.id) && typeof value.sealed === "boolean" && hasScore(value))
+  );
+}
+
+function isRankingPayload(value: unknown, videoId: string): value is RankingPayload {
+  if (!isRecord(value)) return false;
+  return (
+    value.schema === 1 &&
+    value.videoId === videoId &&
+    isFiniteNumber(value.version) &&
+    isFiniteNumber(value.priorsVersion) &&
+    isFiniteNumber(value.w) &&
+    typeof value.voting === "boolean" &&
+    isRecord(value.priors) &&
+    Object.values(value.priors).every(isFiniteNumber) &&
+    Array.isArray(value.entries) &&
+    value.entries.every(isRankingEntry) &&
+    isRankingUnison(value.unison)
   );
 }
 
@@ -333,7 +389,13 @@ async function readCached(videoId: string): Promise<HeldRanking | null> {
   try {
     const parsed = JSON.parse(raw) as CachedRanking;
     if (parsed?.version !== RANKING_CACHE_VERSION || !isRankingPayload(parsed.payload, videoId)) return null;
-    return { payload: parsed.payload, personal: parsed.personal, savedAt: parsed.savedAt };
+    if (!isFiniteNumber(parsed.savedAt)) return null;
+    return {
+      payload: parsed.payload,
+      personal: parsed.personal === true,
+      savedAt: parsed.savedAt,
+      requestedAt: isFiniteNumber(parsed.requestedAt) ? parsed.requestedAt : parsed.savedAt,
+    };
   } catch {
     return null;
   }
@@ -350,24 +412,38 @@ function hold(videoId: string, entry: HeldRanking): void {
 
 function isNewer(incoming: RankingPayload, personal: boolean, current: HeldRanking | undefined): boolean {
   if (!current) return true;
-  if (incoming.version !== current.payload.version) return incoming.version > current.payload.version;
-  // A personal stage at the same version carries this listener's votes, which may have changed.
-  return personal;
+  if (incoming.version > current.payload.version) return true;
+  // A live personal answer is authoritative, even at an equal or lower version: it carries this
+  // listener's votes, and a reset counter must not pin an old copy. A stale copy gives way too.
+  if (personal) return true;
+  return incoming.version < current.payload.version && Date.now() - current.savedAt >= RANKING_FRESH_MS;
 }
 
 /** Applies a ranking for a video when it is newer than the one held, and tells listeners. */
-async function applyRanking(videoId: string, payload: RankingPayload, personal: boolean): Promise<void> {
+async function applyRanking(videoId: string, payload: unknown, personal: boolean, requestedAt: number): Promise<void> {
   if (!isRankingPayload(payload, videoId)) {
     warnUnison("ignoring a malformed ranking", videoId);
     return;
   }
   if (!isNewer(payload, personal, held.get(videoId))) return;
-  const entry: HeldRanking = { payload, personal, savedAt: Date.now() };
+  const entry: HeldRanking = { payload, personal, savedAt: Date.now(), requestedAt };
   hold(videoId, entry);
   const cached: CachedRanking = { version: RANKING_CACHE_VERSION, ...entry };
-  // Listeners run first: the stream should not wait on a storage write.
-  for (const listener of listeners) listener(videoId, payload);
+  // Listeners run first, each on its own: the stream should not wait on a storage write, and one
+  // failing listener must not keep the others, or the write, from running.
+  for (const listener of listeners) {
+    try {
+      listener(videoId, payload);
+    } catch (err) {
+      warnUnison("a ranking listener failed", err);
+    }
+  }
   await setTransientStorage(cacheKey(videoId), JSON.stringify(cached), RANKING_CACHE_TTL_MS);
+}
+
+/** When the request behind the video's held ranking was made, or null when none is held. */
+export function rankingRequestedAt(videoId: string): number | null {
+  return held.get(videoId)?.requestedAt ?? null;
 }
 
 /** The ranking held in memory for a video, without touching storage. */
@@ -393,17 +469,18 @@ function isFresh(videoId: string): boolean {
 // -- Stream --------------------------
 
 export function beginRankingStream(videoId: string): void {
-  if (!streams.has(videoId)) streams.set(videoId, { personal: false });
+  if (!streams.has(videoId)) streams.set(videoId, { personal: false, startedAt: Date.now() });
 }
 
-/** When the stream closes without a personal ranking, Unison is asked directly. */
-export function endRankingStream(videoId: string): void {
+/** When the stream closes without a personal ranking, Unison is asked directly, unless the song was left. */
+export function endRankingStream(videoId: string, aborted: boolean): void {
   const state = streams.get(videoId);
   streams.delete(videoId);
-  if (state && !state.personal) void fetchRanking(videoId);
+  if (state && !state.personal && !aborted) void fetchRanking(videoId);
 }
 
 export function handleRankingStreamEvent(videoId: string, event: RankingStreamEvent): void {
+  if (!isRecord(event)) return;
   const state = streams.get(videoId);
   if ("error" in event) {
     logCore("The lyrics stream could not fetch a ranking; asking Unison directly");
@@ -413,12 +490,12 @@ export function handleRankingStreamEvent(videoId: string, event: RankingStreamEv
   }
   const personal = event.stage === "personal";
   if (personal && state) state.personal = true;
-  void applyRanking(videoId, event.ranking, personal);
+  void applyRanking(videoId, event.ranking, personal, state?.startedAt ?? Date.now());
 }
 
 // -- Direct lookup --------------------------
 
-async function fetchDirect(videoId: string): Promise<RankingPayload | null> {
+async function fetchDirect(videoId: string): Promise<unknown> {
   const url = new URL(UNISON_RANKINGS_URL);
   url.searchParams.set("v", videoId);
   const keyId = await getIdentity().then(
@@ -430,18 +507,28 @@ async function fetchDirect(videoId: string): Promise<RankingPayload | null> {
     headers: keyId ? { "x-key-id": keyId } : {},
   });
   if (!response.ok) return null;
-  return (await response.json()) as RankingPayload;
+  return response.json();
 }
 
-/** Asks Unison for the video's ranking, joining a request already in flight. */
-export function fetchRanking(videoId: string): Promise<void> {
+/**
+ * Asks Unison for the video's ranking, joining a request already in flight. With `fresh`, a request
+ * in flight is not joined but followed by a new one, so the answer reflects anything done since.
+ */
+export function fetchRanking(videoId: string, fresh = false): Promise<void> {
   if (!VIDEO_ID.test(videoId)) return Promise.resolve();
   const pending = directFetches.get(videoId);
-  if (pending) return pending;
-  const request = fetchDirect(videoId)
-    .then(payload => (payload ? applyRanking(videoId, payload, true) : undefined))
+  if (pending && !fresh) return pending;
+  const request = (pending ?? Promise.resolve())
+    .then(() => {
+      const requestedAt = Date.now();
+      return fetchDirect(videoId).then(payload =>
+        payload ? applyRanking(videoId, payload, true, requestedAt) : undefined
+      );
+    })
     .catch(err => warnUnison("ranking lookup failed", err))
-    .finally(() => directFetches.delete(videoId));
+    .finally(() => {
+      if (directFetches.get(videoId) === request) directFetches.delete(videoId);
+    });
   directFetches.set(videoId, request);
   return request;
 }

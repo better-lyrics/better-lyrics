@@ -9,7 +9,7 @@
  */
 
 import { PROVIDER_CONFIGS, type SyncType } from "@constants";
-import { logCore } from "@core/logger";
+import { logCore, logError } from "@core/logger";
 import {
   adoptChallenger,
   canHoldOver,
@@ -17,6 +17,7 @@ import {
   type ExplorationPlan,
   type ExploreCandidate,
   holdChallenger,
+  mayExplore,
   rejectChallenger,
   switchBackFromChallenger,
 } from "@modules/lyrics/exploration";
@@ -30,13 +31,26 @@ import {
   scoreCandidate,
   upperBoundFor,
 } from "@modules/lyrics/ranking";
-import { createRankedSelection, type RankedScore, type SwapCause, type Verdict } from "@modules/lyrics/selection";
+import {
+  createRankedSelection,
+  PIN_TIER,
+  type RankedScore,
+  type SwapCause,
+  type Verdict,
+} from "@modules/lyrics/selection";
+import type { YTLyricSourceResult } from "@modules/lyrics/providers/yt";
 import { agreeingKeys, youtubeMismatch } from "@modules/lyrics/sourceAgreement";
 
 const CHALLENGER_ID = "unison-challenger";
 const SYNC_RANK: Record<SyncType, number> = { syllable: 3, word: 2, line: 1, unsynced: 0 };
 const SYNC_TYPE_BY_KEY = new Map(PROVIDER_CONFIGS.map(config => [config.key, config.syncType]));
 const syncRankOf = (key: LyricSourceKey): number => SYNC_RANK[SYNC_TYPE_BY_KEY.get(key) ?? "unsynced"];
+const UNISON_KEY_BY_SYNC_RANK: Record<number, LyricSourceKey> = {
+  3: "unison-richsynced",
+  2: "unison-wordsynced",
+  1: "unison-synced",
+  0: "unison-plain",
+};
 
 // -- Playback clock --------------------------
 
@@ -85,8 +99,8 @@ interface RankedSessionOptions {
   youtubeText: () => string | null | undefined;
   display: (key: LyricSourceKey, result: LyricSourceResult, cause: SwapCause, challenger: boolean) => void;
   displayNone: () => void;
-  /** The listener upvoted the challenger on screen; it becomes their pin. */
-  adopt: (key: LyricSourceKey) => void;
+  /** The listener upvoted the challenger on screen; it becomes their pin (with its own Unison id). */
+  adopt: (key: LyricSourceKey, unisonLyricsId: number | null) => void;
   /** What the priority list shows, for the shadow log. */
   legacyShown: () => LyricSourceKey | null;
 }
@@ -110,11 +124,44 @@ interface Candidate {
   result: LyricSourceResult;
 }
 
+/** In shadow mode even a failure to set the session up must not cost the listener their lyrics. */
 export function createRankedSession(options: RankedSessionOptions): RankedSession {
+  if (options.live) return buildSession(options);
+  try {
+    return buildSession(options);
+  } catch (err) {
+    logError("Shadow ranking failed", err);
+    return {
+      report: () => {},
+      offerChallenger: () => {},
+      rescore: () => {},
+      switchBack: () => {},
+      displayedKey: null,
+      holding: false,
+      logSummary: () => {},
+      dispose: () => {},
+    };
+  }
+}
+
+function buildSession(options: RankedSessionOptions): RankedSession {
   const { videoId, keys, pinnedKeys, plan, live } = options;
   listenToPlayback();
 
+  // In shadow mode nothing here may affect what is shown, so every way in is fenced off.
+  const guard = <T>(run: () => T, fallback: T): T => {
+    if (live) return run();
+    try {
+      return run();
+    } catch (err) {
+      logError("Shadow ranking failed", err);
+      return fallback;
+    }
+  };
+
   const answered = new Map<string, Candidate | null>();
+  /** YouTube's lyrics as reported through the yt-lyrics source, which can come before the caller's copy. */
+  let reportedYoutube: string | null | undefined;
   const mismatchMemo = new WeakMap<LyricSourceResult, { text: string | null; value: number }>();
   let agreement: { revision: number; keys: Set<string> } = { revision: -1, keys: new Set() };
   let revision = 0;
@@ -125,8 +172,11 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
   const ranking = () => currentRanking(videoId);
   const candidateOf = (id: string): Candidate | null => answered.get(id) ?? null;
 
+  const youtubeText = (): string | null | undefined =>
+    reportedYoutube !== undefined ? reportedYoutube : options.youtubeText();
+
   function mismatchOf(result: LyricSourceResult): number {
-    const text = options.youtubeText() ?? null;
+    const text = youtubeText() ?? null;
     const memo = mismatchMemo.get(result);
     if (memo && memo.text === text) return memo.value;
     const value = result.lyrics ? youtubeMismatch(result.lyrics.map(line => `${line.words}\n`).join(""), text) : 0;
@@ -163,7 +213,7 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
 
   function rankedScore(id: string, candidate: Candidate, scored: CandidateScore): RankedScore {
     return {
-      tier: pinnedKeys.has(candidate.key) ? 2 : scored.tier,
+      tier: pinnedKeys.has(candidate.key) ? PIN_TIER : scored.tier,
       rank: scored.rank,
       prior: scored.prior,
       syncRank: syncRankOf(candidate.key),
@@ -216,6 +266,15 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
       ),
       ...keys.filter(key => !answered.has(key)).map(key => exploreCandidate(key)),
     ];
+    // Unison's challenger comes with its personal answer; until then it can win the draw like any
+    // provider that has not answered, and be held over for the next play.
+    if (challengerPending()) {
+      pool.push({
+        ...exploreCandidate(CHALLENGER_ID),
+        prior: priorOf(ranking(), UNISON_KEY_BY_SYNC_RANK[top.syncRank] ?? "unison-synced"),
+        syncRank: top.syncRank,
+      });
+    }
     const decision = decideExploration(plan, top, pool);
     const describe = `coin ${plan.coin.toFixed(3)}, propensity ${plan.propensity}, top ${topCandidate.key}`;
     switch (decision.kind) {
@@ -230,6 +289,13 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
         const chosen = candidateOf(decision.id);
         const fingerprint = chosen?.result.fingerprint?.id;
         if (!chosen || !fingerprint) return null;
+        if (youtubeText() === undefined) {
+          // It could still turn out not to match YouTube, and then it would have to be swapped out
+          // mid-song. Shown from the next play instead, once the check has run.
+          logCore(`Exploration: YouTube's lyrics are not known yet; holding ${chosen.key} over for the next play`);
+          if (!decision.held) void holdChallenger(plan, fingerprint);
+          return null;
+        }
         logCore(
           `Exploration: ${live ? "showing" : "would show"} ${chosen.key} ${fingerprint}` +
             `${decision.held ? " (held over)" : ""} instead of ${topCandidate.key} (${describe})`
@@ -248,15 +314,26 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
       return scored.hidden ? null : rankedScore(id, candidate, scored);
     },
     upperBound: id => {
-      if (id === CHALLENGER_ID)
-        return { tier: -Infinity, rank: -Infinity, prior: 0, syncRank: 0, penalized: false, voted: false };
+      if (id === CHALLENGER_ID) {
+        // Worth a capped wait only while this play may explore; otherwise it never holds anything up.
+        return challengerPending()
+          ? { tier: PIN_TIER - 1, rank: Infinity, prior: 1, syncRank: 0, penalized: false, voted: true }
+          : { tier: -Infinity, rank: -Infinity, prior: 0, syncRank: 0, penalized: false, voted: false };
+      }
       const key = id as LyricSourceKey;
       const bound = upperBoundFor(ranking(), key);
-      return { ...bound, tier: pinnedKeys.has(key) ? 2 : bound.tier, syncRank: syncRankOf(key), penalized: false };
+      return {
+        ...bound,
+        tier: pinnedKeys.has(key) ? PIN_TIER : bound.tier,
+        syncRank: syncRankOf(key),
+        penalized: false,
+      };
     },
     referenceKey: "yt-lyrics",
+    isPenalized: (_id, candidate) => mismatchOf(candidate.result) > 0,
     msUntilFirstLine: candidate => firstLineMs(candidate.result.lyrics) - playbackMs(),
     pickFirst,
+    setTimer: (run, ms) => setTimeout(() => guard(run, undefined), ms),
     display: (id, candidate, cause) => {
       const challenger = id === CHALLENGER_ID || cause === "explore" || (selection.holding && cause === "changed");
       challengerShown = challenger ? candidate : null;
@@ -278,18 +355,37 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
     },
   });
 
+  function challengerPending(): boolean {
+    return !answered.has(CHALLENGER_ID) && mayExplore(plan);
+  }
+
   const displayedKey = (): LyricSourceKey | null => {
     const id = selection.displayedKey;
     return id === null ? null : (candidateOf(id)?.key ?? null);
   };
 
-  const stopRanking = onRankingChanged(changed => {
-    if (changed !== videoId) return;
-    revision++;
-    selection.rescore();
-  });
+  function holdOverIfAwaited(id: string): void {
+    if (awaited !== id || !candidateOf(id)) return;
+    awaited = null;
+    const topId = selection.ranked()[0];
+    const arrived = exploreCandidate(id);
+    if (topId && canHoldOver(plan, exploreCandidate(topId), arrived) && arrived.fingerprint) {
+      logCore(`Exploration: ${id} arrived after the lyrics were shown; holding it over for the next play`);
+      void holdChallenger(plan, arrived.fingerprint);
+    }
+  }
 
-  const stopVotes = onListenerVote(vote => {
+  const stopRanking = onRankingChanged(changed =>
+    guard(() => {
+      if (changed !== videoId) return;
+      revision++;
+      selection.rescore();
+    }, undefined)
+  );
+
+  const stopVotes = onListenerVote(vote => guard(() => handleVote(vote), undefined));
+
+  function handleVote(vote: Parameters<Parameters<typeof onListenerVote>[0]>[0]): void {
     if (vote.videoId !== videoId || vote.vote === null) return;
     const shownId = selection.displayedKey;
     const shown = shownId === null ? null : candidateOf(shownId);
@@ -303,77 +399,85 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
     if (vote.vote === 1) {
       if (wasChallenger && fingerprint) {
         adoptChallenger(plan, fingerprint);
-        if (live) options.adopt(shown.key);
+        if (live) options.adopt(shown.key, shown.result.unisonData?.lyricsId ?? null);
       }
       return;
     }
     if (wasChallenger && fingerprint) void rejectChallenger(plan, fingerprint);
     if (live) selection.invalidate(shownId);
     else shadow(`a downvote on ${shown.key} would switch to the next candidate`);
-  });
+  }
 
   return {
     report(key, verdict) {
-      if (verdict.kind === "pending") answered.delete(key);
-      else answered.set(key, verdict.kind === "displayable" ? { key, result: verdict.result } : null);
-      revision++;
-      selection.report(
-        key,
-        verdict.kind === "displayable" ? { kind: "displayable", result: { key, result: verdict.result } } : verdict
-      );
-      if (awaited === key && verdict.kind === "displayable") {
-        awaited = null;
-        const topId = selection.ranked()[0];
-        const arrived = exploreCandidate(key);
-        if (topId && canHoldOver(plan, exploreCandidate(topId), arrived) && arrived.fingerprint) {
-          logCore(`Exploration: ${key} arrived after the lyrics were shown; holding it over for the next play`);
-          void holdChallenger(plan, arrived.fingerprint);
+      guard(() => {
+        if (key === "yt-lyrics" && verdict.kind !== "pending") {
+          reportedYoutube =
+            verdict.kind === "displayable" ? ((verdict.result as YTLyricSourceResult).text ?? null) : null;
         }
-      }
+        if (verdict.kind === "pending") answered.delete(key);
+        else answered.set(key, verdict.kind === "displayable" ? { key, result: verdict.result } : null);
+        revision++;
+        selection.report(
+          key,
+          verdict.kind === "displayable" ? { kind: "displayable", result: { key, result: verdict.result } } : verdict
+        );
+        holdOverIfAwaited(key);
+      }, undefined);
     },
     offerChallenger(challenger) {
-      const offered = answered.get(CHALLENGER_ID);
-      if (answered.has(CHALLENGER_ID) && offered?.result.fingerprint?.id === challenger?.result.fingerprint?.id) return;
-      answered.set(CHALLENGER_ID, challenger);
-      selection.report(CHALLENGER_ID, challenger ? { kind: "displayable", result: challenger } : { kind: "rejected" });
+      guard(() => {
+        const offered = answered.get(CHALLENGER_ID);
+        if (answered.has(CHALLENGER_ID) && offered?.result.fingerprint?.id === challenger?.result.fingerprint?.id) {
+          return;
+        }
+        answered.set(CHALLENGER_ID, challenger);
+        selection.report(
+          CHALLENGER_ID,
+          challenger ? { kind: "displayable", result: challenger } : { kind: "rejected" }
+        );
+        holdOverIfAwaited(CHALLENGER_ID);
+      }, undefined);
     },
     rescore() {
-      selection.rescore();
+      guard(() => selection.rescore(), undefined);
     },
     switchBack() {
-      const fingerprint = challengerShown?.result.fingerprint?.id;
-      if (fingerprint) void switchBackFromChallenger(plan, fingerprint);
-      selection.release();
+      guard(() => {
+        const fingerprint = challengerShown?.result.fingerprint?.id;
+        if (fingerprint) void switchBackFromChallenger(plan, fingerprint);
+        selection.release();
+      }, undefined);
     },
     get displayedKey() {
-      return displayedKey();
+      return guard(displayedKey, null);
     },
     get holding() {
-      return selection.holding;
+      return guard(() => selection.holding, false);
     },
     logSummary() {
-      const order = selection.ranked().map(id => {
-        const candidate = candidateOf(id);
-        if (!candidate) return id;
-        const scored = scoreOf(id, candidate);
-        return `${candidate.key} ${scored.rank.toFixed(2)}${scored.tier === 1 ? " proven" : ""}`;
-      });
-      const shown = displayedKey();
-      const legacy = options.legacyShown();
-      const verdict = live
-        ? "ranked selection shows"
-        : shown === legacy
-          ? "agrees with the priority list:"
-          : "differs:";
-      (live ? logCore : shadow)(
-        `${verdict} ${shown ?? "nothing"}${live || shown === legacy ? "" : ` (priority list: ${legacy ?? "nothing"})`}; ` +
-          `order ${order.join(", ") || "empty"}`
-      );
+      guard(logOrder, undefined);
     },
     dispose() {
       stopRanking();
       stopVotes();
-      selection.dispose();
+      guard(() => selection.dispose(), undefined);
     },
   };
+
+  function logOrder(): void {
+    const order = selection.ranked().map(id => {
+      const candidate = candidateOf(id);
+      if (!candidate) return id;
+      const scored = scoreOf(id, candidate);
+      return `${candidate.key} ${scored.rank.toFixed(2)}${scored.tier === 1 ? " proven" : ""}`;
+    });
+    const shown = displayedKey();
+    const legacy = options.legacyShown();
+    const verdict = live ? "ranked selection shows" : shown === legacy ? "agrees with the priority list:" : "differs:";
+    (live ? logCore : shadow)(
+      `${verdict} ${shown ?? "nothing"}${live || shown === legacy ? "" : ` (priority list: ${legacy ?? "nothing"})`}; ` +
+        `order ${order.join(", ") || "empty"}`
+    );
+  }
 }
