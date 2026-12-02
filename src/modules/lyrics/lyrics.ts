@@ -3,11 +3,24 @@
  * Manages lyrics fetching, caching, processing, and rendering.
  */
 
-import { FETCH_LYRICS_LOG, LYRICS_TAB_HIDDEN_LOG, SEEK_EVENT, SERVER_ERROR_LOG, TAB_HEADER_CLASS } from "@constants";
+import {
+  FETCH_LYRICS_LOG,
+  LYRICS_TAB_HIDDEN_LOG,
+  PROVIDER_CONFIGS,
+  SEEK_EVENT,
+  SERVER_ERROR_LOG,
+  TAB_HEADER_CLASS,
+} from "@constants";
 import { AppState, type PlayerDetails, reloadLyrics } from "@core/appState";
 import { t } from "@core/i18n";
 import { type LineData, type LyricsData, processLyrics } from "@modules/lyrics/injectLyrics";
-import { flushLoader, refreshDockSources, refreshShownUnisonData, renderLoader } from "@modules/ui/dom";
+import {
+  flushLoader,
+  refreshDockSources,
+  refreshShownUnisonData,
+  renderLoader,
+  setExplorationNotice,
+} from "@modules/ui/dom";
 import { isLyricsWantedOffTab, publishSecondaryViews } from "@modules/ui/secondaryViews";
 import type { Lyric, LyricSourceResult, ProviderParameters, SourceMapType } from "./providers/shared";
 import {
@@ -23,8 +36,12 @@ import {
   unisonRanksAbove,
 } from "@modules/lyrics/providerPin";
 import { getLyrics, type LyricSourceKey, newSourceMap, providerPriority, settledLyrics } from "./providers/shared";
-import { setUnisonListeners } from "@modules/lyrics/providers/unison";
-import { createSelection, type Selection } from "@modules/lyrics/selection";
+import { setUnisonListeners, unisonChallenger } from "@modules/lyrics/providers/unison";
+import { createSelection, type Verdict } from "@modules/lyrics/selection";
+import { createRankedSession } from "@modules/lyrics/rankedSession";
+import { ensureFreshRanking, isRankedSelectionEnabled, keysByPrior, loadRanking } from "@modules/lyrics/ranking";
+import { planExploration } from "@modules/lyrics/exploration";
+import { fingerprintLyrics } from "@modules/lyrics/fingerprint";
 import { agreeingKeys, lyricsMatch } from "@modules/lyrics/sourceAgreement";
 import { awaitUnifiedStream } from "./providers/unified";
 import type { YTLyricSourceResult } from "./providers/yt";
@@ -42,7 +59,7 @@ const hideInstrumentalOnly = registerThemeSetting("blyrics-hide-instrumental-onl
 let activeSession: {
   videoId: string;
   signal: AbortSignal;
-  selection: Selection<LyricSourceKey, LyricSourceResult>;
+  dispose: () => void;
   refreshUnison: () => Promise<void>;
 } | null = null;
 
@@ -331,6 +348,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       alwaysFetchMetadata: swappedVideoId,
       signal,
     };
+    // Known before anything loads: whether this play may explore, and the ranking to start from.
+    const explorationPlanPromise = planExploration(videoId, false, !isRankedSelectionEnabled());
     let ytLyricsEarlyInjectAbortController = new AbortController();
 
     let ytLyricsPromise = getLyrics(providerParameters, "yt-lyrics")
@@ -383,9 +402,18 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
 
     const pinnedProvider = await resolvePin(detail.videoId, providerParameters);
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
+    const live = isRankedSelectionEnabled();
+    const rankingVideoId = providerParameters.videoId;
+    const [, explorationPlan] = await Promise.all([loadRanking(rankingVideoId), explorationPlanPromise]);
+    explorationPlan.pinned = pinnedProvider !== null;
     if (signal.aborted) return;
 
-    const show = (provider: LyricSourceKey | undefined, sourceLyrics: LyricSourceResult, replacing: boolean) => {
+    const show = (
+      provider: LyricSourceKey | undefined,
+      sourceLyrics: LyricSourceResult,
+      replacing: boolean,
+      challenger = false
+    ) => {
       if (signal.aborted || !sourceLyrics.lyrics) return;
       // The timing already matches this view, so no segment map is needed.
       const songSegmentMap = isMusicVideo === (sourceLyrics.musicVideoSynced === true) ? null : segmentMap;
@@ -413,6 +441,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
 
       recordAvailableProviders(sourceMap);
       AppState.lastLoadedVideoId = detail.videoId;
+      setExplorationNotice(challenger ? { onSwitchBack: () => rankedSession.switchBack() } : null);
       processLyrics(document, lyricsWithMeta, false, signal, replacing);
       retainParsedLyrics(lyricsWithMeta);
       shouldCleanupLoader = false;
@@ -438,23 +467,56 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       );
 
     let hasShownLyrics = false;
-    const selection = createSelection<LyricSourceKey, LyricSourceResult>({
-      order: orderedProviders,
-      display: (provider, sourceLyrics) => {
-        ytLyricsEarlyInjectAbortController.abort("Lyrics are ready");
-        show(provider, sourceLyrics, hasShownLyrics || keepsLinesOnScreen);
-        hasShownLyrics = true;
-      },
+    const displayChosen = (provider: LyricSourceKey, sourceLyrics: LyricSourceResult, challenger = false) => {
+      ytLyricsEarlyInjectAbortController.abort("Lyrics are ready");
+      show(provider, sourceLyrics, hasShownLyrics || keepsLinesOnScreen, challenger);
+      hasShownLyrics = true;
+    };
+
+    // The priority list decides what is shown unless ranked selection is live; then it is not built.
+    const legacySelection = live
+      ? null
+      : createSelection<LyricSourceKey, LyricSourceResult>({
+          order: orderedProviders,
+          display: (provider, sourceLyrics) => displayChosen(provider, sourceLyrics),
+          displayNone: showNotFound,
+        });
+
+    let youtubeText: string | null | undefined;
+    const rankedSession = createRankedSession({
+      videoId: rankingVideoId,
+      keys: orderedProviders,
+      pinnedKeys: new Set(pinnedProvider ? pinnedVariants(providerPriority, pinnedProvider) : []),
+      plan: explorationPlan,
+      live,
+      youtubeText: () => youtubeText,
+      display: (provider, sourceLyrics, _cause, challenger) => displayChosen(provider, sourceLyrics, challenger),
       displayNone: showNotFound,
+      adopt: key => void saveProviderPin(detail.videoId, { key, unisonLyricsId: AppState.availableUnisonLyricsId }),
+      legacyShown: () => legacySelection?.displayedKey ?? null,
     });
+    const displayedKey = (): LyricSourceKey | null =>
+      legacySelection ? legacySelection.displayedKey : rankedSession.displayedKey;
+
+    // Ranked selection checks against YouTube's lyrics through a rank penalty, so it needs their text.
+    void ytLyricsPromise.then(ytLyrics => {
+      youtubeText = ytLyrics ? (ytLyrics as YTLyricSourceResult).text : null;
+      if (!signal.aborted) rankedSession.rescore();
+    });
+
+    const reportEverywhere = (provider: LyricSourceKey, verdict: Verdict<LyricSourceResult>) => {
+      legacySelection?.report(provider, verdict);
+      rankedSession.report(provider, verdict);
+    };
 
     const isCheckedAgainstYt = (provider: LyricSourceKey) => !isUnisonKey(provider) && provider !== "yt-lyrics";
     const ytMismatches = new Map<LyricSourceKey, LyricSourceResult>();
     let hasYtMatch = false;
 
     // A source the listener picked by hand is shown whatever the checks say; they only withhold the rest.
+    // The YouTube check withholds only from the priority list; ranked selection penalises instead.
     let savedOverridingPick = false;
-    const withhold = (provider: LyricSourceKey): boolean => {
+    const withhold = (provider: LyricSourceKey, everywhere: boolean): boolean => {
       if (pinnedProvider && keepsPin(pinnedProvider, provider)) {
         // Picking the top source saves no pin, since it normally shows by itself. One that only shows
         // because the pick overrode a check has to be remembered, or it is withheld again next time.
@@ -467,25 +529,30 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         }
         return false;
       }
-      selection.report(provider, { kind: "rejected" });
+      if (everywhere) reportEverywhere(provider, { kind: "rejected" });
+      else legacySelection?.report(provider, { kind: "rejected" });
       return true;
     };
 
     const evaluate = async (provider: LyricSourceKey): Promise<void> => {
       const sourceLyrics = sourceMap[provider].lyricSourceResult as LyricSourceResult | null;
       if (!sourceLyrics?.lyrics || sourceLyrics.lyrics.length === 0) {
-        selection.report(provider, { kind: "rejected" });
+        reportEverywhere(provider, { kind: "rejected" });
         return;
       }
-      if (hideInstrumentalOnly.getBooleanValue() && isInstrumentalOnly(sourceLyrics.lyrics) && withhold(provider)) {
+      if (
+        hideInstrumentalOnly.getBooleanValue() &&
+        isInstrumentalOnly(sourceLyrics.lyrics) &&
+        withhold(provider, true)
+      ) {
         return;
       }
       if (signal.aborted) return;
-      selection.report(provider, { kind: "displayable", result: sourceLyrics });
+      reportEverywhere(provider, { kind: "displayable", result: sourceLyrics });
 
       // Checked against YouTube's own lyrics after showing rather than before, since that lookup is
       // the slowest step. A mismatch is withdrawn, and the next best source takes its place.
-      if (!isCheckedAgainstYt(provider)) return;
+      if (!legacySelection || !isCheckedAgainstYt(provider)) return;
       const ytLyrics = (await ytLyricsPromise) as YTLyricSourceResult | null;
       if (ytLyrics === null || signal.aborted) return;
       if (lyricsMatch(lyricText(sourceLyrics.lyrics), ytLyrics.text)) {
@@ -493,7 +560,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         return;
       }
       ytMismatches.set(provider, sourceLyrics);
-      const withheld = withhold(provider);
+      const withheld = withhold(provider, false);
       logCore(
         `Got lyrics from ${sourceLyrics.source}, but they don't match YT lyrics. ` +
           (withheld ? "Rejecting." : "Keeping them, as this source was picked manually.")
@@ -503,7 +570,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     // When no source matches YouTube's lyrics, the fault is more likely YouTube's (a truncated or
     // wrong entry) than every source's, provided most of them agree with each other.
     const reinstateAgreeingSources = (): void => {
-      if (signal.aborted || hasYtMatch) return;
+      if (signal.aborted || hasYtMatch || !legacySelection) return;
       const mismatched = orderedProviders.flatMap(key => {
         const result = ytMismatches.get(key);
         return result?.lyrics ? [{ key, source: result.source, text: lyricText(result.lyrics), result }] : [];
@@ -512,8 +579,18 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       if (agreed.size === 0) return;
       logCore(`No source matched YT lyrics, but most agree with each other. Allowing: ${[...agreed].join(", ")}`);
       for (const { key, result } of mismatched) {
-        if (agreed.has(key)) selection.report(key, { kind: "displayable", result });
+        if (agreed.has(key)) legacySelection.report(key, { kind: "displayable", result });
       }
+    };
+
+    // Unison's cold challenger for client-side exploration rides its personal answer.
+    const offerUnisonChallenger = async (): Promise<void> => {
+      const challenger = unisonChallenger(rankingVideoId, providerParameters.duration * 1000);
+      if (challenger?.result.lyrics) {
+        const syncType = PROVIDER_CONFIGS.find(config => config.key === challenger.key)?.syncType ?? "unsynced";
+        challenger.result.fingerprint = await fingerprintLyrics(syncType, challenger.result.lyrics);
+      }
+      if (!signal.aborted) rankedSession.offerChallenger(challenger);
     };
 
     const run = async (provider: LyricSourceKey): Promise<void> => {
@@ -526,11 +603,14 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       await evaluate(provider);
     };
 
-    activeSession?.selection.dispose();
+    activeSession?.dispose();
     activeSession = {
       videoId,
       signal,
-      selection,
+      dispose: () => {
+        legacySelection?.dispose();
+        rankedSession.dispose();
+      },
       refreshUnison: async () => {
         // The saved pin was decided from the previous Unison answer, so decide it again.
         if (pinnedProvider && (isUnisonKey(pinnedProvider) || unisonRanksAbove(providerPriority, pinnedProvider))) {
@@ -543,7 +623,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         if (signal.aborted) return;
         for (const key of unisonKeys) {
           sourceMap[key].filled = false;
-          selection.report(key, { kind: "pending" });
+          reportEverywhere(key, { kind: "pending" });
         }
         await Promise.all(unisonKeys.map(run));
       },
@@ -557,10 +637,13 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       ...ytUnchecked.map(run),
     ]);
     if (signal.aborted) return;
+    await offerUnisonChallenger();
+    void awaitUnifiedStream(rankingVideoId).then(offerUnisonChallenger);
+    ensureFreshRanking(rankingVideoId);
 
     if (
       pinnedProvider &&
-      !keepsPin(pinnedProvider, selection.displayedKey ?? undefined) &&
+      !keepsPin(pinnedProvider, displayedKey() ?? undefined) &&
       !(swappedVideoId && isUnisonKey(pinnedProvider)) &&
       pinnedVariants(providerPriority, pinnedProvider).every(key => sourceMap[key]?.filled)
     ) {
@@ -573,6 +656,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     } else if (recordAvailableProviders(sourceMap)) {
       refreshDockSources();
     }
+    rankedSession.logSummary();
     void completeSourceProbe(providerParameters, signal);
   } finally {
     if (shouldCleanupLoader) {
@@ -654,7 +738,10 @@ export async function preFetchLyrics(
     logCore(err);
   }
 
-  for (let provider of providerPriority) {
+  const prefetchOrder = isRankedSelectionEnabled()
+    ? keysByPrior(await loadRanking(videoId), providerPriority)
+    : providerPriority;
+  for (let provider of prefetchOrder) {
     if (signal.aborted) {
       return;
     }
