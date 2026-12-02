@@ -91,6 +91,8 @@ export interface ExploreCandidate {
   hidden: boolean;
   downvoted: boolean;
   voteCount: number;
+  /** The effective number of votes behind the score, for its bounds; the raw count if unknown. */
+  effectiveVotes: number;
   /** The vote-weighted score in [-1, 1]; 0 without votes. */
   effectiveScore: number;
 }
@@ -217,14 +219,14 @@ const scoreOf = (candidate: ExploreCandidate): number =>
 /** The candidate's votes make it clearly worse than the top result, so exploring it is over. */
 function isSettled(top: ExploreCandidate, candidate: ExploreCandidate): boolean {
   if (!(candidate.voteCount >= MIN_SETTLING_VOTES)) return false;
-  return scoreBounds(scoreOf(candidate), candidate.voteCount).upper < scoreOf(top);
+  return scoreBounds(scoreOf(candidate), candidate.effectiveVotes).upper < scoreOf(top);
 }
 
 /** The ε a candidate is explored at against this top result. */
 export function epsilonFor(top: ExploreCandidate & { confidence: Confidence }, candidate: ExploreCandidate): number {
   const base = EPSILON[top.confidence] ?? EPSILON.low;
   if (candidate.syncRank <= top.syncRank) return base;
-  const lower = candidate.fingerprint === null ? -1 : scoreBounds(scoreOf(candidate), candidate.voteCount).lower;
+  const lower = candidate.fingerprint === null ? -1 : scoreBounds(scoreOf(candidate), candidate.effectiveVotes).lower;
   const confidence = Math.max(0, Math.min(1, lower / Math.max(scoreOf(top), RICHER_SCORE_FLOOR)));
   return Math.max(base, RICHER_EPSILON.min + (RICHER_EPSILON.max - RICHER_EPSILON.min) * confidence);
 }
