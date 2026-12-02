@@ -186,6 +186,7 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
         downvoted: false,
         voteCount: 0,
         effectiveScore: 0,
+        votes: null,
       };
     }
     const scored = scoreOf(id, candidate);
@@ -200,6 +201,7 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
       downvoted: scored.downvoted,
       voteCount: scored.voteCount,
       effectiveScore: scored.effectiveScore,
+      votes: scored.votes,
     };
   }
 

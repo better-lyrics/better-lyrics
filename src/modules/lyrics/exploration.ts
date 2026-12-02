@@ -18,7 +18,7 @@
 import { getStoredKeyId } from "@core/keyIdentity";
 import { logCore, logError } from "@core/logger";
 import { hashHex } from "@modules/lyrics/fingerprint";
-import type { Confidence } from "@modules/lyrics/ranking";
+import type { Confidence, VoteSplit } from "@modules/lyrics/ranking";
 
 const EPOCH_MS = 14 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -76,6 +76,8 @@ export interface ExploreCandidate {
   downvoted: boolean;
   voteCount: number;
   effectiveScore: number;
+  /** The scored split from the ranking; estimated from the score when missing. */
+  votes: VoteSplit | null;
 }
 
 type ExploreDecision =
@@ -176,8 +178,9 @@ function beta(a: number, b: number, random: () => number): number {
   return x / (x + gamma(b, random));
 }
 
-/** The ranking has a vote count and a score in [-1, 1], not the split, so the split is estimated. */
-function estimatedVotes(candidate: ExploreCandidate): { up: number; down: number } {
+/** Uses the ranking's split, or estimates it from the vote count and the score in [-1, 1]. */
+function estimatedVotes(candidate: ExploreCandidate): VoteSplit {
+  if (candidate.votes) return candidate.votes;
   const score = Math.max(-1, Math.min(1, candidate.effectiveScore));
   const up = (candidate.voteCount * (1 + score)) / 2;
   return { up, down: candidate.voteCount - up };
