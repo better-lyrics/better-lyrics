@@ -349,9 +349,7 @@ function syncDock(): void {
   }
   mountDock(AppState.controlsDockPosition);
   updateDockPosition(AppState.controlsDockPosition);
-  if (AppState.currentUnisonData) {
-    mountVotingSegment(AppState.currentUnisonData);
-  }
+  mountVotingSegment();
 }
 
 const DOCK_IDLE_HIDDEN_CLASS = `${DOCK_CLASS}--idle-hidden`;

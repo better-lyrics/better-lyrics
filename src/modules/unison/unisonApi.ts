@@ -1,4 +1,4 @@
-import { UNISON_API_BASE_URL } from "@constants";
+import { type SyncType, UNISON_API_BASE_URL } from "@constants";
 import { getIdentity, isKeyRegistered, markKeyRegistered, signPayload } from "@/core/keyIdentity";
 import { fetchWithTimeout } from "@/options/store/themeStoreService";
 import { IS_DEV, devFixtures } from "@modules/unison/devFixtures";
@@ -24,6 +24,7 @@ import type {
   VoteValue,
 } from "./types";
 import { warnUnison } from "@core/logger";
+import { noteListenerVoted } from "@modules/lyrics/exploration";
 
 // -- Helpers --------------------------
 
@@ -270,7 +271,9 @@ export async function submitLyrics(
 }
 
 export async function castVote(lyricsId: number, vote: VoteValue): Promise<ApiResult<{ message: string } | null>> {
-  return signedRequest<{ message: string } | null>(`/lyrics/${lyricsId}/vote`, "POST", { vote });
+  const result = await signedRequest<{ message: string } | null>(`/lyrics/${lyricsId}/vote`, "POST", { vote });
+  if (result.success) noteListenerVoted();
+  return result;
 }
 
 export async function removeVote(lyricsId: number): Promise<ApiResult<{ message: string } | null>> {
@@ -290,6 +293,52 @@ export async function reportLyrics(
   const data: Record<string, unknown> = { reason };
   if (details) data.details = details;
   return signedRequest<{ message: string } | null>(`/lyrics/${lyricsId}/report`, "POST", data);
+}
+
+// -- Provider entries --------------------------
+
+/** A lyric from any source, identified by its fingerprint on a video, as the vote routes take it. */
+export interface ProviderEntryRef {
+  videoId: string;
+  fingerprint: string;
+  provider: string;
+  syncType: SyncType;
+  lineCount: number;
+}
+
+export const PROVIDER_REPORT_REASONS = ["wrong_song", "bad_sync", "other"] as const;
+export type ProviderReportReason = (typeof PROVIDER_REPORT_REASONS)[number];
+
+interface ProviderVoteResponse {
+  message: string;
+  counted?: boolean;
+  countsAt?: string;
+}
+
+export async function voteOnProviderEntry(
+  entry: ProviderEntryRef,
+  vote: VoteValue
+): Promise<ApiResult<ProviderVoteResponse | null>> {
+  return signedRequest<ProviderVoteResponse | null>("/provider-entries/vote", "POST", { ...entry, vote });
+}
+
+export async function removeProviderEntryVote(
+  entry: ProviderEntryRef
+): Promise<ApiResult<ProviderVoteResponse | null>> {
+  return signedRequest<ProviderVoteResponse | null>("/provider-entries/vote", "DELETE", {
+    videoId: entry.videoId,
+    fingerprint: entry.fingerprint,
+  });
+}
+
+export async function reportProviderEntry(
+  entry: ProviderEntryRef,
+  reason: ProviderReportReason,
+  details?: string
+): Promise<ApiResult<{ message: string } | null>> {
+  const data: Record<string, unknown> = { ...entry, reason };
+  if (details) data.details = details;
+  return signedRequest<{ message: string } | null>("/provider-entries/report", "POST", data);
 }
 
 export async function requestLyrics(request: UnisonLyricsRequest): Promise<ApiResult<UnisonRequestSuccess | null>> {
