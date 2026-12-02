@@ -8,7 +8,7 @@ import {
 } from "@/core/constants";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
 import { fetchSigned, getIdentity } from "@/core/keyIdentity";
-import { LRCParser, parseLRC, PlainParser } from "@braccato/parsers";
+import { LRCParser, parseLRC, parseTTMLContent, PlainParser, TTMLParser } from "@braccato/parsers";
 import type { LyricSourceKey, LyricSourceResult, ProviderParameters } from "./shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
 import { warnUnison } from "@core/logger";
