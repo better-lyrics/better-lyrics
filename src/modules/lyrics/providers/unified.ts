@@ -16,6 +16,12 @@ import {
   shouldStreamUnison,
 } from "@modules/lyrics/providers/unison";
 import { getIdentity } from "@/core/keyIdentity";
+import {
+  beginRankingStream,
+  endRankingStream,
+  handleRankingStreamEvent,
+  isRankedSelectionEnabled,
+} from "@modules/lyrics/ranking";
 import { errorCore, logCore, warnCore } from "@core/logger";
 
 const JWT_RENEWAL_THRESHOLD_SECONDS = 60 * 60;
@@ -340,10 +346,13 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
     );
     if (keyId) body.append("unisonKeyId", keyId);
   }
+  body.append("ranking", "1");
+  if (isRankedSelectionEnabled()) body.append("explore", "client");
   body.append("token", jwt);
 
   let completedNormally = false;
   if (streamsUnison) beginUnisonStream(videoId);
+  beginRankingStream(videoId);
   try {
     const response = await fetch(CUBEY_LYRICS_API_URL + "v2/lyrics", {
       method: "POST",
@@ -414,6 +423,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
     resolveAllWaiters(videoId);
     activeStreams.delete(videoId);
     if (streamsUnison) endUnisonStream(videoId);
+    endRankingStream(videoId);
   }
 }
 
@@ -454,6 +464,11 @@ async function processStreamData(event: string, data: any, params: ProviderParam
       if (!sourceMap[key].filled) sourceMap[key].filled = true;
       resolveWaiter(params, key);
     }
+    return;
+  }
+
+  if (event === "ranking") {
+    handleRankingStreamEvent(params.videoId, data);
     return;
   }
 

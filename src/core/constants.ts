@@ -105,6 +105,7 @@ export const RELEASES_LATEST_API_URL =
 export const THEME_STORE_API_URL = "https://themes.betterlyrics.org" as const;
 export const UNISON_API_BASE_URL = "https://unison.betterlyrics.org" as const;
 export const UNISON_TRANSLATE_URL = `${UNISON_API_BASE_URL}/translate` as const;
+export const UNISON_RANKINGS_URL = `${UNISON_API_BASE_URL}/rankings` as const;
 export const UNISON_REVISION_PREVIEW_DEBOUNCE_MS = 400;
 export const UNISON_LYRICS_PREVIEW_DEBOUNCE_MS = 150;
 export const UNISON_REVISION_PREVIEW_RETRY_MS = 5000;
@@ -237,6 +238,22 @@ export const UNISON_MAX_SERVED_ENTRIES = 50;
 /** How long to wait for a better-ranked provider before showing the best one so far. */
 export const LYRICS_SELECTION_QUIET_MS = 150;
 export const UNISON_MAX_VIDEOS_PER_LYRIC = 20;
+
+// -- Ranked lyric sources --------------------------
+/** Hidden sync-storage flag: ranked selection and exploration go live instead of being simulated. */
+export const RANKED_SELECTION_FLAG = "rankedSelection" as const;
+/** A stored ranking this recent is used without asking Unison again. */
+export const RANKING_FRESH_MS = 60 * 60 * 1000;
+/** A stored ranking older than this is not used at all. */
+export const RANKING_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+/** How long a result that arrived before YouTube's lyrics waits for them before showing provisionally. */
+export const LYRICS_YT_WAIT_MS = 400;
+/** How long after the first displayable result a voted-up provider that is still pending is waited for. */
+export const LYRICS_VOTED_WAIT_MS = 1500;
+/** The wait for a voted-up provider also ends this long before the first lyric line. */
+export const LYRICS_FIRST_LINE_LEAD_MS = 1000;
+/** After the first line, a richer sync type replaces what is shown only when it outranks it by this much. */
+export const LYRICS_RICHER_SWAP_MARGIN = 0.25;
 
 export const ARTWORK_MIN_SIZE_PX = 1440;
 
