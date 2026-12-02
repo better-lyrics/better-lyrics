@@ -1,5 +1,5 @@
 import { AppState, reloadLyrics } from "@core/appState";
-import { pinForPick, saveProviderPin } from "@modules/lyrics/providerPin";
+import { pinForPick, richestLevel, saveProviderPin } from "@modules/lyrics/providerPin";
 import type { LyricSourceKey } from "@modules/lyrics/providers/shared";
 
 export function selectProvider(key: LyricSourceKey): void {
@@ -8,7 +8,14 @@ export function selectProvider(key: LyricSourceKey): void {
   AppState.manualProviderKey = key;
   const videoId = AppState.lastLoadedVideoId;
   const saved = videoId
-    ? saveProviderPin(videoId, pinned && { key: pinned, unisonLyricsId: AppState.availableUnisonLyricsId })
+    ? saveProviderPin(
+        videoId,
+        pinned && {
+          key: pinned,
+          unisonLyricsId: AppState.availableUnisonLyricsId,
+          richest: richestLevel([...AppState.availableProviderKeys, pinned]),
+        }
+      )
     : Promise.resolve();
   if (pinned) reloadLyrics();
   else void saved.then(reloadLyrics);

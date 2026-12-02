@@ -9,6 +9,8 @@ import {
   unisonOverride,
   unisonRanksAbove,
   pinForPick,
+  richestLevel,
+  syncLevelOf,
 } from "@modules/lyrics/providerPin";
 
 const priority: LyricSourceKey[] = ["bLyrics-richsynced", "portato-richsynced", "lrclib-synced", "yt-lyrics"];
@@ -170,6 +172,16 @@ assert.equal(unisonRanksAbove(full, "unison-plain"), false, "a Unison pin is nev
       value: { key: "lrclib-synced", unisonLyricsId: null },
       expiry: 0,
     },
+    blyricsProviderPin_ccccccccccc: {
+      type: "transient",
+      value: { key: "lrclib-synced", unisonLyricsId: null, richest: 2 },
+      expiry: 0,
+    },
+    blyricsProviderPin_ddddddddddd: {
+      type: "transient",
+      value: { key: "lrclib-synced", unisonLyricsId: null, richest: "2" },
+      expiry: 0,
+    },
     blyricsProviderPin_bbbbbbbbbbb: {
       type: "transient",
       value: { key: "discontinued-richsync", unisonLyricsId: null },
@@ -184,11 +196,33 @@ assert.equal(unisonRanksAbove(full, "unison-plain"), false, "a Unison pin is nev
     { key: "lrclib-synced", unisonLyricsId: null },
     "a pin to a current provider loads"
   );
+  assert.deepEqual(
+    await loadProviderPin("ccccccccccc"),
+    { key: "lrclib-synced", unisonLyricsId: null, richest: 2 },
+    "the richest level saved with a pin loads"
+  );
+  assert.deepEqual(
+    await loadProviderPin("ddddddddddd"),
+    { key: "lrclib-synced", unisonLyricsId: null },
+    "a malformed richest level is dropped, so the pin is never replaced"
+  );
   assert.equal(
     await loadProviderPin("bbbbbbbbbbb"),
     null,
     "regression: a pin to a removed provider is ignored instead of crashing the lookup"
   );
 }
+
+// -- Sync levels --------------------------
+
+assert.equal(syncLevelOf("lrclib-synced"), 1, "line sync is level 1");
+assert.equal(syncLevelOf("lrclib-plain"), 0, "unsynced is level 0");
+assert.ok(syncLevelOf("bLyrics-richsynced") > syncLevelOf("lrclib-synced"), "rich sync ranks above line sync");
+assert.equal(
+  richestLevel(["lrclib-plain", "lrclib-synced", "bLyrics-richsynced"]),
+  syncLevelOf("bLyrics-richsynced"),
+  "the richest level among the sources"
+);
+assert.equal(richestLevel([]), 0, "nothing available is level 0");
 
 console.log("providerPin self-check passed");
