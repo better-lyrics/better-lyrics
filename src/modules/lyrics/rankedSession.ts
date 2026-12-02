@@ -235,8 +235,6 @@ function buildSession(options: RankedSessionOptions): RankedSession {
         hidden: false,
         downvoted: false,
         voteCount: 0,
-        effectiveScore: 0,
-        votes: null,
       };
     }
     const scored = scoreOf(id, candidate);
@@ -250,8 +248,6 @@ function buildSession(options: RankedSessionOptions): RankedSession {
       hidden: scored.hidden,
       downvoted: scored.downvoted,
       voteCount: scored.voteCount,
-      effectiveScore: scored.effectiveScore,
-      votes: scored.votes,
     };
   }
 

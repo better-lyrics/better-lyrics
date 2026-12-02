@@ -146,20 +146,8 @@ export interface CandidateScore {
   confidence: Confidence;
   voteCount: number;
   effectiveScore: number;
-  /** The scored up/down split, when the ranking carries it. */
-  votes: VoteSplit | null;
   /** Has this listener downvoted it. */
   downvoted: boolean;
-}
-
-export interface VoteSplit {
-  up: number;
-  down: number;
-}
-
-function voteSplit(source: { upvotes?: number; downvotes?: number } | null): VoteSplit | null {
-  if (!source || typeof source.upvotes !== "number" || typeof source.downvotes !== "number") return null;
-  return { up: source.upvotes, down: source.downvotes };
 }
 
 export function findEntry(ranking: RankingPayload | null, fingerprint: string | null): RankingEntry | null {
@@ -203,7 +191,6 @@ export function scoreCandidate(ranking: RankingPayload | null, facts: CandidateF
     confidence,
     voteCount,
     effectiveScore,
-    votes: voteSplit(unison ?? entry),
     downvoted,
   };
 }
