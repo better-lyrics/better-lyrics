@@ -3,14 +3,17 @@
  * default order can change. Decided between plays, never during one.
  *
  * One coin per song and 14-day epoch, rolled on the song's first play and stored, so replaying a song
- * does not roll again. A play explores when the coin falls under ε (0.10, 0.05 or 0.01 by the top
- * result's confidence) times the listener's propensity (1 if they voted in the last 30 days, else
- * 0.25), at most 5 songs a day, and never on a pinned song. The challenger is a random pick weighted
- * towards higher priors, among candidates that match YouTube, are as rich as the top result, have a
- * similar line count and fewer than 5 votes; once shown it is stored for the rest of the epoch.
- * Providers still pending can be picked too; one that is picked but arrives after the lyrics are shown
- * is held over and shown from the start of the next play, so slow providers are not explored less
- * than fast ones.
+ * does not roll again. A candidate can be explored when the coin falls under its ε times the
+ * listener's propensity (1 if they voted in the last 30 days, else 0.25), at most 5 songs a day, and
+ * never on a pinned song. ε is 0.10, 0.05 or 0.01 by the top result's confidence; a candidate with a
+ * richer sync type than the top result gets at least 0.10, rising to 0.50 as its own votes make it
+ * look as good as the top result, so a better sync type is not buried under the votes the shown one
+ * collects. The challenger is a random pick weighted towards higher priors among the candidates the
+ * coin allows that match YouTube, are as rich as the top result, have a similar line count and are
+ * not settled yet: a candidate is settled once its votes make it clearly worse than the top result.
+ * Once shown it is stored for the rest of the epoch. Providers still pending can be picked too; one
+ * that is picked but arrives after the lyrics are shown is held over and shown from the start of the
+ * next play, so slow providers are not explored less than fast ones.
  *
  * While a challenger shows, rank upgrades are off. An upvote makes it the listener's pin, a downvote
  * or "Switch back" returns to the top result, and the downvoted entry is never explored for them again.
@@ -23,9 +26,16 @@ const EPOCH_MS = 14 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const RECENT_VOTE_MS = 30 * DAY_MS;
 const EPSILON: Record<Confidence, number> = { low: 0.1, medium: 0.05, high: 0.01 };
+/** ε for a richer sync type than the top result: from no evidence for it to as good as the top. */
+const RICHER_EPSILON = { min: 0.1, max: 0.5 };
+/** Below this the top result's score counts as this, so a weak top does not make every richer one "as good". */
+const RICHER_SCORE_FLOOR = 0.5;
 const QUIET_LISTENER_PROPENSITY = 0.25;
 const DAILY_CAP = 5;
-const MAX_CHALLENGER_VOTES = 5;
+/** Votes a candidate needs before its votes can settle it as worse than the top result. */
+const MIN_SETTLING_VOTES = 5;
+/** z for the score bounds: about 95% two-sided. */
+const SCORE_BOUND_Z = 1.96;
 const LINE_COUNT_TOLERANCE = 0.3;
 const MAX_BLACKLIST = 500;
 
@@ -80,6 +90,8 @@ export interface ExploreCandidate {
   hidden: boolean;
   downvoted: boolean;
   voteCount: number;
+  /** The vote-weighted score in [-1, 1]; 0 without votes. */
+  effectiveScore: number;
 }
 
 type ExploreDecision =
@@ -183,16 +195,55 @@ function weightedPick(candidates: readonly ExploreCandidate[]): ExploreCandidate
 
 // -- The decision --------------------------
 
-/** Whether this play could still explore, before the top result's confidence is known. */
+/**
+ * Bounds on a candidate's score in [-1, 1] from its votes: a Wilson interval on the share of
+ * upvotes the score implies. Without votes nothing is known, so the bounds are the whole range.
+ */
+export function scoreBounds(score: number, votes: number): { lower: number; upper: number } {
+  const n = Number.isFinite(votes) ? Math.max(0, votes) : 0;
+  if (n === 0) return { lower: -1, upper: 1 };
+  const p = ((Number.isFinite(score) ? Math.max(-1, Math.min(1, score)) : 0) + 1) / 2;
+  const z2 = SCORE_BOUND_Z * SCORE_BOUND_Z;
+  const centre = p + z2 / (2 * n);
+  const margin = SCORE_BOUND_Z * Math.sqrt((p * (1 - p)) / n + z2 / (4 * n * n));
+  const denominator = 1 + z2 / n;
+  return { lower: (2 * (centre - margin)) / denominator - 1, upper: (2 * (centre + margin)) / denominator - 1 };
+}
+
+const scoreOf = (candidate: ExploreCandidate): number =>
+  Number.isFinite(candidate.effectiveScore) ? candidate.effectiveScore : 0;
+
+/** The candidate's votes make it clearly worse than the top result, so exploring it is over. */
+function isSettled(top: ExploreCandidate, candidate: ExploreCandidate): boolean {
+  if (!(candidate.voteCount >= MIN_SETTLING_VOTES)) return false;
+  return scoreBounds(scoreOf(candidate), candidate.voteCount).upper < scoreOf(top);
+}
+
+/** The ε a candidate is explored at against this top result. */
+export function epsilonFor(top: ExploreCandidate & { confidence: Confidence }, candidate: ExploreCandidate): number {
+  const base = EPSILON[top.confidence] ?? EPSILON.low;
+  if (candidate.syncRank <= top.syncRank) return base;
+  const lower = candidate.fingerprint === null ? -1 : scoreBounds(scoreOf(candidate), candidate.voteCount).lower;
+  const confidence = Math.max(0, Math.min(1, lower / Math.max(scoreOf(top), RICHER_SCORE_FLOOR)));
+  return Math.max(base, RICHER_EPSILON.min + (RICHER_EPSILON.max - RICHER_EPSILON.min) * confidence);
+}
+
+/**
+ * Whether this play could explore a candidate that has not answered yet. Those carry no votes, so
+ * their ε is at most the low-confidence one.
+ */
 export function mayExplore(plan: ExplorationPlan): boolean {
   if (plan.pinned || plan.held?.dismissed) return false;
-  return plan.held !== null || (!plan.capped && plan.coin < EPSILON.low * plan.propensity);
+  return (
+    plan.held !== null || (!plan.capped && plan.coin < Math.max(EPSILON.low, RICHER_EPSILON.min) * plan.propensity)
+  );
 }
 
 function isEligible(plan: ExplorationPlan, top: ExploreCandidate, candidate: ExploreCandidate): boolean {
   if (candidate.id === top.id || candidate.hidden || candidate.downvoted) return false;
-  if (candidate.syncRank < top.syncRank || candidate.voteCount >= MAX_CHALLENGER_VOTES) return false;
+  if (candidate.syncRank < top.syncRank) return false;
   if (candidate.fingerprint === null) return true;
+  if (isSettled(top, candidate)) return false;
   if (candidate.fingerprint === top.fingerprint || candidate.mismatch > 0) return false;
   if (plan.blacklist.has(blacklistKey(plan.videoId, candidate.fingerprint))) return false;
   if (candidate.lineCount === null || top.lineCount === null) return true;
@@ -219,14 +270,14 @@ export function decideExploration(
       return { kind: "show", id: heldCandidate.id, held: true };
   }
 
-  if (!(plan.coin < (EPSILON[top.confidence] ?? EPSILON.low) * plan.propensity))
-    return { kind: "none", reason: "coin" };
-  if (plan.capped) return { kind: "none", reason: "cap" };
-
   const eligible = candidates.filter(candidate => isEligible(plan, top, candidate));
   if (eligible.length === 0) return { kind: "none", reason: "no-challenger" };
+  // A richer candidate can be explored at a higher ε than the rest, so each is checked on its own.
+  const allowed = eligible.filter(candidate => plan.coin < epsilonFor(top, candidate) * plan.propensity);
+  if (allowed.length === 0) return { kind: "none", reason: "coin" };
+  if (plan.capped) return { kind: "none", reason: "cap" };
 
-  const picked = weightedPick(eligible);
+  const picked = weightedPick(allowed);
   if (!picked) return { kind: "none", reason: "no-challenger" };
   return picked.fingerprint === null ? { kind: "wait", id: picked.id } : { kind: "show", id: picked.id, held: false };
 }

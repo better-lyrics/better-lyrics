@@ -29,7 +29,9 @@ import {
   loadProviderPin,
   orderByPin,
   pinnedVariants,
+  type ProviderPin,
   pinWithVote,
+  richestLevel,
   saveProviderPin,
   type UnisonLyric,
   unisonOverride,
@@ -180,29 +182,43 @@ function unisonLyricIn(sourceMap: SourceMapType): (UnisonLyric & { vote: number 
   return null;
 }
 
-async function resolvePin(videoId: string, providerParameters: ProviderParameters): Promise<LyricSourceKey | null> {
+interface ResolvedPin {
+  key: LyricSourceKey | null;
+  /** The saved pin, or null for a pick made by hand this play (which is never replaced). */
+  saved: ProviderPin | null;
+}
+
+async function resolvePin(videoId: string, providerParameters: ProviderParameters): Promise<ResolvedPin> {
   const manual = AppState.manualProviderKey;
   const stored = manual ? null : await loadProviderPin(videoId);
   const pinned = manual ?? stored?.key ?? null;
-  if (!pinned) return null;
-  if (!isUnisonKey(pinned) && !(stored && unisonRanksAbove(providerPriority, stored.key))) return pinned;
+  if (!pinned) return { key: null, saved: null };
+  if (!isUnisonKey(pinned) && !(stored && unisonRanksAbove(providerPriority, stored.key))) {
+    return { key: pinned, saved: stored };
+  }
 
   const unisonKey = providerPriority.find(isUnisonKey);
-  if (!unisonKey) return pinned;
+  if (!unisonKey) return { key: pinned, saved: stored };
   try {
     await getLyrics(providerParameters, unisonKey);
   } catch (err) {
     logCore(err);
-    return pinned;
+    return { key: pinned, saved: stored };
   }
 
   const unison = unisonLyricIn(providerParameters.sourceMap);
   const override = stored && unisonOverride(providerPriority, stored, unison);
   if (override && unison) {
-    void saveProviderPin(videoId, { key: override, unisonLyricsId: unison.lyricsId });
-    return pinWithVote(override, unison.vote);
+    const replaced: ProviderPin = { key: override, unisonLyricsId: unison.lyricsId, richest: stored.richest };
+    void saveProviderPin(videoId, replaced);
+    return { key: pinWithVote(override, unison.vote), saved: replaced };
   }
-  return pinWithVote(pinned, unison?.vote);
+  return { key: pinWithVote(pinned, unison?.vote), saved: stored };
+}
+
+/** The richest sync level the listener can pick from now, for a pin saved now. */
+function richestAvailable(key: LyricSourceKey): number {
+  return richestLevel([...AppState.availableProviderKeys, key]);
 }
 
 async function completeSourceProbe(providerParameters: ProviderParameters, signal: AbortSignal): Promise<void> {
@@ -408,7 +424,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       logCore(err);
     }
 
-    const pinnedProvider = await resolvePin(detail.videoId, providerParameters);
+    const resolvedPin = await resolvePin(detail.videoId, providerParameters);
+    const pinnedProvider = resolvedPin.key;
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
     const live = isRankedSelectionEnabled();
     const rankingVideoId = providerParameters.videoId;
@@ -495,6 +512,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       videoId: rankingVideoId,
       keys: orderedProviders,
       pinnedKeys: new Set(pinnedProvider ? pinnedVariants(providerPriority, pinnedProvider) : []),
+      pinRichest: pinnedProvider && resolvedPin.saved ? (resolvedPin.saved.richest ?? null) : null,
       plan: explorationPlan,
       live,
       youtubeText: () => youtubeText,
@@ -505,7 +523,18 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         void saveProviderPin(detail.videoId, {
           key,
           unisonLyricsId: isUnisonKey(key) ? unisonLyricsId : AppState.availableUnisonLyricsId,
+          richest: richestAvailable(key),
         }),
+      upgradePin: (key, unisonLyricsId, level) =>
+        void saveProviderPin(detail.videoId, {
+          key,
+          unisonLyricsId: isUnisonKey(key) ? unisonLyricsId : AppState.availableUnisonLyricsId,
+          richest: Math.max(level, richestAvailable(key)),
+        }),
+      restorePin: level => {
+        const saved = resolvedPin.saved;
+        if (saved) void saveProviderPin(detail.videoId, { ...saved, richest: Math.max(level, saved.richest ?? 0) });
+      },
       legacyShown: () => legacySelection?.displayedKey ?? null,
     };
     const rankedSession = createRankedSession(rankedSessionOptions);
@@ -539,6 +568,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
           void saveProviderPin(detail.videoId, {
             key: pinnedProvider,
             unisonLyricsId: AppState.availableUnisonLyricsId,
+            richest: richestAvailable(pinnedProvider),
           });
         }
         return false;
@@ -671,6 +701,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
 
     if (
       pinnedProvider &&
+      !rankedSession.upgradedPin &&
       !keepsPin(pinnedProvider, displayedKey() ?? undefined) &&
       !(swappedVideoId && isUnisonKey(pinnedProvider)) &&
       pinnedVariants(providerPriority, pinnedProvider).every(key => sourceMap[key]?.filled)

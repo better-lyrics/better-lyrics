@@ -1,4 +1,4 @@
-import { PROVIDER_CONFIGS, PROVIDER_PIN_STORAGE_PREFIX } from "@constants";
+import { PROVIDER_CONFIGS, PROVIDER_PIN_STORAGE_PREFIX, type SyncType } from "@constants";
 import { logError } from "@core/logger";
 import { getTransientStorage, setPersistentStorage } from "@core/storage";
 import { isLyricSourceKey, type LyricSourceKey } from "@modules/lyrics/providers/shared";
@@ -7,9 +7,28 @@ function pinKey(videoId: string): string {
   return `${PROVIDER_PIN_STORAGE_PREFIX}${videoId}`;
 }
 
-interface ProviderPin {
+export interface ProviderPin {
   key: LyricSourceKey;
   unisonLyricsId: number | null;
+  /**
+   * The richest sync level available when the pin was made (see `syncLevelOf`). A source richer than
+   * this that turns up later replaces the pin under ranked selection. Pins saved before this was
+   * recorded have none and are never replaced.
+   */
+  richest?: number;
+}
+
+const SYNC_LEVEL: Record<SyncType, number> = { syllable: 3, word: 2, line: 1, unsynced: 0 };
+const SYNC_TYPE_BY_KEY = new Map(PROVIDER_CONFIGS.map(config => [config.key, config.syncType]));
+
+/** Sync richness: 3 syllable, 2 word, 1 line, 0 unsynced. */
+export function syncLevelOf(key: LyricSourceKey): number {
+  return SYNC_LEVEL[SYNC_TYPE_BY_KEY.get(key) ?? "unsynced"];
+}
+
+/** The richest sync level among these sources, for a pin being saved now. */
+export function richestLevel(keys: readonly LyricSourceKey[]): number {
+  return keys.reduce((best, key) => Math.max(best, syncLevelOf(key)), 0);
 }
 
 export interface UnisonLyric {
@@ -71,7 +90,9 @@ export function unisonOverride(
 
 export async function loadProviderPin(videoId: string): Promise<ProviderPin | null> {
   const saved = await getTransientStorage(pinKey(videoId));
-  return saved && typeof saved.key === "string" && isLyricSourceKey(saved.key) ? (saved as ProviderPin) : null;
+  if (!saved || typeof saved.key !== "string" || !isLyricSourceKey(saved.key)) return null;
+  const { richest, ...pin } = saved as ProviderPin;
+  return typeof richest === "number" && Number.isFinite(richest) ? { ...pin, richest } : pin;
 }
 
 export async function saveProviderPin(videoId: string, pin: ProviderPin | null): Promise<void> {

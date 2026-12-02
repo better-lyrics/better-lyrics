@@ -2,13 +2,14 @@
  * @fileoverview Ranked selection for one play of a song, live or in shadow mode.
  *
  * Wires the score-based selection to the song's ranking, YouTube's lyrics, agreement between
- * sources, the listener's pins and votes, and exploration. Live (the `rankedSelection` flag), it
+ * sources, the listener's pins and votes, and exploration. A pin holds against everything except a
+ * source with a richer sync type than any the listener could pick from when they pinned; that one
+ * replaces the pin (`upgradePin`) unless it fails the YouTube check or the listener rejected it. Live (the `rankedSelection` flag), it
  * decides what is shown. In shadow mode it sees the same answers as the priority-list selection, and
  * only logs what it would have shown, every swap it would have made and why, and what exploration
  * would have done, without remembering anything.
  */
 
-import { PROVIDER_CONFIGS, type SyncType } from "@constants";
 import { logCore, logError } from "@core/logger";
 import {
   adoptChallenger,
@@ -21,6 +22,7 @@ import {
   rejectChallenger,
   switchBackFromChallenger,
 } from "@modules/lyrics/exploration";
+import { syncLevelOf } from "@modules/lyrics/providerPin";
 import type { Lyric, LyricSourceKey, LyricSourceResult } from "@modules/lyrics/providers/shared";
 import {
   type CandidateScore,
@@ -42,9 +44,9 @@ import type { YTLyricSourceResult } from "@modules/lyrics/providers/yt";
 import { agreeingKeys, youtubeMismatch } from "@modules/lyrics/sourceAgreement";
 
 const CHALLENGER_ID = "unison-challenger";
-const SYNC_RANK: Record<SyncType, number> = { syllable: 3, word: 2, line: 1, unsynced: 0 };
-const SYNC_TYPE_BY_KEY = new Map(PROVIDER_CONFIGS.map(config => [config.key, config.syncType]));
-const syncRankOf = (key: LyricSourceKey): number => SYNC_RANK[SYNC_TYPE_BY_KEY.get(key) ?? "unsynced"];
+const syncRankOf = syncLevelOf;
+/** Above the pin: a source richer than anything there was to pick from when the pin was made. */
+const PIN_UPGRADE_TIER = PIN_TIER + 1;
 const UNISON_KEY_BY_SYNC_RANK: Record<number, LyricSourceKey> = {
   3: "unison-richsynced",
   2: "unison-wordsynced",
@@ -93,6 +95,8 @@ interface RankedSessionOptions {
   videoId: string;
   keys: readonly LyricSourceKey[];
   pinnedKeys: ReadonlySet<LyricSourceKey>;
+  /** The richest sync level available when the pin was made; null when the pin cannot be replaced. */
+  pinRichest: number | null;
   plan: ExplorationPlan;
   live: boolean;
   /** YouTube's lyrics: a string once known, null when there are none, undefined while unknown. */
@@ -101,6 +105,10 @@ interface RankedSessionOptions {
   displayNone: () => void;
   /** The listener upvoted the challenger on screen; it becomes their pin (with its own Unison id). */
   adopt: (key: LyricSourceKey, unisonLyricsId: number | null) => void;
+  /** A richer source replaced the pin on screen; it becomes the pin. */
+  upgradePin: (key: LyricSourceKey, unisonLyricsId: number | null, level: number) => void;
+  /** The listener downvoted the source that replaced their pin; the old pin comes back. */
+  restorePin: (level: number) => void;
   /** What the priority list shows, for the shadow log. */
   legacyShown: () => LyricSourceKey | null;
 }
@@ -114,6 +122,8 @@ interface RankedSession {
   switchBack: () => void;
   readonly displayedKey: LyricSourceKey | null;
   readonly holding: boolean;
+  /** A richer source replaced the pin this play, so the pin is not dropped for failing to show. */
+  readonly upgradedPin: boolean;
   /** Logs the order ranked selection settled on, for comparison with the priority list. */
   logSummary: () => void;
   dispose: () => void;
@@ -138,6 +148,7 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
       switchBack: () => {},
       displayedKey: null,
       holding: false,
+      upgradedPin: false,
       logSummary: () => {},
       dispose: () => {},
     };
@@ -145,7 +156,7 @@ export function createRankedSession(options: RankedSessionOptions): RankedSessio
 }
 
 function buildSession(options: RankedSessionOptions): RankedSession {
-  const { videoId, keys, pinnedKeys, plan, live } = options;
+  const { videoId, keys, pinnedKeys, pinRichest, plan, live } = options;
   listenToPlayback();
 
   // In shadow mode nothing here may affect what is shown, so every way in is fenced off.
@@ -167,6 +178,10 @@ function buildSession(options: RankedSessionOptions): RankedSession {
   let revision = 0;
   let awaited: string | null = null;
   let challengerShown: Candidate | null = null;
+  /** The source that replaced the pin, once shown; the level it was saved with. */
+  let pinUpgrade: { id: string; level: number } | null = null;
+  /** The listener rejected the replacement this play; the pin holds again. */
+  let pinUpgradeRejected = false;
 
   const shadow = (message: string) => logCore(`Shadow ranking: ${message}`);
   const ranking = () => currentRanking(videoId);
@@ -211,9 +226,26 @@ function buildSession(options: RankedSessionOptions): RankedSession {
     });
   }
 
+  /**
+   * Whether this candidate replaces the pin: richer than anything there was to pick from when the pin
+   * was made, known to match YouTube (it could otherwise be swapped back out mid-song), not hidden or
+   * rejected by the listener, and not net-downvoted.
+   */
+  function upgradesPin(id: string, candidate: Candidate, scored: CandidateScore): boolean {
+    if (pinRichest === null || pinnedKeys.size === 0 || pinUpgradeRejected || id === CHALLENGER_ID) return false;
+    if (pinnedKeys.has(candidate.key) || syncRankOf(candidate.key) <= pinRichest) return false;
+    if (youtubeText() === undefined || scored.mismatch > 0 || scored.hidden || scored.downvoted) return false;
+    return scored.voteCount === 0 || scored.effectiveScore >= 0;
+  }
+
   function rankedScore(id: string, candidate: Candidate, scored: CandidateScore): RankedScore {
+    const tier = upgradesPin(id, candidate, scored)
+      ? PIN_UPGRADE_TIER
+      : pinnedKeys.has(candidate.key)
+        ? PIN_TIER
+        : scored.tier;
     return {
-      tier: pinnedKeys.has(candidate.key) ? PIN_TIER : scored.tier,
+      tier,
       rank: scored.rank,
       prior: scored.prior,
       syncRank: syncRankOf(candidate.key),
@@ -235,6 +267,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
         hidden: false,
         downvoted: false,
         voteCount: 0,
+        effectiveScore: 0,
       };
     }
     const scored = scoreOf(id, candidate);
@@ -248,6 +281,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
       hidden: scored.hidden,
       downvoted: scored.downvoted,
       voteCount: scored.voteCount,
+      effectiveScore: scored.effectiveScore,
     };
   }
 
@@ -333,6 +367,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
     display: (id, candidate, cause) => {
       const challenger = id === CHALLENGER_ID || cause === "explore" || (selection.holding && cause === "changed");
       challengerShown = challenger ? candidate : null;
+      noteUpgrade(id, candidate);
       if (live) {
         options.display(candidate.key, candidate.result, cause, challenger);
         return;
@@ -350,6 +385,17 @@ function buildSession(options: RankedSessionOptions): RankedSession {
       else shadow("would show no lyrics");
     },
   });
+
+  /** Saves the source replacing the pin as the new pin the first time it shows. */
+  function noteUpgrade(id: string, candidate: Candidate): void {
+    if (pinUpgrade?.id === id) return;
+    const scored = scoreOf(id, candidate);
+    if (!upgradesPin(id, candidate, scored)) return;
+    const level = syncRankOf(candidate.key);
+    pinUpgrade = { id, level };
+    logCore(`${live ? "" : "Shadow ranking: would "}replace the pin with ${candidate.key}, a richer sync type`);
+    if (live) options.upgradePin(candidate.key, candidate.result.unisonData?.lyricsId ?? null, level);
+  }
 
   function challengerPending(): boolean {
     return !answered.has(CHALLENGER_ID) && mayExplore(plan);
@@ -400,6 +446,13 @@ function buildSession(options: RankedSessionOptions): RankedSession {
       return;
     }
     if (wasChallenger && fingerprint) void rejectChallenger(plan, fingerprint);
+    if (pinUpgrade?.id === shownId) {
+      // The replacement was not wanted: the old pin comes back and holds against this level from now on.
+      pinUpgradeRejected = true;
+      if (live) options.restorePin(pinUpgrade.level);
+      pinUpgrade = null;
+      selection.rescore();
+    }
     if (live) selection.invalidate(shownId);
     else shadow(`a downvote on ${shown.key} would switch to the next candidate`);
   }
@@ -450,6 +503,10 @@ function buildSession(options: RankedSessionOptions): RankedSession {
     },
     get holding() {
       return guard(() => selection.holding, false);
+    },
+    get upgradedPin() {
+      // In shadow mode nothing was saved, so the priority list's pin handling must not change.
+      return live && pinUpgrade !== null;
     },
     logSummary() {
       guard(logOrder, undefined);
