@@ -36,7 +36,12 @@ import {
   unisonRanksAbove,
 } from "@modules/lyrics/providerPin";
 import { getLyrics, type LyricSourceKey, newSourceMap, providerPriority, settledLyrics } from "./providers/shared";
-import { setUnisonListeners, unisonChallenger } from "@modules/lyrics/providers/unison";
+import {
+  isUnisonChallengerPending,
+  onUnisonChallenger,
+  setUnisonListeners,
+  unisonChallenger,
+} from "@modules/lyrics/providers/unison";
 import { createSelection, type Verdict } from "@modules/lyrics/selection";
 import { createRankedSession } from "@modules/lyrics/rankedSession";
 import { ensureFreshRanking, isRankedSelectionEnabled, keysByPrior, loadRanking } from "@modules/lyrics/ranking";
@@ -242,6 +247,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     return;
   }
 
+  // An exploration notice belongs to the play that showed the challenger.
+  setExplorationNotice(null);
   let shouldCleanupLoader = false;
 
   try {
@@ -350,6 +357,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     };
     // Known before anything loads: whether this play may explore, and the ranking to start from.
     const explorationPlanPromise = planExploration(videoId, false, !isRankedSelectionEnabled());
+    const rankingPromise = loadRanking(videoId);
     let ytLyricsEarlyInjectAbortController = new AbortController();
 
     let ytLyricsPromise = getLyrics(providerParameters, "yt-lyrics")
@@ -404,7 +412,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
     const live = isRankedSelectionEnabled();
     const rankingVideoId = providerParameters.videoId;
-    const [, explorationPlan] = await Promise.all([loadRanking(rankingVideoId), explorationPlanPromise]);
+    const [, explorationPlan] = await Promise.all([rankingPromise, explorationPlanPromise]);
     explorationPlan.pinned = pinnedProvider !== null;
     if (signal.aborted) return;
 
@@ -483,7 +491,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         });
 
     let youtubeText: string | null | undefined;
-    const rankedSession = createRankedSession({
+    const rankedSessionOptions: Parameters<typeof createRankedSession>[0] = {
       videoId: rankingVideoId,
       keys: orderedProviders,
       pinnedKeys: new Set(pinnedProvider ? pinnedVariants(providerPriority, pinnedProvider) : []),
@@ -492,9 +500,15 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       youtubeText: () => youtubeText,
       display: (provider, sourceLyrics, _cause, challenger) => displayChosen(provider, sourceLyrics, challenger),
       displayNone: showNotFound,
-      adopt: key => void saveProviderPin(detail.videoId, { key, unisonLyricsId: AppState.availableUnisonLyricsId }),
+      // A Unison challenger is pinned by its own id, not the one Unison serves to everyone.
+      adopt: (key, unisonLyricsId) =>
+        void saveProviderPin(detail.videoId, {
+          key,
+          unisonLyricsId: isUnisonKey(key) ? unisonLyricsId : AppState.availableUnisonLyricsId,
+        }),
       legacyShown: () => legacySelection?.displayedKey ?? null,
-    });
+    };
+    const rankedSession = createRankedSession(rankedSessionOptions);
     const displayedKey = (): LyricSourceKey | null =>
       legacySelection ? legacySelection.displayedKey : rankedSession.displayedKey;
 
@@ -583,15 +597,28 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       }
     };
 
-    // Unison's cold challenger for client-side exploration rides its personal answer.
+    // Unison's cold challenger for client-side exploration rides its personal answer, and is offered
+    // the moment that arrives. Until then the session treats it as a candidate that has not answered.
+    let challengerOffers = 0;
     const offerUnisonChallenger = async (): Promise<void> => {
-      const challenger = unisonChallenger(rankingVideoId, providerParameters.duration * 1000);
-      if (challenger?.result.lyrics) {
-        const syncType = PROVIDER_CONFIGS.find(config => config.key === challenger.key)?.syncType ?? "unsynced";
-        challenger.result.fingerprint = await fingerprintLyrics(syncType, challenger.result.lyrics);
+      if (isUnisonChallengerPending(rankingVideoId)) return;
+      const offer = ++challengerOffers;
+      try {
+        const challenger = unisonChallenger(rankingVideoId, providerParameters.duration * 1000);
+        if (challenger?.result.lyrics) {
+          const syncType = PROVIDER_CONFIGS.find(config => config.key === challenger.key)?.syncType ?? "unsynced";
+          challenger.result.fingerprint = await fingerprintLyrics(syncType, challenger.result.lyrics);
+        }
+        if (!signal.aborted && offer === challengerOffers) rankedSession.offerChallenger(challenger);
+      } catch (err) {
+        logCore("Could not read Unison's challenger", err);
+        if (!signal.aborted && offer === challengerOffers) rankedSession.offerChallenger(null);
       }
-      if (!signal.aborted) rankedSession.offerChallenger(challenger);
     };
+    const stopChallengerOffers = onUnisonChallenger(changed => {
+      if (changed === rankingVideoId && !signal.aborted) void offerUnisonChallenger();
+    });
+    void offerUnisonChallenger();
 
     const run = async (provider: LyricSourceKey): Promise<void> => {
       try {
@@ -608,6 +635,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       videoId,
       signal,
       dispose: () => {
+        stopChallengerOffers();
         legacySelection?.dispose();
         rankedSession.dispose();
       },

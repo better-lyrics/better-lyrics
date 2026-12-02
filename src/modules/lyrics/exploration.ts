@@ -35,6 +35,7 @@ const HELD_KEY = "blyricsExploreHeld";
 const DAILY_KEY = "blyricsExploreDaily";
 const BLACKLIST_KEY = "blyricsExploreBlacklist";
 const SWITCH_BACKS_KEY = "blyricsExploreSwitchBacks";
+const INSTALL_SEED_KEY = "blyricsExploreSeed";
 
 interface HeldChallenger {
   fingerprint: string;
@@ -105,6 +106,15 @@ async function writeLocal(key: string, value: unknown): Promise<void> {
   }
 }
 
+/** Stands in for the key id of a listener who has none yet, so keyless listeners do not share one coin. */
+async function installSeed(): Promise<string> {
+  const stored = await readLocal<string>(INSTALL_SEED_KEY, "");
+  if (stored) return stored;
+  const seed = `install-${crypto.randomUUID()}`;
+  await writeLocal(INSTALL_SEED_KEY, seed);
+  return seed;
+}
+
 /** Remembers that the listener voted, which raises how often they are shown a challenger. */
 export function noteListenerVoted(): void {
   void writeLocal(LAST_VOTE_KEY, Date.now());
@@ -125,7 +135,7 @@ export async function planExploration(videoId: string, pinned: boolean, dryRun: 
     readLocal<DailyLog>(DAILY_KEY, { day: today, videos: [] }),
     readLocal<Record<string, number>>(BLACKLIST_KEY, {}),
   ]);
-  const hash = await hashHex(`${keyId ?? ""}:${videoId}:${epoch}`);
+  const hash = await hashHex(`${keyId ?? (await installSeed())}:${videoId}:${epoch}`);
   const exploredToday = daily.day === today ? daily.videos : [];
   const held = heldMap[videoId];
   return {
@@ -160,33 +170,48 @@ function normal(random: () => number): number {
   return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * random());
 }
 
-/** Marsaglia and Tsang; every shape here is at least 1. */
+const MAX_GAMMA_TRIES = 1000;
+
+/** Marsaglia and Tsang, for shapes of at least 1; NaN for anything else. */
 function gamma(shape: number, random: () => number): number {
+  if (!Number.isFinite(shape) || shape < 1) return Number.NaN;
   const d = shape - 1 / 3;
   const c = 1 / Math.sqrt(9 * d);
-  for (;;) {
+  for (let tries = 0; tries < MAX_GAMMA_TRIES; tries++) {
     const x = normal(random);
     const v = (1 + c * x) ** 3;
     if (v <= 0) continue;
     const u = random();
     if (Math.log(Math.max(u, Number.EPSILON)) < 0.5 * x * x + d - d * v + d * Math.log(v)) return d * v;
   }
+  return d;
 }
 
+/** A Beta draw, or NaN when either shape is unusable, which never wins a draw. */
 function beta(a: number, b: number, random: () => number): number {
   const x = gamma(a, random);
-  return x / (x + gamma(b, random));
+  const y = gamma(b, random);
+  return Number.isFinite(x) && Number.isFinite(y) && x + y > 0 ? x / (x + y) : Number.NaN;
 }
 
 /** Uses the ranking's split, or estimates it from the vote count and the score in [-1, 1]. */
 function estimatedVotes(candidate: ExploreCandidate): VoteSplit {
-  if (candidate.votes) return candidate.votes;
-  const score = Math.max(-1, Math.min(1, candidate.effectiveScore));
-  const up = (candidate.voteCount * (1 + score)) / 2;
-  return { up, down: candidate.voteCount - up };
+  if (candidate.votes && Number.isFinite(candidate.votes.up) && Number.isFinite(candidate.votes.down)) {
+    return { up: Math.max(0, candidate.votes.up), down: Math.max(0, candidate.votes.down) };
+  }
+  const count = Number.isFinite(candidate.voteCount) ? Math.max(0, candidate.voteCount) : 0;
+  const score = Number.isFinite(candidate.effectiveScore) ? Math.max(-1, Math.min(1, candidate.effectiveScore)) : 0;
+  const up = (count * (1 + score)) / 2;
+  return { up, down: count - up };
 }
 
 // -- The decision --------------------------
+
+/** Whether this play could still explore, before the top result's confidence is known. */
+export function mayExplore(plan: ExplorationPlan): boolean {
+  if (plan.pinned || plan.held?.dismissed) return false;
+  return plan.held !== null || (!plan.capped && plan.coin < EPSILON.low * plan.propensity);
+}
 
 function isEligible(plan: ExplorationPlan, top: ExploreCandidate, candidate: ExploreCandidate): boolean {
   if (candidate.id === top.id || candidate.hidden || candidate.downvoted) return false;
@@ -218,7 +243,8 @@ export function decideExploration(
       return { kind: "show", id: heldCandidate.id, held: true };
   }
 
-  if (plan.coin >= EPSILON[top.confidence] * plan.propensity) return { kind: "none", reason: "coin" };
+  if (!(plan.coin < (EPSILON[top.confidence] ?? EPSILON.low) * plan.propensity))
+    return { kind: "none", reason: "coin" };
   if (plan.capped) return { kind: "none", reason: "cap" };
 
   const eligible = candidates.filter(candidate => isEligible(plan, top, candidate));
@@ -228,9 +254,9 @@ export function decideExploration(
   let best: { candidate: ExploreCandidate; draw: number } | null = null;
   for (const candidate of [...eligible].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) {
     const { up, down } = estimatedVotes(candidate);
-    const prior = Math.max(0, Math.min(1, candidate.prior));
+    const prior = Number.isFinite(candidate.prior) ? Math.max(0, Math.min(1, candidate.prior)) : 0;
     const draw = beta(1 + up + 2 * prior, 1 + down + 2 * (1 - prior), random);
-    if (!best || draw > best.draw) best = { candidate, draw };
+    if (Number.isFinite(draw) && (!best || draw > best.draw)) best = { candidate, draw };
   }
   if (!best) return { kind: "none", reason: "no-challenger" };
   return best.candidate.fingerprint === null

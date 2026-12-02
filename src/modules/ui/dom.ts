@@ -61,7 +61,14 @@ import { reflow, toMs } from "@braccato/core/util";
 import { generatePetName } from "@/core/keyIdentity";
 import { byId, deleteVote, report, type UnisonData, UnisonReportReason, vote } from "../lyrics/providers/unison";
 import { noteListenerVoted } from "@modules/lyrics/exploration";
-import { currentRanking, fetchRanking, findEntry, notifyListenerVote, onRankingChanged } from "@modules/lyrics/ranking";
+import {
+  currentRanking,
+  fetchRanking,
+  findEntry,
+  notifyListenerVote,
+  onRankingChanged,
+  rankingRequestedAt,
+} from "@modules/lyrics/ranking";
 import {
   PROVIDER_REPORT_REASONS,
   type ProviderEntryRef,
@@ -523,10 +530,27 @@ function unisonVoteTarget(unisonData: UnisonData, providerKey: string | null, vi
   };
 }
 
+/**
+ * Votes cast here, by fingerprint. A ranking requested before one of them still carries the old
+ * vote, so the local one wins until a ranking requested after it arrives.
+ */
+const localProviderVotes = new Map<string, { vote: 1 | -1 | null; at: number }>();
+
 function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
+  const knownVote = (fromServer: 1 | -1 | null | undefined): 1 | -1 | null | undefined => {
+    const local = localProviderVotes.get(entry.fingerprint);
+    if (!local) return fromServer;
+    if ((rankingRequestedAt(entry.videoId) ?? 0) < local.at) return local.vote;
+    localProviderVotes.delete(entry.fingerprint);
+    return fromServer;
+  };
   const fromRanking = (): VoteState => {
     const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint);
-    return { vote: ranked?.userVote ?? null, score: ranked?.effectiveScore ?? 0, votes: ranked?.voteCount ?? 0 };
+    return {
+      vote: knownVote(ranked?.userVote) ?? null,
+      score: ranked?.effectiveScore ?? 0,
+      votes: ranked?.voteCount ?? 0,
+    };
   };
   const state = fromRanking();
   return {
@@ -536,16 +560,21 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
     },
     cast: async value => {
       const res = await voteOnProviderEntry(entry, value);
-      return res.success || res.status === 409;
+      const ok = res.success || res.status === 409;
+      if (ok) localProviderVotes.set(entry.fingerprint, { vote: value, at: Date.now() });
+      return ok;
     },
     clear: async () => {
       const res = await removeProviderEntryVote(entry);
-      return res.success || res.status === 404;
+      const ok = res.success || res.status === 404;
+      if (ok) localProviderVotes.set(entry.fingerprint, { vote: null, at: Date.now() });
+      return ok;
     },
     sync: async () => {
       // The vote went through; a vote held back (a new key, or past the downvote budget) changes no
-      // score yet, so only the score and count are read back.
-      await fetchRanking(entry.videoId);
+      // score yet, so only the score and count are read back. A lookup already on its way was asked
+      // before the vote, so a new one is made after it.
+      await fetchRanking(entry.videoId, true);
       const ranked = fromRanking();
       state.score = ranked.score;
       state.votes = ranked.votes;
@@ -555,7 +584,8 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
       const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint);
       if (!ranked) return;
       Object.assign(state, { score: ranked.effectiveScore, votes: ranked.voteCount });
-      if (ranked.userVote !== undefined) state.vote = ranked.userVote;
+      const vote = knownVote(ranked.userVote);
+      if (vote !== undefined) state.vote = vote;
     },
     report: () =>
       showReportModal({
@@ -621,6 +651,8 @@ let explorationNotice: ExplorationNotice | null = null;
 /** Set before lyrics are shown: whether they are an exploration challenger, with its way back. */
 export function setExplorationNotice(notice: ExplorationNotice | null): void {
   explorationNotice = notice;
+  // One already on screen belongs to an earlier play, whose "Switch back" no longer does anything.
+  if (!notice) document.querySelector(`.${FOOTER_CLASS}__explore`)?.remove();
 }
 
 function createExplorationNotice(notice: ExplorationNotice): HTMLElement {
@@ -765,9 +797,14 @@ function clearVoteControls(): void {
   unisonControlsRegistry.editorCredits.length = 0;
 }
 
+/** Paints a target's state, unless the lyrics moved on to another source while a request ran. */
+function paintIfShown(target: VoteTarget): void {
+  if (currentVoteTarget === target) paintVoteControls(target.state());
+}
+
 function setOptimisticVote(target: VoteTarget, value: 1 | -1 | null): void {
   target.setVote(value);
-  paintVoteControls(target.state());
+  paintIfShown(target);
 }
 
 function buildVoteButton(target: VoteTarget, voteValue: 1 | -1): HTMLButtonElement {
@@ -797,7 +834,7 @@ function buildVoteButton(target: VoteTarget, voteValue: 1 | -1): HTMLButtonEleme
         return;
       }
       await target.sync();
-      paintVoteControls(target.state());
+      paintIfShown(target);
       target.onVoted(null);
       return;
     }
@@ -808,7 +845,7 @@ function buildVoteButton(target: VoteTarget, voteValue: 1 | -1): HTMLButtonEleme
       setOptimisticVote(target, prevVote);
       return;
     }
-    paintVoteControls(target.state());
+    paintIfShown(target);
     target.onVoted(voteValue);
   });
 

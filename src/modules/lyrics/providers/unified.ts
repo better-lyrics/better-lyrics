@@ -423,7 +423,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
     resolveAllWaiters(videoId);
     activeStreams.delete(videoId);
     if (streamsUnison) endUnisonStream(videoId);
-    endRankingStream(videoId);
+    endRankingStream(videoId, signal.aborted);
   }
 }
 

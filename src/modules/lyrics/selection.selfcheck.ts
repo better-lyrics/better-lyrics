@@ -94,7 +94,11 @@ function setup() {
 
 // -- Ranked selection --------------------------
 
-function rankedSetup(bounds: Record<string, { rank: number; voted?: boolean }>, pick?: string) {
+function rankedSetup(
+  bounds: Record<string, { rank: number; voted?: boolean }>,
+  pick?: string,
+  extra: { tiers?: Record<string, number>; penalized?: Set<string> } = {}
+) {
   let clock = 0;
   let lineAt = 10_000;
   const shown: string[] = [];
@@ -102,9 +106,15 @@ function rankedSetup(bounds: Record<string, { rank: number; voted?: boolean }>, 
   const sync: Record<string, number> = { a: 1, b: 1, rich: 3 };
   const selection = createRankedSelection<string, number>({
     keys: Object.keys(bounds),
-    score: (key, rank) => ({ tier: 0, rank, prior: 0, syncRank: sync[key] ?? 1, penalized: false }),
+    score: (key, rank) => ({
+      tier: extra.tiers?.[key] ?? 0,
+      rank,
+      prior: 0,
+      syncRank: sync[key] ?? 1,
+      penalized: false,
+    }),
     upperBound: key => ({
-      tier: 0,
+      tier: extra.tiers?.[key] ?? 0,
       rank: bounds[key].rank,
       prior: 0,
       syncRank: 1,
@@ -114,6 +124,7 @@ function rankedSetup(bounds: Record<string, { rank: number; voted?: boolean }>, 
     display: (key, rank, cause) => shown.push(`${key}:${rank}:${cause}`),
     msUntilFirstLine: () => lineAt - clock,
     pickFirst: () => pick ?? null,
+    isPenalized: key => extra.penalized?.has(key) ?? false,
     now: () => clock,
     setTimer: (fn, ms) => {
       const timer = { due: clock + ms, fn };
@@ -164,6 +175,31 @@ function rankedSetup(bounds: Record<string, { rank: number; voted?: boolean }>, 
   assert.deepEqual(shown, ["b:1:explore"], "and rank upgrades stay off while it shows");
   selection.release();
   assert.deepEqual(shown, ["b:1:explore", "a:3:switch-back"], "until the listener switches back");
+}
+
+{
+  const penalized = new Set<string>();
+  const { selection, shown } = rankedSetup({ a: { rank: 2 }, b: { rank: 1 } }, "b", { penalized });
+  selection.report("b", { kind: "displayable", result: 1 });
+  selection.report("a", { kind: "displayable", result: 2 });
+  penalized.add("b");
+  selection.rescore();
+  assert.deepEqual(shown, ["b:1:explore", "a:2:upgrade"], "a held pick that fails the YouTube check is let go");
+}
+
+{
+  const { selection, shown, advance, startLine } = rankedSetup({ a: { rank: 1 }, pin: { rank: 0 } }, undefined, {
+    tiers: { pin: 2 },
+  });
+  selection.report("a", { kind: "displayable", result: 1 });
+  advance(2000);
+  startLine();
+  selection.report("pin", { kind: "displayable", result: 0 });
+  assert.deepEqual(
+    shown,
+    ["a:1:first", "pin:0:pinned"],
+    "a pinned source that answers after the first line still swaps in"
+  );
 }
 
 console.log("selection self-check passed");
