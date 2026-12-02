@@ -107,8 +107,3 @@ export async function fingerprintLyrics(syncType: SyncType, lyrics: readonly Lyr
     lineCount: form.lines.length,
   };
 }
-
-/** Hashes an arbitrary string the same way, for callers that need a stable seed (exploration). */
-export function hashHex(text: string): Promise<string> {
-  return sha256Hex(text);
-}
