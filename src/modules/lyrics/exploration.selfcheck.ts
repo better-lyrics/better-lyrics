@@ -79,6 +79,23 @@ assert.deepEqual(scoreBounds(Number.NaN, Number.NaN), { lower: -1, upper: 1 }, "
   assert.equal(decideExploration(held, top, [top, worse]).kind, "none", "a held challenger stops once settled");
 }
 
+// -- YouTube check --------------------------
+
+{
+  const failing = candidate("same", { mismatch: 1 });
+  assert.deepEqual(
+    decideExploration(plan(0), top, [top, failing]),
+    { kind: "none", reason: "no-challenger" },
+    "a challenger failing the YouTube check is skipped while the top passes it"
+  );
+  const failingTop = { ...top, mismatch: 0.5 };
+  assert.equal(
+    decideExploration(plan(0), failingTop, [failingTop, failing]).kind,
+    "show",
+    "when the top fails the YouTube check too, the check is skipped"
+  );
+}
+
 // -- ε --------------------------
 
 {

@@ -9,7 +9,8 @@
  * richer sync type than the top result gets at least 0.10, rising to 0.50 as its own votes make it
  * look as good as the top result, so a better sync type is not buried under the votes the shown one
  * collects. The challenger is a random pick weighted towards higher priors among the candidates the
- * coin allows that match YouTube, are as rich as the top result, have a similar line count and are
+ * coin allows that match YouTube (unless the top result does not either, when YouTube's lyrics are
+ * more likely the ones at fault), are as rich as the top result, have a similar line count and are
  * not settled yet: a candidate is settled once its votes make it clearly worse than the top result.
  * Once shown it is stored for the rest of the epoch. Providers still pending can be picked too; one
  * that is picked but arrives after the lyrics are shown is held over and shown from the start of the
@@ -244,7 +245,8 @@ function isEligible(plan: ExplorationPlan, top: ExploreCandidate, candidate: Exp
   if (candidate.syncRank < top.syncRank) return false;
   if (candidate.fingerprint === null) return true;
   if (isSettled(top, candidate)) return false;
-  if (candidate.fingerprint === top.fingerprint || candidate.mismatch > 0) return false;
+  if (candidate.fingerprint === top.fingerprint) return false;
+  if (candidate.mismatch > 0 && !(top.mismatch > 0)) return false;
   if (plan.blacklist.has(blacklistKey(plan.videoId, candidate.fingerprint))) return false;
   if (candidate.lineCount === null || top.lineCount === null) return true;
   return Math.abs(candidate.lineCount - top.lineCount) <= LINE_COUNT_TOLERANCE * top.lineCount;

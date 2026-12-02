@@ -228,14 +228,23 @@ function buildSession(options: RankedSessionOptions): RankedSession {
 
   /**
    * Whether this candidate replaces the pin: richer than anything there was to pick from when the pin
-   * was made, known to match YouTube (it could otherwise be swapped back out mid-song), not hidden or
-   * rejected by the listener, and not net-downvoted.
+   * was made, checked against YouTube (it could otherwise be swapped back out mid-song) and matching
+   * it unless the pin does not either, not hidden or rejected by the listener, and not net-downvoted.
    */
   function upgradesPin(id: string, candidate: Candidate, scored: CandidateScore): boolean {
     if (pinRichest === null || pinnedKeys.size === 0 || pinUpgradeRejected || id === CHALLENGER_ID) return false;
     if (pinnedKeys.has(candidate.key) || syncRankOf(candidate.key) <= pinRichest) return false;
-    if (youtubeText() === undefined || scored.mismatch > 0 || scored.hidden || scored.downvoted) return false;
+    if (youtubeText() === undefined || scored.hidden || scored.downvoted) return false;
+    if (scored.mismatch > 0 && !pinFailsYoutube()) return false;
     return scored.voteCount === 0 || scored.effectiveScore >= 0;
+  }
+
+  /** The pin has answered and none of its variants match YouTube's lyrics. */
+  function pinFailsYoutube(): boolean {
+    const pinned = [...answered.values()].filter(
+      (candidate): candidate is Candidate => !!candidate && pinnedKeys.has(candidate.key)
+    );
+    return pinned.length > 0 && pinned.every(candidate => mismatchOf(candidate.result) > 0);
   }
 
   function rankedScore(id: string, candidate: Candidate, scored: CandidateScore): RankedScore {
