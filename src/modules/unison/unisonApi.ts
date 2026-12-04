@@ -1,8 +1,7 @@
 import { UNISON_API_BASE_URL } from "@constants";
-import { getIdentity, isKeyRegistered, markKeyRegistered, signPayload } from "@/core/keyIdentity";
+import { fetchSigned, getIdentity } from "@/core/keyIdentity";
 import { fetchWithTimeout } from "@/options/store/themeStoreService";
 import { IS_DEV, devFixtures } from "@modules/unison/devFixtures";
-import { UnisonErrorCode } from "./errorCodes";
 import { DEFAULT_FEED_FILTERS } from "./types";
 import type {
   FeedFilters,
@@ -49,44 +48,14 @@ async function signedRequest<T>(
   data: Record<string, unknown>
 ): Promise<ApiResult<T>> {
   try {
-    let signed = await signPayload(data);
-    let needsRegistration = !(await isKeyRegistered());
-
-    const body: Record<string, unknown> = {
-      payload: signed.payload,
-      signature: signed.signature,
-    };
-
-    if (needsRegistration) {
-      body.publicKey = signed.publicKey;
-    }
-
-    let response = await fetchWithTimeout(`${UNISON_API_BASE_URL}${endpoint}`, {
+    const response = await fetchSigned("unison", `${UNISON_API_BASE_URL}${endpoint}`, data, {
       method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      registerKey: true,
+      fetcher: fetchWithTimeout,
     });
-    let cachedErrorBody: UnisonErrorBody | null = null;
-
-    if (response.status === 400 && !needsRegistration) {
-      cachedErrorBody = await response.json().catch(() => null);
-      if (cachedErrorBody?.code === UnisonErrorCode.PUBLIC_KEY_REQUIRED) {
-        signed = await signPayload(data);
-        body.payload = signed.payload;
-        body.signature = signed.signature;
-        body.publicKey = signed.publicKey;
-        needsRegistration = true;
-        response = await fetchWithTimeout(`${UNISON_API_BASE_URL}${endpoint}`, {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-        cachedErrorBody = null;
-      }
-    }
 
     if (!response.ok) {
-      const errorData: UnisonErrorBody | null = cachedErrorBody ?? (await response.json().catch(() => null));
+      const errorData: UnisonErrorBody | null = await response.json().catch(() => null);
       const error = errorData?.error ?? `Request failed: ${response.status}`;
       warnUnison(error);
       return {
@@ -97,10 +66,6 @@ async function signedRequest<T>(
         hint: errorData?.hint,
         status: response.status,
       };
-    }
-
-    if (needsRegistration) {
-      await markKeyRegistered();
     }
 
     const result = await response.json();

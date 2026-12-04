@@ -1,14 +1,5 @@
 import { THEME_STORE_API_URL } from "@constants";
-import {
-  getCertificate,
-  isKeyRegistered,
-  markKeyRegistered,
-  setCertificate,
-  signInstall,
-  signPayload,
-  signRating,
-} from "@core/keyIdentity";
-import { UnisonErrorCode } from "@modules/unison/errorCodes";
+import { fetchSigned, getCertificate, isSignedV2, setCertificate } from "@core/keyIdentity";
 import { fetchWithTimeout } from "./themeStoreService";
 import type { AllThemeStats, ApiResult, RatingResult, ResolvedBuild } from "./types";
 import { logStore, warnStore } from "@core/logger";
@@ -97,48 +88,17 @@ export async function trackInstall(themeId: string): Promise<ApiResult<number | 
   }
 
   try {
-    let signed = await signInstall(themeId);
-    let needsRegistration = !(await isKeyRegistered());
-
-    const body: Record<string, unknown> = {
-      payload: signed.payload,
-      signature: signed.signature,
-    };
-
-    if (needsRegistration) {
-      body.publicKey = signed.publicKey;
-    }
-
-    let response = await fetchWithTimeout(`${THEME_STORE_API_URL}/api/install/${encodeURIComponent(themeId)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    if (response.status === 400 && !needsRegistration) {
-      const errorData = await response.json().catch(() => null);
-      if (errorData?.code === UnisonErrorCode.PUBLIC_KEY_REQUIRED) {
-        signed = await signInstall(themeId);
-        body.payload = signed.payload;
-        body.signature = signed.signature;
-        body.publicKey = signed.publicKey;
-        needsRegistration = true;
-        response = await fetchWithTimeout(`${THEME_STORE_API_URL}/api/install/${encodeURIComponent(themeId)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      }
-    }
+    const response = await fetchSigned(
+      "store",
+      `${THEME_STORE_API_URL}/api/install/${encodeURIComponent(themeId)}`,
+      { themeId },
+      { registerKey: true, fetcher: fetchWithTimeout }
+    );
 
     if (!response.ok) {
       const error = `Failed to track install: ${response.status}`;
       warnStore(error);
       return { success: false, data: null, error };
-    }
-
-    if (needsRegistration) {
-      await markKeyRegistered();
     }
 
     const data = await response.json();
@@ -164,50 +124,24 @@ export async function submitRating(
   }
 
   try {
-    let signed = await signRating(themeId, rating);
     const certificate = await getCertificate();
-    let needsRegistration = !(await isKeyRegistered());
-
-    const body: Record<string, unknown> = {
-      payload: signed.payload,
-      signature: signed.signature,
-    };
-
-    if (certificate) {
-      body.certificate = certificate;
-    } else if (turnstileToken) {
-      body.turnstileToken = turnstileToken;
-      body.publicKey = signed.publicKey;
-      needsRegistration = true;
-    } else {
+    if (!certificate && !turnstileToken) {
       return { success: false, data: null, error: "CERTIFICATE_OR_TOKEN_REQUIRED" };
     }
 
-    if (needsRegistration && !body.publicKey) {
-      body.publicKey = signed.publicKey;
-    }
-
-    let response = await fetchWithTimeout(`${THEME_STORE_API_URL}/api/rate/${encodeURIComponent(themeId)}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    if (response.status === 400 && !needsRegistration) {
-      const errorData = await response.json().catch(() => null);
-      if (errorData?.code === UnisonErrorCode.PUBLIC_KEY_REQUIRED) {
-        signed = await signRating(themeId, rating);
-        body.payload = signed.payload;
-        body.signature = signed.signature;
-        body.publicKey = signed.publicKey;
-        needsRegistration = true;
-        response = await fetchWithTimeout(`${THEME_STORE_API_URL}/api/rate/${encodeURIComponent(themeId)}`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
+    const response = await fetchSigned(
+      "store",
+      `${THEME_STORE_API_URL}/api/rate/${encodeURIComponent(themeId)}`,
+      { themeId, rating },
+      {
+        registerKey: true,
+        fetcher: fetchWithTimeout,
+        extend: signed => {
+          if (isSignedV2(signed)) return certificate ? { ratingCertificate: certificate } : { turnstileToken };
+          return certificate ? { certificate } : { turnstileToken, publicKey: signed.publicKey };
+        },
       }
-    }
+    );
 
     if (!response.ok) {
       const error = `Failed to submit rating: ${response.status}`;
@@ -215,14 +149,11 @@ export async function submitRating(
       return { success: false, data: null, error };
     }
 
-    if (needsRegistration) {
-      await markKeyRegistered();
-    }
-
     const data = await response.json();
 
-    if (data.certificate && typeof data.certificate === "string") {
-      await setCertificate(data.certificate);
+    const ratingCertificate = data.ratingCertificate ?? data.certificate;
+    if (ratingCertificate && typeof ratingCertificate === "string") {
+      await setCertificate(ratingCertificate);
       logStore("Certificate received and stored");
     }
 
@@ -236,39 +167,12 @@ export async function submitRating(
 
 export async function fetchUserRatings(): Promise<ApiResult<Record<string, number>>> {
   try {
-    let signed = await signPayload({});
-    let needsRegistration = !(await isKeyRegistered());
-
-    const body: Record<string, unknown> = {
-      payload: signed.payload,
-      signature: signed.signature,
-    };
-
-    if (needsRegistration) {
-      body.publicKey = signed.publicKey;
-    }
-
-    let response = await fetchWithTimeout(`${THEME_STORE_API_URL}/api/user/ratings`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-
-    if (response.status === 400 && !needsRegistration) {
-      const errorData = await response.json().catch(() => null);
-      if (errorData?.code === UnisonErrorCode.PUBLIC_KEY_REQUIRED) {
-        signed = await signPayload({});
-        body.payload = signed.payload;
-        body.signature = signed.signature;
-        body.publicKey = signed.publicKey;
-        needsRegistration = true;
-        response = await fetchWithTimeout(`${THEME_STORE_API_URL}/api/user/ratings`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        });
-      }
-    }
+    const response = await fetchSigned(
+      "store",
+      `${THEME_STORE_API_URL}/api/user/ratings`,
+      {},
+      { registerKey: true, fetcher: fetchWithTimeout }
+    );
 
     if (response.status === 404) {
       const errorData = await response.json().catch(() => null);
@@ -281,10 +185,6 @@ export async function fetchUserRatings(): Promise<ApiResult<Record<string, numbe
       const error = `Failed to fetch user ratings: ${response.status}`;
       warnStore(error);
       return { success: false, data: {}, error };
-    }
-
-    if (needsRegistration) {
-      await markKeyRegistered();
     }
 
     const data = await response.json();
