@@ -20,6 +20,7 @@ import {
 } from "@core/i18n";
 import {
   exportIdentity,
+  fetchSigned,
   forgetDisplayName,
   getDisplayName,
   getIdentity,
@@ -27,7 +28,6 @@ import {
   getResolvedProfile,
   importIdentity,
   invalidateDisplayName,
-  signPayload,
 } from "@core/keyIdentity";
 import {
   clearAllOffsets,
@@ -1002,12 +1002,7 @@ function initNicknameModal(): void {
   const runCheck = async (nickname: string, seq: number): Promise<void> => {
     setStatus("checking");
     try {
-      const signed = await signPayload({ nickname });
-      const response = await fetch(`${UNISON_API_BASE_URL}/auth/nickname/check`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(signed),
-      });
+      const response = await fetchSigned("unison", `${UNISON_API_BASE_URL}/auth/nickname/check`, { nickname });
       if (seq !== checkSeq) return;
       if (response.status === 429) {
         setStatus("rateLimited");
@@ -1054,12 +1049,12 @@ function initNicknameModal(): void {
     resetBtn.disabled = true;
     setStatus("submitting");
     try {
-      const signed = await signPayload({ nickname });
-      const response = await fetch(`${UNISON_API_BASE_URL}/auth/nickname`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(signed),
-      });
+      const response = await fetchSigned(
+        "unison",
+        `${UNISON_API_BASE_URL}/auth/nickname`,
+        { nickname },
+        { method: "PUT" }
+      );
       if (response.status === 400) {
         setStatus("invalid");
         resetBtn.disabled = false;
@@ -1106,12 +1101,7 @@ function initNicknameModal(): void {
     resetBtn.disabled = true;
     setStatus("submitting");
     try {
-      const signed = await signPayload({});
-      const response = await fetch(`${UNISON_API_BASE_URL}/auth/nickname`, {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(signed),
-      });
+      const response = await fetchSigned("unison", `${UNISON_API_BASE_URL}/auth/nickname`, {}, { method: "DELETE" });
       if (response.status === 429) {
         setStatus("rateLimited");
         resetBtn.disabled = false;

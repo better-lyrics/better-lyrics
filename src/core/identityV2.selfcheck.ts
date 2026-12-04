@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { ml_dsa65 } from "@noble/post-quantum/ml-dsa.js";
+import { canonicalJson, deviceKeyIdOf, ecPublicJwkOf, pqPublicKeyOf, signHybrid } from "@core/identityV2";
+
+// Test-only keys from unison/src/utils/__fixtures__/identity-v2-vectors.json.
+const VECTOR = {
+  ecPrivateJwk: {
+    kty: "EC",
+    crv: "P-384",
+    x: "orB9Zy_cgmScly2Y9v1yrFeTB6AS6Y5whglgQRV6_qdSqWP3OAzDiQ0J5GvUEOP3",
+    y: "VJEh-3tpCqTnLTMwwk5fy9LIdTkLDdpZoh0kA8S1r8K322gncRMGGGh7fwyX9sTE",
+    d: "R7a6XJePs1aRmerFdQGCiD9uZKov9eUW8e_tk1h3l-5PUZhRZJPFYpmEwEupTxOL",
+  },
+  pqSeed: "MOQhkKNEdcj8oPVMw0OvuQNW9wTQMzzVpnCKS3Dc1yM=",
+  deviceKeyId: "a47751cef132b03a7f6a6360d281a2984c44113a75b95a66529f4c51dc854a47",
+  payload: {
+    themeId: "example-theme",
+    rating: 5,
+    v: 2,
+    keyId: "5f0cb917ae6bc4bf078b791ec34af150e535fc397b310ac8c4799f50bf383b6d",
+    deviceKeyId: "a47751cef132b03a7f6a6360d281a2984c44113a75b95a66529f4c51dc854a47",
+    timestamp: 1767225600000,
+    nonce: "0f8e3b1c-6c4e-4d0b-9d3e-2a7f5c1b9e44",
+  },
+  canonicalPayload:
+    '{"deviceKeyId":"a47751cef132b03a7f6a6360d281a2984c44113a75b95a66529f4c51dc854a47","keyId":"5f0cb917ae6bc4bf078b791ec34af150e535fc397b310ac8c4799f50bf383b6d","nonce":"0f8e3b1c-6c4e-4d0b-9d3e-2a7f5c1b9e44","rating":5,"themeId":"example-theme","timestamp":1767225600000,"v":2}',
+};
+
+const fromBase64 = (value: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+
+const message = new TextEncoder().encode(canonicalJson(VECTOR.payload));
+assert.equal(canonicalJson(VECTOR.payload), VECTOR.canonicalPayload, "canonical JSON matches the server's bytes");
+
+const ecPublicKey = ecPublicJwkOf(VECTOR.ecPrivateJwk);
+const pqPublicKey = pqPublicKeyOf(VECTOR.pqSeed);
+assert.equal(await deviceKeyIdOf(ecPublicKey, pqPublicKey), VECTOR.deviceKeyId, "deviceKeyId matches the vector");
+
+const { deviceKeyId, ecPrivateJwk, pqSeed } = VECTOR;
+const signed = await signHybrid(VECTOR.payload, { deviceKeyId, ecPrivateJwk, pqSeed });
+const ecSignature = fromBase64(signed.ecSignature);
+const pqSignature = fromBase64(signed.pqSignature);
+assert.equal(ecSignature.length, 96, "the P-384 signature is raw r || s");
+assert.equal(pqSignature.length, 3309, "the ML-DSA-65 signature has the FIPS 204 length");
+
+const ecVerifier = await crypto.subtle.importKey("jwk", ecPublicKey, { name: "ECDSA", namedCurve: "P-384" }, false, [
+  "verify",
+]);
+assert.ok(
+  await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-384" }, ecVerifier, ecSignature, message),
+  "the P-384 signature verifies over the canonical bytes"
+);
+assert.ok(
+  ml_dsa65.verify(pqSignature, message, fromBase64(pqPublicKey), {
+    context: new TextEncoder().encode("better-lyrics/v2/request"),
+  }),
+  "the ML-DSA-65 signature verifies with the request context"
+);
+
+console.log("identityV2 self-check passed");
