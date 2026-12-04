@@ -7,7 +7,7 @@ import {
   UNISON_RECENTLY_VALIDATED_MS,
 } from "@/core/constants";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
-import { getIdentity, signPayload } from "@/core/keyIdentity";
+import { fetchSigned, getIdentity } from "@/core/keyIdentity";
 import { LRCParser, parseLRC, PlainParser } from "@braccato/parsers";
 import type { LyricSourceResult, ProviderParameters } from "./shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
@@ -68,11 +68,7 @@ export interface UnisonData {
 export async function vote(lyricsId: number, upvote: boolean) {
   try {
     const url = new URL(UNISON_API_URL + "/" + lyricsId + "/vote");
-    const response = await fetch(url.toString(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(await signPayload({ vote: upvote ? 1 : -1 })),
-    });
+    const response = await fetchSigned("unison", url.toString(), { vote: upvote ? 1 : -1 });
     if (response.ok) await rememberVote(lyricsId, upvote ? 1 : -1);
     return { ok: response.ok, status: response.status };
   } catch (err) {
@@ -84,11 +80,7 @@ export async function vote(lyricsId: number, upvote: boolean) {
 export async function deleteVote(lyricsId: number) {
   try {
     const url = new URL(UNISON_API_URL + "/" + lyricsId + "/vote");
-    const response = await fetch(url.toString(), {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(await signPayload({})),
-    });
+    const response = await fetchSigned("unison", url.toString(), {}, { method: "DELETE" });
     if (response.ok) await rememberVote(lyricsId, null);
     return { ok: response.ok, status: response.status };
   } catch (err) {
@@ -100,11 +92,7 @@ export async function deleteVote(lyricsId: number) {
 export async function report(lyricsId: number, reason: UnisonReportReason | string, details?: string) {
   try {
     const url = new URL(UNISON_API_URL + "/" + lyricsId + "/report");
-    const response = await fetch(url.toString(), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(await signPayload({ reason, details })),
-    });
+    const response = await fetchSigned("unison", url.toString(), { reason, details });
     return { ok: response.ok, status: response.status };
   } catch (err) {
     warnUnison(`report failed`, err);

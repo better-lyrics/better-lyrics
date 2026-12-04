@@ -21,6 +21,8 @@ export const PROTECTED_STORAGE_KEYS = [
   "identityRegistered",
   "userThemeRatings",
   "keyCertificate",
+  "identityDeviceV2",
+  "identityDeviceV2Hold",
 ] as const;
 
 /**
