@@ -7,23 +7,25 @@ const VECTOR = {
   ecPrivateJwk: {
     kty: "EC",
     crv: "P-384",
-    x: "orB9Zy_cgmScly2Y9v1yrFeTB6AS6Y5whglgQRV6_qdSqWP3OAzDiQ0J5GvUEOP3",
-    y: "VJEh-3tpCqTnLTMwwk5fy9LIdTkLDdpZoh0kA8S1r8K322gncRMGGGh7fwyX9sTE",
-    d: "R7a6XJePs1aRmerFdQGCiD9uZKov9eUW8e_tk1h3l-5PUZhRZJPFYpmEwEupTxOL",
+    x: "ploE5_1F8oaQ8bhh1SafS5bDMVRIH6OcGTBFPJ8fT-C9Y8JS9EciSt6o8aNczHKC",
+    y: "21NazO9w2PpgsEBY0Nty1VrTR0ks1ZbRdtIIBUs0V7AOn_p2X0DI6ar2ukcHv_X-",
+    d: "cOSRF9uIPc_9Yj86NAfre1J2SivS1hqfghmFXpRXsi0DHdZyYW2k3XCC7v2jK3XZ",
   },
-  pqSeed: "MOQhkKNEdcj8oPVMw0OvuQNW9wTQMzzVpnCKS3Dc1yM=",
-  deviceKeyId: "a47751cef132b03a7f6a6360d281a2984c44113a75b95a66529f4c51dc854a47",
+  pqSeed: "CQ73N9BL4idSQm0+9hRF8oUKVGk8VcU+IEu35TCQBjs=",
+  deviceKeyId: "b9b79c960fec0295634c846f15a4b42e44c8fcd3f060593f386f4e98d95be1b1",
   payload: {
     themeId: "example-theme",
     rating: 5,
     v: 2,
-    keyId: "5f0cb917ae6bc4bf078b791ec34af150e535fc397b310ac8c4799f50bf383b6d",
-    deviceKeyId: "a47751cef132b03a7f6a6360d281a2984c44113a75b95a66529f4c51dc854a47",
+    aud: "theme-store",
+    route: "POST /api/rate/example-theme",
+    keyId: "41ee0991a4012c4b545b68fa5535504515ffa26f0b0e6352850fd815fe8f6b2a",
+    deviceKeyId: "b9b79c960fec0295634c846f15a4b42e44c8fcd3f060593f386f4e98d95be1b1",
     timestamp: 1767225600000,
     nonce: "0f8e3b1c-6c4e-4d0b-9d3e-2a7f5c1b9e44",
   },
   canonicalPayload:
-    '{"deviceKeyId":"a47751cef132b03a7f6a6360d281a2984c44113a75b95a66529f4c51dc854a47","keyId":"5f0cb917ae6bc4bf078b791ec34af150e535fc397b310ac8c4799f50bf383b6d","nonce":"0f8e3b1c-6c4e-4d0b-9d3e-2a7f5c1b9e44","rating":5,"themeId":"example-theme","timestamp":1767225600000,"v":2}',
+    '{"aud":"theme-store","deviceKeyId":"b9b79c960fec0295634c846f15a4b42e44c8fcd3f060593f386f4e98d95be1b1","keyId":"41ee0991a4012c4b545b68fa5535504515ffa26f0b0e6352850fd815fe8f6b2a","nonce":"0f8e3b1c-6c4e-4d0b-9d3e-2a7f5c1b9e44","rating":5,"route":"POST /api/rate/example-theme","themeId":"example-theme","timestamp":1767225600000,"v":2}',
 };
 
 const fromBase64 = (value: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(value), char => char.charCodeAt(0));
