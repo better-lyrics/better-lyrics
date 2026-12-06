@@ -16,6 +16,7 @@ import {
   shouldStreamUnison,
 } from "@modules/lyrics/providers/unison";
 import { getIdentity } from "@/core/keyIdentity";
+import { getUnisonSession } from "@modules/unison/session";
 import {
   beginRankingStream,
   endRankingStream,
@@ -339,12 +340,19 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   if (isrc) body.append("isrc", isrc);
   const streamsUnison = await shouldStreamUnison(videoId);
   if (streamsUnison) body.append("unison", "1");
-  // The ranking is personal only with the key, even when the Worker asks Unison's /rankings instead of /lyrics.
-  const keyId = await getIdentity().then(
-    identity => identity.keyId,
-    () => null
-  );
-  if (keyId) body.append("unisonKeyId", keyId);
+  // The session makes Unison's answers (lyric and ranking) personal; it goes in a header, never the body.
+  // Without one, the bare key id still lets Unison serve the listener's own lyric and exploration arm.
+  const headers: Record<string, string> = {};
+  const session = await getUnisonSession();
+  if (session) {
+    headers["x-unison-session"] = session;
+  } else {
+    const keyId = await getIdentity().then(
+      identity => identity.keyId,
+      () => null
+    );
+    if (keyId) body.append("unisonKeyId", keyId);
+  }
   body.append("ranking", "1");
   if (providerParameters.rankedSelection ?? (await readRankedSelectionFlag())) body.append("explore", "client");
   body.append("token", jwt);
@@ -355,6 +363,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   try {
     const response = await fetch(CUBEY_LYRICS_API_URL + "v2/lyrics", {
       method: "POST",
+      headers,
       body,
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
