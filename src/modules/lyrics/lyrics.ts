@@ -696,6 +696,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     ]);
     if (signal.aborted) return;
     await offerUnisonChallenger();
+    if (signal.aborted) return;
     void awaitUnifiedStream(rankingVideoId).then(offerUnisonChallenger);
     ensureFreshRanking(rankingVideoId);
 
