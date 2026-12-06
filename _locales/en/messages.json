@@ -499,6 +499,136 @@
     "message": "Import",
     "description": "Confirm button label inside the import identity modal"
   },
+  "options_identity_devices": {
+    "message": "Devices",
+    "description": "Identity card tab listing the browsers and export keys that can sign as this identity"
+  },
+  "options_devices_intro": {
+    "message": "Each browser signs with its own key. Revoke any you no longer use or don't recognize.",
+    "description": "Intro line above the Devices list"
+  },
+  "options_devices_loading": {
+    "message": "Loading devices...",
+    "description": "Shown while the Devices list loads"
+  },
+  "options_devices_loadError": {
+    "message": "Couldn't load your devices. Try again later.",
+    "description": "Shown when the Devices list fails to load"
+  },
+  "options_devices_empty": {
+    "message": "Nothing to list yet. This browser gets its own key automatically, and then shows up here.",
+    "description": "Shown when the identity has no device keys yet"
+  },
+  "options_devices_thisBrowser": {
+    "message": "This browser",
+    "description": "Badge on the Devices list entry for the browser the user is in"
+  },
+  "options_devices_exportKey": {
+    "message": "Export key",
+    "description": "Badge and fallback name for an export key in the Devices list"
+  },
+  "options_devices_unnamed": {
+    "message": "Unnamed browser",
+    "description": "Fallback name for a browser key without a label"
+  },
+  "options_devices_added": {
+    "message": "Added $WHEN$",
+    "description": "When a key was added. $WHEN$ is a relative time like '3 days ago'",
+    "placeholders": {
+      "when": {
+        "content": "$1",
+        "example": "3 days ago"
+      }
+    }
+  },
+  "options_devices_lastUsed": {
+    "message": "Added $WHEN$, last used $LAST$",
+    "description": "When a key was added and last used. Both are relative times like '3 days ago'",
+    "placeholders": {
+      "when": {
+        "content": "$1",
+        "example": "3 months ago"
+      },
+      "last": {
+        "content": "$2",
+        "example": "yesterday"
+      }
+    }
+  },
+  "options_devices_revoke": {
+    "message": "Revoke",
+    "description": "Button that revokes a browser or export key"
+  },
+  "options_devices_revokeTitle": {
+    "message": "Revoke $NAME$?",
+    "description": "Title of the confirm dialog for revoking a key. $NAME$ is the browser name, like 'Firefox on Linux'",
+    "placeholders": {
+      "name": {
+        "content": "$1",
+        "example": "Firefox on Linux"
+      }
+    }
+  },
+  "options_devices_revokeDeviceMessage": {
+    "message": "It stops signing as you right away. To use Better Lyrics as you there again, import your identity file in that browser.",
+    "description": "Body of the confirm dialog for revoking a browser key"
+  },
+  "options_devices_revokeExportMessage": {
+    "message": "Identity files that carry this key can no longer set up a browser.",
+    "description": "Body of the confirm dialog for revoking an export key"
+  },
+  "options_devices_revoked": {
+    "message": "Revoked",
+    "description": "Toast after a key is revoked"
+  },
+  "options_devices_revokeFailed": {
+    "message": "Couldn't revoke it ($CODE$)",
+    "description": "Toast when revoking fails. $CODE$ is an error code",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": "NOT_FOUND"
+      }
+    }
+  },
+  "options_devices_revokeUnavailable": {
+    "message": "This browser can't revoke others until it has its own key. Use one that already shows \"This browser\" in its list.",
+    "description": "Shown above the Devices list when this browser can't revoke keys yet"
+  },
+  "options_deviceKey_revokedTitle": {
+    "message": "This browser's key was revoked",
+    "description": "Title of the notice shown when this browser's key was revoked"
+  },
+  "options_deviceKey_revokedBody": {
+    "message": "Import your identity file to set it up again.",
+    "description": "Body of the notice shown when this browser's key was revoked"
+  },
+  "options_deviceKey_limitTitle": {
+    "message": "Too many browsers",
+    "description": "Title of the notice shown when the identity already has the maximum number of browsers"
+  },
+  "options_deviceKey_limitBody": {
+    "message": "Your identity already has 5 active browsers, so this one couldn't get its own key. Revoke one in the Devices tab of a browser that has its key. Browsers unused for about three months stop counting.",
+    "description": "Body of the device limit notice"
+  },
+  "options_deviceKey_refusedTitle": {
+    "message": "Couldn't set up this browser's key",
+    "description": "Title of the notice shown when Unison refused this browser's key"
+  },
+  "options_deviceKey_refusedBody": {
+    "message": "Unison refused it ($CODE$). Better Lyrics tries again tomorrow.",
+    "description": "Body of the notice shown when Unison refused this browser's key. $CODE$ is an error code",
+    "placeholders": {
+      "code": {
+        "content": "$1",
+        "example": "VOUCHER_INVALID"
+      }
+    }
+  },
+  "options_deviceKey_retry": {
+    "message": "Try again",
+    "description": "Button that retries setting up this browser's key"
+  },
   "options_nickname_description": {
     "message": "Pick a name for yourself across Better Lyrics. Letters, numbers, and underscore, 3 to 20 characters.",
     "description": "Nickname subsection description"
