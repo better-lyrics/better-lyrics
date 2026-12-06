@@ -258,7 +258,10 @@ async function attachFingerprint(
 ): Promise<LyricSourceResult | null> {
   const syncType = SYNC_TYPE_BY_KEY.get(sourceName);
   if (!result?.lyrics?.length || !syncType) return result;
-  if (result.fingerprint?.id.startsWith(FINGERPRINT_PREFIX) && result.fingerprint.syncType === syncType) return result;
+  const cached = result.fingerprint;
+  if (typeof cached?.id === "string" && cached.id.startsWith(FINGERPRINT_PREFIX) && cached.syncType === syncType) {
+    return result;
+  }
   try {
     result.fingerprint = await fingerprintLyrics(syncType, result.lyrics);
   } catch (err) {

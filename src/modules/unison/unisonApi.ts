@@ -312,7 +312,8 @@ export type ProviderReportReason = (typeof PROVIDER_REPORT_REASONS)[number];
 interface ProviderVoteResponse {
   message: string;
   counted?: boolean;
-  countsAt?: string;
+  /** When a held vote starts to count, in Unix seconds. */
+  countsAt?: number;
 }
 
 export async function voteOnProviderEntry(
