@@ -613,6 +613,10 @@
     "message": "Error saving file. Please try again.",
     "description": "File save failed message"
   },
+  "options_alert_exportWithoutExportKey": {
+    "message": "This file only has your original key. It still restores your identity for now, but export again later so it also has your new key.",
+    "description": "Shown when an exported identity file only holds the legacy P-256 key, because the post-quantum export key could not be bound"
+  },
   "options_alert_downloadInitiated": {
     "message": "Identity file download initiated.",
     "description": "Download initiated message"
