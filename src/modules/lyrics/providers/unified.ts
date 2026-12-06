@@ -340,12 +340,12 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   if (isrc) body.append("isrc", isrc);
   const streamsUnison = await shouldStreamUnison(videoId);
   if (streamsUnison) body.append("unison", "1");
-  // The session makes Unison's answers (lyric and ranking) personal; it goes in a header, never the body.
+  // The session makes Unison's answers (lyric and ranking) personal. It goes in the body, never the URL,
+  // and not in a header: a custom header would make this a preflighted CORS request.
   // Without one, the bare key id still lets Unison serve the listener's own lyric and exploration arm.
-  const headers: Record<string, string> = {};
   const session = await getUnisonSession();
   if (session) {
-    headers["x-unison-session"] = session;
+    body.append("unisonSession", session);
   } else {
     const keyId = await getIdentity().then(
       identity => identity.keyId,
@@ -363,7 +363,6 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   try {
     const response = await fetch(CUBEY_LYRICS_API_URL + "v2/lyrics", {
       method: "POST",
-      headers,
       body,
       signal: AbortSignal.any([signal, AbortSignal.timeout(20000)]),
     });
