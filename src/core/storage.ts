@@ -196,6 +196,23 @@ export async function setTransientStorage(key: string, value: any, ttl: number):
 }
 
 /**
+ * Stores a value in transient storage until a set time. Unlike setTransientStorage it does not recount
+ * the lyric cache, so it is cheap enough for every play. The startup purge drops it once it has expired
+ * provided its key starts with `blyrics_`.
+ *
+ * @param {string} key - Storage key
+ * @param {*} value - Value to store, as is
+ * @param {number} expiry - When it expires, in epoch milliseconds
+ */
+export async function setExpiringStorage(key: string, value: unknown, expiry: number): Promise<void> {
+  try {
+    await chrome.storage.local.set({ [key]: { type: "transient", value, expiry } });
+  } catch (error) {
+    logError(error);
+  }
+}
+
+/**
  * Stores a value in local storage with no expiry, so it survives cache purges.
  * Used for durable per-song data such as saved lyric offsets.
  *
