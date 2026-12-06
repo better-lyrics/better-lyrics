@@ -410,6 +410,14 @@ function hold(videoId: string, entry: HeldRanking): void {
   }
 }
 
+/**
+ * Whether a ranking says how this listener voted. Unison adds `userVote` to every entry only when it
+ * knows who is asking; a ranking with no entries has nothing to say either way.
+ */
+function carriesUserVotes(payload: RankingPayload): boolean {
+  return payload.entries.length === 0 || payload.entries.some(entry => entry.userVote !== undefined);
+}
+
 function isNewer(incoming: RankingPayload, personal: boolean, current: HeldRanking | undefined): boolean {
   if (!current) return true;
   if (incoming.version > current.payload.version) return true;
@@ -425,8 +433,10 @@ async function applyRanking(videoId: string, payload: unknown, personal: boolean
     warnUnison("ignoring a malformed ranking", videoId);
     return;
   }
-  if (!isNewer(payload, personal, held.get(videoId))) return;
-  const entry: HeldRanking = { payload, personal, savedAt: Date.now(), requestedAt };
+  // A "personal" answer without the listener's votes (asked without a key) is only as good as a shared one.
+  const isPersonal = personal && carriesUserVotes(payload);
+  if (!isNewer(payload, isPersonal, held.get(videoId))) return;
+  const entry: HeldRanking = { payload, personal: isPersonal, savedAt: Date.now(), requestedAt };
   hold(videoId, entry);
   const cached: CachedRanking = { version: RANKING_CACHE_VERSION, ...entry };
   // Listeners run first, each on its own: the stream should not wait on a storage write, and one
