@@ -46,7 +46,7 @@ import {
 } from "@modules/lyrics/providers/unison";
 import { createSelection, type Verdict } from "@modules/lyrics/selection";
 import { createRankedSession } from "@modules/lyrics/rankedSession";
-import { ensureFreshRanking, isRankedSelectionEnabled, keysByPrior, loadRanking } from "@modules/lyrics/ranking";
+import { ensureFreshRanking, keysByPrior, loadRanking, readRankedSelectionFlag } from "@modules/lyrics/ranking";
 import { planExploration } from "@modules/lyrics/exploration";
 import { fingerprintLyrics } from "@modules/lyrics/fingerprint";
 import { agreeingKeys, lyricsMatch } from "@modules/lyrics/sourceAgreement";
@@ -351,6 +351,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       return;
     }
 
+    // Read once, before anything is fetched, so the whole play runs live or in shadow mode.
+    const live = await readRankedSelectionFlag();
     if (signal.aborted) {
       return;
     }
@@ -370,9 +372,10 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       sourceMap,
       alwaysFetchMetadata: swappedVideoId,
       signal,
+      rankedSelection: live,
     };
     // Known before anything loads: whether this play may explore, and the ranking to start from.
-    const explorationPlanPromise = planExploration(videoId, false, !isRankedSelectionEnabled());
+    const explorationPlanPromise = planExploration(videoId, false, !live);
     const rankingPromise = loadRanking(videoId);
     let ytLyricsEarlyInjectAbortController = new AbortController();
 
@@ -427,7 +430,6 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     const resolvedPin = await resolvePin(detail.videoId, providerParameters);
     const pinnedProvider = resolvedPin.key;
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
-    const live = isRankedSelectionEnabled();
     const rankingVideoId = providerParameters.videoId;
     const [, explorationPlan] = await Promise.all([rankingPromise, explorationPlanPromise]);
     explorationPlan.pinned = pinnedProvider !== null;
@@ -765,6 +767,7 @@ export async function preFetchLyrics(
   logCore("Prefetching for: ", song, artist);
 
   let sourceMap = newSourceMap();
+  const rankedSelection = await readRankedSelectionFlag();
   // We depend on the cubey lyrics to fetch certain metadata, so we always call it even if it isn't the top priority
   let providerParameters: ProviderParameters = {
     song,
@@ -776,6 +779,7 @@ export async function preFetchLyrics(
     sourceMap,
     alwaysFetchMetadata: swappedVideoId,
     signal,
+    rankedSelection,
   };
 
   try {
@@ -798,9 +802,7 @@ export async function preFetchLyrics(
     logCore(err);
   }
 
-  const prefetchOrder = isRankedSelectionEnabled()
-    ? keysByPrior(await loadRanking(videoId), providerPriority)
-    : providerPriority;
+  const prefetchOrder = rankedSelection ? keysByPrior(await loadRanking(videoId), providerPriority) : providerPriority;
   for (let provider of prefetchOrder) {
     if (signal.aborted) {
       return;

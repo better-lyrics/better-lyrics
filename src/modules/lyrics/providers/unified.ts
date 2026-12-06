@@ -20,7 +20,7 @@ import {
   beginRankingStream,
   endRankingStream,
   handleRankingStreamEvent,
-  isRankedSelectionEnabled,
+  readRankedSelectionFlag,
 } from "@modules/lyrics/ranking";
 import { errorCore, logCore, warnCore } from "@core/logger";
 
@@ -346,7 +346,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   );
   if (keyId) body.append("unisonKeyId", keyId);
   body.append("ranking", "1");
-  if (isRankedSelectionEnabled()) body.append("explore", "client");
+  if (providerParameters.rankedSelection ?? (await readRankedSelectionFlag())) body.append("explore", "client");
   body.append("token", jwt);
 
   let completedNormally = false;

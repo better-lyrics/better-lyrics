@@ -267,23 +267,28 @@ export function notifyListenerVote(vote: ListenerVote): void {
 // -- Flag --------------------------
 
 let rankedSelection = false;
-let flagInitialized = false;
+let flagLoaded: Promise<void> | null = null;
 
-export function isRankedSelectionEnabled(): boolean {
-  return rankedSelection;
-}
-
-export function initRankedSelectionFlag(): void {
-  if (flagInitialized) return;
-  flagInitialized = true;
-  chrome.storage.sync.get({ [RANKED_SELECTION_FLAG]: false }, items => {
-    rankedSelection = items[RANKED_SELECTION_FLAG] === true;
-  });
+export function initRankedSelectionFlag(): Promise<void> {
+  if (flagLoaded) return flagLoaded;
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === "sync" && changes[RANKED_SELECTION_FLAG]) {
       rankedSelection = changes[RANKED_SELECTION_FLAG].newValue === true;
     }
   });
+  flagLoaded = chrome.storage.sync.get({ [RANKED_SELECTION_FLAG]: false }).then(
+    items => {
+      rankedSelection = items[RANKED_SELECTION_FLAG] === true;
+    },
+    err => warnUnison("could not read the ranked selection flag", err)
+  );
+  return flagLoaded;
+}
+
+/** Whether ranked selection is live. Waits for the stored flag, so the first play after a page load reads it too. */
+export async function readRankedSelectionFlag(): Promise<boolean> {
+  await initRankedSelectionFlag();
+  return rankedSelection;
 }
 
 // -- Store --------------------------
