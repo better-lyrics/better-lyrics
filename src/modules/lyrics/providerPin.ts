@@ -21,9 +21,14 @@ export interface ProviderPin {
 const SYNC_LEVEL: Record<SyncType, number> = { syllable: 3, word: 2, line: 1, unsynced: 0 };
 const SYNC_TYPE_BY_KEY = new Map(PROVIDER_CONFIGS.map(config => [config.key, config.syncType]));
 
+/** The sync type a source serves. */
+export function syncTypeOf(key: LyricSourceKey): SyncType {
+  return SYNC_TYPE_BY_KEY.get(key) ?? "unsynced";
+}
+
 /** Sync richness: 3 syllable, 2 word, 1 line, 0 unsynced. */
 export function syncLevelOf(key: LyricSourceKey): number {
-  return SYNC_LEVEL[SYNC_TYPE_BY_KEY.get(key) ?? "unsynced"];
+  return SYNC_LEVEL[syncTypeOf(key)];
 }
 
 /** The richest sync level among these sources, for a pin being saved now. */
