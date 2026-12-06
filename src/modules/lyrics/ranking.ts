@@ -409,7 +409,8 @@ async function readCached(videoId: string): Promise<HeldRanking | null> {
       savedAt: parsed.savedAt,
       requestedAt: isFiniteNumber(parsed.requestedAt) ? parsed.requestedAt : parsed.savedAt,
     };
-  } catch {
+  } catch (err) {
+    warnUnison("ignoring an unreadable cached ranking", videoId, err);
     return null;
   }
 }
