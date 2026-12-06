@@ -112,6 +112,8 @@ export interface ProviderParameters {
   sourceMap: SourceMapType;
   alwaysFetchMetadata: boolean;
   signal: AbortSignal;
+  /** The ranked selection flag as this play read it; read again where a request has none. */
+  rankedSelection?: boolean;
 }
 
 export type SourceMapType = {

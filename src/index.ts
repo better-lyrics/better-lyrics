@@ -91,7 +91,7 @@ async function modify(isDisposed: () => boolean): Promise<void> {
   disableInertWhenFullscreen();
   setupAltHoverHandler();
   initProviders();
-  initRankedSelectionFlag();
+  void initRankedSelectionFlag();
   prewarmAuthenticationToken();
   setUpVideoModeListener();
   logCore(
