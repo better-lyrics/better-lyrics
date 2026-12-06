@@ -309,8 +309,16 @@ type RankingListener = (videoId: string, ranking: RankingPayload) => void;
 const held = new Map<string, HeldRanking>();
 const MAX_HELD = 50;
 const listeners = new Set<RankingListener>();
-/** Videos whose stream is open, when it opened, and whether it has delivered a personal ranking. */
-const streams = new Map<string, { personal: boolean; startedAt: number }>();
+interface StreamState {
+  startedAt: number;
+  /** It delivered a ranking of any stage, or reported that it could not. */
+  answered: boolean;
+}
+
+/** Videos whose stream is open. */
+const streams = new Map<string, StreamState>();
+/** When a stream last opened for a video, so a play does not ask Unison for what its stream just brought. */
+const lastStreamAt = new Map<string, number>();
 const directFetches = new Map<string, Promise<void>>();
 
 export function onRankingChanged(listener: RankingListener): () => void {
@@ -479,32 +487,102 @@ function isFresh(videoId: string): boolean {
 // -- Stream --------------------------
 
 export function beginRankingStream(videoId: string): void {
-  if (!streams.has(videoId)) streams.set(videoId, { personal: false, startedAt: Date.now() });
+  if (streams.has(videoId)) return;
+  const now = Date.now();
+  streams.set(videoId, { startedAt: now, answered: false });
+  lastStreamAt.delete(videoId);
+  lastStreamAt.set(videoId, now);
+  if (lastStreamAt.size > MAX_HELD) {
+    const oldest = lastStreamAt.keys().next().value;
+    if (oldest !== undefined) lastStreamAt.delete(oldest);
+  }
 }
 
-/** When the stream closes without a personal ranking, Unison is asked directly, unless the song was left. */
+/**
+ * When the stream closes without having said anything about the ranking (a Worker that does not send
+ * one, or a stream that failed), Unison is asked directly, unless the song was left.
+ */
 export function endRankingStream(videoId: string, aborted: boolean): void {
   const state = streams.get(videoId);
   streams.delete(videoId);
-  if (state && !state.personal && !aborted) void fetchRanking(videoId);
+  if (state && !state.answered && !aborted) void fetchRanking(videoId);
 }
 
 export function handleRankingStreamEvent(videoId: string, event: RankingStreamEvent): void {
   if (!isRecord(event)) return;
   const state = streams.get(videoId);
+  if (state) state.answered = true;
   if ("error" in event) {
     logCore("The lyrics stream could not fetch a ranking; asking Unison directly");
-    if (state) state.personal = true;
     void fetchRanking(videoId);
     return;
   }
-  const personal = event.stage === "personal";
-  if (personal && state) state.personal = true;
-  void applyRanking(videoId, event.ranking, personal, state?.startedAt ?? Date.now());
+  void applyRanking(videoId, event.ranking, event.stage === "personal", state?.startedAt ?? Date.now());
 }
 
 // -- Direct lookup --------------------------
 
+/** A video whose lookup failed is not asked about again for this long. */
+const FAILED_LOOKUP_TTL_MS = 10 * 60 * 1000;
+/** After Unison refuses or errors, every lookup waits, doubling from the first step up to the cap. */
+const BACKOFF_FIRST_MS = 30 * 1000;
+const BACKOFF_MAX_MS = 30 * 60 * 1000;
+
+/** Videos whose last lookup failed, and when. */
+const failedLookups = new Map<string, number>();
+let backoffUntil = 0;
+let backoffStep = 0;
+
+class RankingLookupError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number | null
+  ) {
+    super(`ranking lookup returned ${status}`);
+  }
+}
+
+/** Retry-After in milliseconds, from either delta-seconds or an HTTP date. */
+function parseRetryAfter(header: string | null): number | null {
+  if (!header) return null;
+  const seconds = Number(header);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds * 1000);
+  const at = Date.parse(header);
+  return Number.isNaN(at) ? null : Math.max(0, at - Date.now());
+}
+
+function noteLookupFailed(videoId: string, err: unknown): void {
+  failedLookups.delete(videoId);
+  failedLookups.set(videoId, Date.now());
+  if (failedLookups.size > MAX_HELD) {
+    const oldest = failedLookups.keys().next().value;
+    if (oldest !== undefined) failedLookups.delete(oldest);
+  }
+  if (!(err instanceof RankingLookupError)) return;
+  const { status, retryAfterMs } = err;
+  if (status !== 404 && status !== 429 && status < 500) return;
+  const step = Math.min(BACKOFF_MAX_MS, BACKOFF_FIRST_MS * 2 ** backoffStep);
+  backoffStep++;
+  const wait = Math.min(BACKOFF_MAX_MS, retryAfterMs ?? step);
+  backoffUntil = Date.now() + wait;
+  warnUnison(`ranking lookups paused for ${Math.round(wait / 1000)} s after a ${status}`);
+}
+
+function noteLookupSucceeded(videoId: string): void {
+  failedLookups.delete(videoId);
+  backoffStep = 0;
+}
+
+function lookupBlocked(videoId: string, fresh: boolean): boolean {
+  if (Date.now() < backoffUntil) return true;
+  const failedAt = failedLookups.get(videoId);
+  return !fresh && failedAt !== undefined && Date.now() - failedAt < FAILED_LOOKUP_TTL_MS;
+}
+
+/**
+ * The extension has no verified session for Unison's reads, only the bare key id `/lyrics` takes too.
+ * Unison does not trust that for personal data, so the answer carries no `userVote`.
+ */
 async function fetchDirect(videoId: string): Promise<unknown> {
   const url = new URL(UNISON_RANKINGS_URL);
   url.searchParams.set("v", videoId);
@@ -516,23 +594,36 @@ async function fetchDirect(videoId: string): Promise<unknown> {
     signal: AbortSignal.timeout(10000),
     headers: keyId ? { "x-key-id": keyId } : {},
   });
-  if (!response.ok) return null;
+  if (!response.ok) {
+    throw new RankingLookupError(response.status, parseRetryAfter(response.headers.get("retry-after")));
+  }
   return response.json();
 }
 
 /**
  * Asks Unison for the video's ranking, joining a request already in flight. With `fresh`, a request
  * in flight is not joined but followed by a new one, so the answer reflects anything done since.
+ * Nothing is asked while lookups are backing off, or, unless `fresh`, for a video whose last lookup
+ * failed recently.
  */
 export function fetchRanking(videoId: string, fresh = false): Promise<void> {
   if (!VIDEO_ID.test(videoId)) return Promise.resolve();
   const pending = directFetches.get(videoId);
   if (pending && !fresh) return pending;
+  if (lookupBlocked(videoId, fresh)) return pending ?? Promise.resolve();
   const request = (pending ?? Promise.resolve())
     .then(() => {
+      if (Date.now() < backoffUntil) return;
       const requestedAt = Date.now();
-      return fetchDirect(videoId).then(payload =>
-        payload ? applyRanking(videoId, payload, true, requestedAt) : undefined
+      return fetchDirect(videoId).then(
+        payload => {
+          noteLookupSucceeded(videoId);
+          return applyRanking(videoId, payload, true, requestedAt);
+        },
+        err => {
+          noteLookupFailed(videoId, err);
+          throw err;
+        }
       );
     })
     .catch(err => warnUnison("ranking lookup failed", err))
@@ -544,10 +635,12 @@ export function fetchRanking(videoId: string, fresh = false): Promise<void> {
 }
 
 /**
- * Makes sure a fresh ranking is on its way when no stream will bring one, as when every source was
- * served from the lyric cache.
+ * Makes sure a fresh ranking is on its way when no stream brought one, as when every source was
+ * served from the lyric cache. A stream that opened recently has already been followed up on.
  */
 export function ensureFreshRanking(videoId: string): void {
   if (streams.has(videoId) || isFresh(videoId)) return;
+  const streamedAt = lastStreamAt.get(videoId);
+  if (streamedAt !== undefined && Date.now() - streamedAt < RANKING_FRESH_MS) return;
   void fetchRanking(videoId);
 }
