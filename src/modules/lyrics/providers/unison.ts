@@ -7,7 +7,8 @@ import {
   UNISON_RECENTLY_VALIDATED_MS,
 } from "@/core/constants";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
-import { getIdentity, signPayload } from "@/core/keyIdentity";
+import { signPayload } from "@/core/keyIdentity";
+import { fetchAsListener, noteUnisonKeyRegistered } from "@modules/unison/session";
 import { LRCParser, parseLRC, parseTTMLContent, PlainParser, TTMLParser } from "@braccato/parsers";
 import type { LyricSourceKey, LyricSourceResult, ProviderParameters } from "./shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
@@ -73,7 +74,10 @@ export async function vote(lyricsId: number, upvote: boolean) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(await signPayload({ vote: upvote ? 1 : -1 })),
     });
-    if (response.ok) await rememberVote(lyricsId, upvote ? 1 : -1);
+    if (response.ok) {
+      await rememberVote(lyricsId, upvote ? 1 : -1);
+      void noteUnisonKeyRegistered();
+    }
     return { ok: response.ok, status: response.status };
   } catch (err) {
     warnUnison(`vote failed`, err);
@@ -115,9 +119,7 @@ export async function report(lyricsId: number, reason: UnisonReportReason | stri
 export async function byId(lyricsId: number): Promise<UnisonResponse | null> {
   try {
     const url = new URL(UNISON_API_URL + "/" + lyricsId);
-    const response = await fetch(url.toString(), {
-      headers: { "x-key-id": (await getIdentity()).keyId },
-    });
+    const response = await fetchAsListener(url.toString());
 
     if (!response.ok) {
       return null;
@@ -372,9 +374,8 @@ async function fetchDirect(videoId: string, signal: AbortSignal): Promise<Unison
   const url = new URL(UNISON_API_URL);
   url.searchParams.append("v", videoId);
 
-  const response = await fetch(url.toString(), {
+  const response = await fetchAsListener(url.toString(), {
     signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-    headers: { "x-key-id": (await getIdentity()).keyId },
   });
 
   if (response.status === 404) return { found: false };
