@@ -24,9 +24,12 @@ import type {
   VoteValue,
 } from "./types";
 import { warnUnison } from "@core/logger";
+import { fetchAsListener } from "./session";
 import { noteListenerVoted } from "@modules/lyrics/exploration";
 
 // -- Helpers --------------------------
+
+const READ_TIMEOUT_MS = 10000;
 
 interface ApiResult<T> {
   success: boolean;
@@ -194,15 +197,9 @@ export async function getSupporters(): Promise<UnisonSupporter[]> {
 export async function getLyricsById(id: number): Promise<ApiResult<UnisonLyricsEntry | null>> {
   if (IS_DEV && devFixtures.has(id)) return devFixtures.lyrics(id);
   try {
-    const headers: Record<string, string> = {};
-    try {
-      const identity = await getIdentity();
-      headers["X-Key-ID"] = identity.keyId;
-    } catch {
-      warnUnison("No identity yet, skipping lyrics personalization");
-    }
-
-    const response = await fetchWithTimeout(`${UNISON_API_BASE_URL}/lyrics/${id}`, { headers });
+    const response = await fetchAsListener(`${UNISON_API_BASE_URL}/lyrics/${id}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
     if (!response.ok) {
       return { success: false, data: null, error: `Fetch failed: ${response.status}` };
     }
@@ -217,16 +214,8 @@ export async function getLyricsById(id: number): Promise<ApiResult<UnisonLyricsE
 
 export async function getLyricsByVideoId(videoId: string): Promise<ApiResult<UnisonLyricsEntry | null>> {
   try {
-    const headers: Record<string, string> = {};
-    try {
-      const identity = await getIdentity();
-      headers["X-Key-ID"] = identity.keyId;
-    } catch {
-      warnUnison("No identity yet, skipping lyrics personalization");
-    }
-
-    const response = await fetchWithTimeout(`${UNISON_API_BASE_URL}/lyrics?v=${encodeURIComponent(videoId)}`, {
-      headers,
+    const response = await fetchAsListener(`${UNISON_API_BASE_URL}/lyrics?v=${encodeURIComponent(videoId)}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
     if (!response.ok) {
       return { success: false, data: null, error: `Fetch failed: ${response.status}` };

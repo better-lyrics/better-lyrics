@@ -19,7 +19,7 @@ import {
   type SyncType,
   UNISON_RANKINGS_URL,
 } from "@constants";
-import { getIdentity } from "@core/keyIdentity";
+import { fetchAsListener } from "@modules/unison/session";
 import { logCore, warnUnison } from "@core/logger";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
 import { syncTypeOf } from "@modules/lyrics/providerPin";
@@ -456,7 +456,8 @@ async function applyRanking(videoId: string, payload: unknown, personal: boolean
     warnUnison("ignoring a malformed ranking", videoId);
     return;
   }
-  // A "personal" answer without the listener's votes (asked without a key) is only as good as a shared one.
+  // A "personal" answer without the listener's votes (asked without a Unison session, or from a Worker
+  // that predates sessions) is only as good as a shared one.
   const isPersonal = personal && carriesUserVotes(payload);
   if (!isNewer(payload, isPersonal, held.get(videoId))) return;
   const entry: HeldRanking = { payload, personal: isPersonal, savedAt: Date.now(), requestedAt };
@@ -594,21 +595,11 @@ function lookupBlocked(videoId: string, fresh: boolean): boolean {
   return !fresh && failedAt !== undefined && Date.now() - failedAt < FAILED_LOOKUP_TTL_MS;
 }
 
-/**
- * The extension has no verified session for Unison's reads, only the bare key id `/lyrics` takes too.
- * Unison does not trust that for personal data, so the answer carries no `userVote`.
- */
+/** Asked with the listener's Unison session, the answer carries their `userVote`; without one it is shared. */
 async function fetchDirect(videoId: string): Promise<unknown> {
   const url = new URL(UNISON_RANKINGS_URL);
   url.searchParams.set("v", videoId);
-  const keyId = await getIdentity().then(
-    identity => identity.keyId,
-    () => null
-  );
-  const response = await fetch(url.toString(), {
-    signal: AbortSignal.timeout(10000),
-    headers: keyId ? { "x-key-id": keyId } : {},
-  });
+  const response = await fetchAsListener(url.toString(), { signal: AbortSignal.timeout(10000) });
   if (!response.ok) {
     throw new RankingLookupError(response.status, parseRetryAfter(response.headers.get("retry-after")));
   }
