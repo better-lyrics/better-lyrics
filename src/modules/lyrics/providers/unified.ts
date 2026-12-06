@@ -338,14 +338,13 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   const isrc = findIsrc(audioTrackData);
   if (isrc) body.append("isrc", isrc);
   const streamsUnison = await shouldStreamUnison(videoId);
-  if (streamsUnison) {
-    body.append("unison", "1");
-    const keyId = await getIdentity().then(
-      identity => identity.keyId,
-      () => null
-    );
-    if (keyId) body.append("unisonKeyId", keyId);
-  }
+  if (streamsUnison) body.append("unison", "1");
+  // The ranking is personal only with the key, even when the Worker asks Unison's /rankings instead of /lyrics.
+  const keyId = await getIdentity().then(
+    identity => identity.keyId,
+    () => null
+  );
+  if (keyId) body.append("unisonKeyId", keyId);
   body.append("ranking", "1");
   if (isRankedSelectionEnabled()) body.append("explore", "client");
   body.append("token", jwt);
