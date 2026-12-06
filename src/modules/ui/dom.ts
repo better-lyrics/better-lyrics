@@ -531,17 +531,29 @@ function unisonVoteTarget(unisonData: UnisonData, providerKey: string | null, vi
 }
 
 /**
- * Votes cast here, by fingerprint. A ranking requested before one of them still carries the old
- * vote, so the local one wins until a ranking requested after it arrives.
+ * Votes cast here, by video and fingerprint, oldest first. A ranking requested before one of them,
+ * or one that does not say how this listener voted, still carries the old vote, so the local one wins
+ * until a ranking requested after it says otherwise.
  */
 const localProviderVotes = new Map<string, { vote: 1 | -1 | null; at: number }>();
+const MAX_LOCAL_PROVIDER_VOTES = 200;
+
+function rememberProviderVote(key: string, vote: 1 | -1 | null): void {
+  localProviderVotes.delete(key);
+  localProviderVotes.set(key, { vote, at: Date.now() });
+  if (localProviderVotes.size > MAX_LOCAL_PROVIDER_VOTES) {
+    const oldest = localProviderVotes.keys().next().value;
+    if (oldest !== undefined) localProviderVotes.delete(oldest);
+  }
+}
 
 function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
+  const localKey = `${entry.videoId}:${entry.fingerprint}`;
   const knownVote = (fromServer: 1 | -1 | null | undefined): 1 | -1 | null | undefined => {
-    const local = localProviderVotes.get(entry.fingerprint);
+    const local = localProviderVotes.get(localKey);
     if (!local) return fromServer;
-    if ((rankingRequestedAt(entry.videoId) ?? 0) < local.at) return local.vote;
-    localProviderVotes.delete(entry.fingerprint);
+    if (fromServer === undefined || (rankingRequestedAt(entry.videoId) ?? 0) < local.at) return local.vote;
+    localProviderVotes.delete(localKey);
     return fromServer;
   };
   const fromRanking = (): VoteState => {
@@ -561,13 +573,13 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
     cast: async value => {
       const res = await voteOnProviderEntry(entry, value);
       const ok = res.success || res.status === 409;
-      if (ok) localProviderVotes.set(entry.fingerprint, { vote: value, at: Date.now() });
+      if (ok) rememberProviderVote(localKey, value);
       return ok;
     },
     clear: async () => {
       const res = await removeProviderEntryVote(entry);
       const ok = res.success || res.status === 404;
-      if (ok) localProviderVotes.set(entry.fingerprint, { vote: null, at: Date.now() });
+      if (ok) rememberProviderVote(localKey, null);
       return ok;
     },
     sync: async () => {
