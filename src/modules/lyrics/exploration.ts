@@ -21,6 +21,7 @@
  */
 
 import { logCore, logError } from "@core/logger";
+import { getTransientStorage, setExpiringStorage } from "@core/storage";
 import type { Confidence } from "@modules/lyrics/ranking";
 
 const EPOCH_MS = 14 * 24 * 60 * 60 * 1000;
@@ -41,7 +42,10 @@ const LINE_COUNT_TOLERANCE = 0.3;
 const MAX_BLACKLIST = 500;
 
 const LAST_VOTE_KEY = "blyricsExploreLastVoteAt";
-const SONGS_KEY = "blyricsExploreSongs";
+/** One key per song, expiring with the epoch; the startup purge clears the expired ones. */
+const songKey = (videoId: string) => `blyrics_explore:${videoId}:song`;
+/** Where every song's state used to sit in one map, read and rewritten on every play. */
+const LEGACY_SONGS_KEY = "blyricsExploreSongs";
 const DAILY_KEY = "blyricsExploreDaily";
 const BLACKLIST_KEY = "blyricsExploreBlacklist";
 const SWITCH_BACKS_KEY = "blyricsExploreSwitchBacks";
@@ -122,12 +126,22 @@ async function writeLocal(key: string, value: unknown): Promise<void> {
   }
 }
 
-/** Stores a song's state, dropping songs from earlier epochs. */
-async function saveSong(videoId: string, song: SongState): Promise<void> {
-  const songs = await readLocal<Record<string, SongState>>(SONGS_KEY, {});
-  const kept = Object.fromEntries(Object.entries(songs).filter(([, entry]) => entry?.epoch === song.epoch));
-  kept[videoId] = song;
-  await writeLocal(SONGS_KEY, kept);
+/** Stores a song's state until its epoch ends. */
+function saveSong(videoId: string, song: SongState): Promise<void> {
+  return setExpiringStorage(songKey(videoId), song, (song.epoch + 1) * EPOCH_MS);
+}
+
+async function readSong(videoId: string): Promise<SongState | undefined> {
+  return ((await getTransientStorage(songKey(videoId))) as SongState | null) ?? undefined;
+}
+
+let legacyDropped = false;
+
+/** The old shared map is dropped rather than migrated: it only held coins, which are rolled again. */
+function dropLegacySongs(): void {
+  if (legacyDropped) return;
+  legacyDropped = true;
+  chrome.storage.local.remove(LEGACY_SONGS_KEY).catch(error => logError(error));
 }
 
 function validSong(song: SongState | undefined, epoch: number): song is SongState {
@@ -154,17 +168,20 @@ export async function planExploration(videoId: string, pinned: boolean, dryRun: 
   const now = Date.now();
   const epoch = Math.floor(now / EPOCH_MS);
   const today = Math.floor(now / DAY_MS);
-  const [lastVoteAt, songs, daily, blacklist] = await Promise.all([
+  const [lastVoteAt, stored, daily, blacklist] = await Promise.all([
     readLocal<number>(LAST_VOTE_KEY, 0),
-    readLocal<Record<string, SongState>>(SONGS_KEY, {}),
+    readSong(videoId),
     readLocal<DailyLog>(DAILY_KEY, { day: today, videos: [] }),
     readLocal<Record<string, number>>(BLACKLIST_KEY, {}),
   ]);
-  let song = songs[videoId];
+  dropLegacySongs();
+  let song = stored;
   if (!validSong(song, epoch)) {
-    // Stored even in shadow mode, so the logged decisions stay the same across replays.
+    // Stored even in shadow mode, so the logged decisions stay the same across replays. Shadow mode
+    // does not wait for the write, which would only hold up the lyrics.
     song = { epoch, coin: Math.random() };
-    await saveSong(videoId, song);
+    const saved = saveSong(videoId, song);
+    if (!dryRun) await saved;
   }
   const exploredToday = daily.day === today && Array.isArray(daily.videos) ? daily.videos : [];
   return {

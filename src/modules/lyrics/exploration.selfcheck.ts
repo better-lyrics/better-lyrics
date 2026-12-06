@@ -5,6 +5,7 @@ import {
   type ExploreCandidate,
   epsilonFor,
   mayExplore,
+  planExploration,
   scoreBounds,
 } from "@modules/lyrics/exploration";
 import type { Confidence } from "@modules/lyrics/ranking";
@@ -170,5 +171,33 @@ assert.equal(
   true,
   "a held challenger is always waited for"
 );
+
+// -- Per-song storage --------------------------
+
+{
+  const local: Record<string, unknown> = { blyricsExploreSongs: { old: { epoch: 0, coin: 0.5 } } };
+  Object.assign(globalThis, {
+    chrome: {
+      storage: {
+        local: {
+          get: async (key: string) => (key in local ? { [key]: local[key] } : {}),
+          set: async (items: Record<string, unknown>) => {
+            await Promise.resolve();
+            Object.assign(local, structuredClone(items));
+          },
+          remove: async (key: string) => {
+            delete local[key];
+          },
+        },
+      },
+    },
+  });
+  // Two songs planned at once, as on a fast skip, must not overwrite each other's coin.
+  const [a, b] = await Promise.all([planExploration("a", false, true), planExploration("b", false, true)]);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal((await planExploration("a", false, true)).coin, a.coin, "a replay keeps its coin");
+  assert.equal((await planExploration("b", false, true)).coin, b.coin, "a song planned alongside keeps its coin");
+  assert.equal("blyricsExploreSongs" in local, false, "the old shared map is dropped");
+}
 
 console.log("exploration self-check passed");
