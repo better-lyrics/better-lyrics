@@ -557,7 +557,7 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
     return fromServer;
   };
   const fromRanking = (): VoteState => {
-    const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint);
+    const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint, entry.syncType);
     return {
       vote: knownVote(ranked?.userVote) ?? null,
       score: ranked?.effectiveScore ?? 0,
@@ -593,7 +593,7 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
       return true;
     },
     refresh: () => {
-      const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint);
+      const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint, entry.syncType);
       if (!ranked) return;
       Object.assign(state, { score: ranked.effectiveScore, votes: ranked.voteCount });
       const vote = knownVote(ranked.userVote);

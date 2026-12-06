@@ -22,6 +22,7 @@ import {
 import { getIdentity } from "@core/keyIdentity";
 import { logCore, warnUnison } from "@core/logger";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
+import { syncTypeOf } from "@modules/lyrics/providerPin";
 import type { LyricSourceKey } from "@modules/lyrics/providers/shared";
 
 // -- Contract shapes --------------------------
@@ -158,9 +159,17 @@ export interface CandidateScore {
   downvoted: boolean;
 }
 
-export function findEntry(ranking: RankingPayload | null, fingerprint: string | null): RankingEntry | null {
+/**
+ * Unison keys entries by fingerprint and sync type, so one fingerprint can be listed under a sync type
+ * someone else claimed for it. Only the entry for the sync type the source really serves is ours.
+ */
+export function findEntry(
+  ranking: RankingPayload | null,
+  fingerprint: string | null,
+  syncType: SyncType
+): RankingEntry | null {
   if (!ranking || !fingerprint) return null;
-  return ranking.entries.find(entry => entry.fingerprint === fingerprint) ?? null;
+  return ranking.entries.find(entry => entry.fingerprint === fingerprint && entry.syncType === syncType) ?? null;
 }
 
 function unisonFor(ranking: RankingPayload | null, facts: CandidateFacts): RankingUnison | null {
@@ -172,7 +181,7 @@ export function scoreCandidate(ranking: RankingPayload | null, facts: CandidateF
   const prior = priorOf(ranking, facts.key);
   const mismatch = facts.key === "yt-lyrics" ? 0 : facts.youtubeMismatch;
   const unison = unisonFor(ranking, facts);
-  const entry = unison ? null : findEntry(ranking, facts.fingerprint);
+  const entry = unison ? null : findEntry(ranking, facts.fingerprint, syncTypeOf(facts.key));
 
   let base = prior;
   let proven = false;
