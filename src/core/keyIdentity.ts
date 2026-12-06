@@ -7,6 +7,7 @@ import {
   canonicalJson,
   type DeviceCertificate,
   type DeviceKeyMaterial,
+  deviceKeyIdOf,
   ecPublicJwkOf,
   generateDeviceKey,
   isDeviceCertificate,
@@ -85,13 +86,28 @@ type BindOutcome =
   | { kind: "transient" }
   | { kind: "rejected"; status: number; code: string | null };
 
+/** An export key: bound to the identity with `kind: "export"`, it can vouch for a new browser. */
+interface ExportKeyState extends DeviceKeyMaterial {
+  keyId: string;
+}
+
+type ExportBindOutcome = "bound" | "stale" | "failed";
+
 interface IdentityExport {
+  // Still 1: released versions accept version 1 and ignore `exportKey`, so new files import there.
   version: 1;
   keyId: string;
   publicKey: JsonWebKey;
   privateKey: JsonWebKey;
   exportedAt: number;
   certificate?: string;
+  exportKey?: DeviceKeyMaterial;
+}
+
+interface ExportedIdentity {
+  json: string;
+  /** False when the file only holds the P-256 key, because no export key could be bound. */
+  hasExportKey: boolean;
 }
 
 // -- Constants --------------------------------
@@ -102,6 +118,7 @@ const CERTIFICATE_KEY = "keyCertificate";
 const DISPLAY_NAME_KEY = "identityDisplayName";
 const DEVICE_KEY = "identityDeviceV2";
 const MIGRATION_HOLD_KEY = "identityDeviceV2Hold";
+const EXPORT_KEY = "identityExportKeyV2";
 const ECDSA_PARAMS: EcKeyGenParams = { name: "ECDSA", namedCurve: "P-256" };
 const HASH_ALGORITHM = "SHA-256";
 const IDENTITY_REQUEST_TIMEOUT_MS = 15_000;
@@ -255,9 +272,14 @@ async function signWithP256(payload: object, identity: KeyIdentity): Promise<str
   return bytesToBase64(new Uint8Array(signatureBuffer));
 }
 
-export async function exportIdentity(): Promise<string> {
+/**
+ * The identity file. Besides the P-256 key it carries an export key bound to the identity, which
+ * vouches for the browser the file is imported into. Without a bound export key (offline, this
+ * browser not upgraded yet, the identity at its export key limit) the file holds only the P-256 key.
+ */
+export async function exportIdentity(): Promise<ExportedIdentity> {
   const identity = await getIdentity();
-  const certificate = await getCertificate();
+  const [certificate, exportKey] = await Promise.all([getCertificate(), boundExportKey(identity)]);
 
   const exportData: IdentityExport = {
     version: 1,
@@ -266,9 +288,12 @@ export async function exportIdentity(): Promise<string> {
     privateKey: identity.privateKey,
     exportedAt: Date.now(),
     certificate: certificate ?? undefined,
+    exportKey: exportKey
+      ? { deviceKeyId: exportKey.deviceKeyId, ecPrivateJwk: exportKey.ecPrivateJwk, pqSeed: exportKey.pqSeed }
+      : undefined,
   };
 
-  return JSON.stringify(exportData, null, 2);
+  return { json: JSON.stringify(exportData, null, 2), hasExportKey: exportKey !== null };
 }
 
 export async function importIdentity(json: string): Promise<KeyIdentity> {
@@ -287,6 +312,9 @@ export async function importIdentity(json: string): Promise<KeyIdentity> {
   if (computedKeyId !== parsed.keyId) {
     throw new Error("Key ID mismatch - file may be corrupted");
   }
+  if (parsed.exportKey && !(await isMatchingKeyMaterial(parsed.exportKey))) {
+    throw new Error("Export key mismatch - file may be corrupted");
+  }
 
   const identity: KeyIdentity = {
     keyId: parsed.keyId,
@@ -296,7 +324,7 @@ export async function importIdentity(json: string): Promise<KeyIdentity> {
   };
 
   importCount++;
-  const committed = queueIdentityCommit(() => commitImportedIdentity(identity, parsed.certificate));
+  const committed = queueIdentityCommit(() => commitImportedIdentity(identity, parsed.certificate, parsed.exportKey));
   cachedIdentity = committed;
   try {
     await committed;
@@ -309,15 +337,24 @@ export async function importIdentity(json: string): Promise<KeyIdentity> {
   return identity;
 }
 
-async function commitImportedIdentity(identity: KeyIdentity, certificate: string | undefined): Promise<KeyIdentity> {
+async function commitImportedIdentity(
+  identity: KeyIdentity,
+  certificate: string | undefined,
+  exportKey: DeviceKeyMaterial | undefined
+): Promise<KeyIdentity> {
   const previous = await loadFromStorage();
   await saveToStorage(identity);
   // Re-importing the same identity keeps this browser's device key: dropping it would bind a new one
   // and leave the old one counting toward the identity's device cap.
   const sameIdentity = previous?.keyId === identity.keyId;
-  await chrome.storage.local.remove(
-    sameIdentity ? [REGISTERED_KEY, MIGRATION_HOLD_KEY] : [REGISTERED_KEY, DEVICE_KEY, MIGRATION_HOLD_KEY]
-  );
+  const stale = sameIdentity ? [REGISTERED_KEY, MIGRATION_HOLD_KEY] : [REGISTERED_KEY, DEVICE_KEY, MIGRATION_HOLD_KEY];
+  // The file's export key vouches for this browser's device key when it is bound.
+  if (exportKey) {
+    await saveExportKey({ ...exportKey, keyId: identity.keyId });
+  } else if (!sameIdentity) {
+    stale.push(EXPORT_KEY);
+  }
+  await chrome.storage.local.remove(stale);
   if (certificate) {
     await setCertificate(certificate);
   } else {
@@ -774,7 +811,26 @@ async function storeCertificate(keyId: string, deviceKeyId: string, certificate:
   });
 }
 
+/**
+ * Binds this browser's device key. An export key from an imported file vouches when there is one;
+ * the P-256 key vouches otherwise, and also when Unison no longer accepts the export key.
+ */
 async function bindDevice(identity: KeyIdentity, device: DeviceKeyMaterial): Promise<BindOutcome> {
+  const exportKey = await loadExportKey(identity.keyId);
+  if (exportKey && exportKey.deviceKeyId !== device.deviceKeyId) {
+    const outcome = await bindDeviceVia(identity, device, exportKey);
+    if (outcome.kind !== "rejected" || outcome.code !== "VOUCHER_INVALID") return outcome;
+    warnCore("The imported export key is no longer valid. Binding with the original key instead.");
+    await dropExportKey(exportKey.deviceKeyId);
+  }
+  return bindDeviceVia(identity, device, null);
+}
+
+async function bindDeviceVia(
+  identity: KeyIdentity,
+  device: DeviceKeyMaterial,
+  exportKey: ExportKeyState | null
+): Promise<BindOutcome> {
   const { x, y, crv, kty } = identity.publicKey;
   const payload = {
     action: "bind",
@@ -787,14 +843,16 @@ async function bindDevice(identity: KeyIdentity, device: DeviceKeyMaterial): Pro
     label: deviceLabel(),
     ecPublicKey: ecPublicJwkOf(device.ecPrivateJwk),
     pqPublicKey: pqPublicKeyOf(device.pqSeed),
-    via: "p256",
+    ...(exportKey ? { via: "export", voucherKeyId: exportKey.deviceKeyId } : { via: "p256" }),
     timestamp: Date.now(),
     nonce: crypto.randomUUID(),
   };
   const body = {
     payload,
     ...(await signHybrid(payload, device)),
-    voucher: { signature: await signWithP256(payload, identity), publicKey: { kty, crv, x, y } },
+    voucher: exportKey
+      ? await signHybrid(payload, exportKey)
+      : { signature: await signWithP256(payload, identity), publicKey: { kty, crv, x, y } },
   };
 
   let response: Response;
@@ -814,6 +872,109 @@ async function bindDevice(identity: KeyIdentity, device: DeviceKeyMaterial): Pro
     return { kind: "rejected", status: response.status, code: null };
   }
   return { kind: "bound", certificate };
+}
+
+// -- Export Keys (v2) -------------------------
+
+/**
+ * This identity's export key, bound and vouched for by this browser's device key. Reuses the stored
+ * one, since Unison caps export keys at 3 and binding the same key again is a no-op. Replaces it
+ * once if Unison reports it revoked. Null when no export key can be bound right now.
+ */
+async function boundExportKey(identity: KeyIdentity): Promise<ExportKeyState | null> {
+  const device = await deviceForSigning(identity);
+  if (!device) return null;
+
+  const stored = await loadExportKey(identity.keyId);
+  const key = stored ?? (await storeNewExportKey(identity.keyId, null));
+  if (!key) return null;
+  const outcome = await bindExportKey(identity.keyId, key, device);
+  if (outcome === "bound") return key;
+  if (outcome === "failed" || !stored) return null;
+
+  const replacement = await storeNewExportKey(identity.keyId, key.deviceKeyId);
+  if (!replacement) return null;
+  return (await bindExportKey(identity.keyId, replacement, device)) === "bound" ? replacement : null;
+}
+
+async function bindExportKey(
+  keyId: string,
+  exportKey: ExportKeyState,
+  voucher: BoundDevice
+): Promise<ExportBindOutcome> {
+  const payload = {
+    action: "bind",
+    v: 2,
+    aud: AUDIENCES.unison,
+    route: "POST /identity/bind",
+    keyId,
+    deviceKeyId: exportKey.deviceKeyId,
+    kind: "export",
+    label: `Identity file, ${new Date().toISOString().slice(0, 10)}`,
+    ecPublicKey: ecPublicJwkOf(exportKey.ecPrivateJwk),
+    pqPublicKey: pqPublicKeyOf(exportKey.pqSeed),
+    via: "device",
+    voucherKeyId: voucher.deviceKeyId,
+    timestamp: Date.now(),
+    nonce: crypto.randomUUID(),
+  };
+  const body = { payload, ...(await signHybrid(payload, exportKey)), voucher: await signHybrid(payload, voucher) };
+
+  let response: Response;
+  try {
+    response = await postIdentity("/identity/bind", body);
+  } catch (error) {
+    warnCore("Export key binding could not reach Unison:", error);
+    return "failed";
+  }
+  if (response.ok) return "bound";
+  const code = await errorCodeOf(response);
+  warnCore(`Export key binding refused (${code ?? response.status})`);
+  // The export key itself is revoked, or belongs to someone else: a new one can still be bound.
+  return code === "DEVICE_REVOKED" || code === "DEVICE_KEY_TAKEN" ? "stale" : "failed";
+}
+
+/** Stores a fresh export key unless another context already replaced the one being replaced. */
+async function storeNewExportKey(keyId: string, replacing: string | null): Promise<ExportKeyState | null> {
+  const generated = await generateDeviceKey();
+  return queueIdentityCommit(async () => {
+    if ((await loadFromStorage())?.keyId !== keyId) return null;
+    const current = await loadExportKey(keyId);
+    if (current && current.deviceKeyId !== replacing) return current;
+    const state: ExportKeyState = { ...generated, keyId };
+    await saveExportKey(state);
+    return state;
+  });
+}
+
+async function dropExportKey(deviceKeyId: string): Promise<void> {
+  await queueIdentityCommit(async () => {
+    const result = await getLocalStorage<{ [EXPORT_KEY]?: unknown }>([EXPORT_KEY]);
+    const stored = result[EXPORT_KEY];
+    if (isDeviceKeyMaterial(stored) && stored.deviceKeyId === deviceKeyId) {
+      await chrome.storage.local.remove(EXPORT_KEY);
+    }
+  });
+}
+
+async function loadExportKey(keyId: string): Promise<ExportKeyState | null> {
+  const result = await getLocalStorage<{ [EXPORT_KEY]?: unknown }>([EXPORT_KEY]);
+  const stored = result[EXPORT_KEY];
+  if (!isDeviceKeyMaterial(stored) || (stored as Partial<ExportKeyState>).keyId !== keyId) return null;
+  return { deviceKeyId: stored.deviceKeyId, ecPrivateJwk: stored.ecPrivateJwk, pqSeed: stored.pqSeed, keyId };
+}
+
+async function saveExportKey(state: ExportKeyState): Promise<void> {
+  await chrome.storage.local.set({ [EXPORT_KEY]: state });
+}
+
+/** Whether key material from a file is whole and its deviceKeyId matches its keys. */
+async function isMatchingKeyMaterial(key: DeviceKeyMaterial): Promise<boolean> {
+  try {
+    return (await deviceKeyIdOf(ecPublicJwkOf(key.ecPrivateJwk), pqPublicKeyOf(key.pqSeed))) === key.deviceKeyId;
+  } catch {
+    return false;
+  }
 }
 
 async function runRenewal(): Promise<RenewalResult> {
@@ -1015,6 +1176,7 @@ function isValidIdentityExport(obj: unknown): obj is IdentityExport {
     (candidate.displayName === undefined || typeof candidate.displayName === "string") &&
     typeof candidate.exportedAt === "number" &&
     isValidPublicJwk(candidate.publicKey) &&
-    isValidPrivateJwk(candidate.privateKey)
+    isValidPrivateJwk(candidate.privateKey) &&
+    (candidate.exportKey === undefined || isDeviceKeyMaterial(candidate.exportKey))
   );
 }

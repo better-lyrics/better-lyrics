@@ -1141,8 +1141,10 @@ let extensionDownloadsHang = false;
 async function handleExportIdentity(): Promise<void> {
   const downloadsGranted = extensionDownloadsHang ? Promise.resolve(false) : requestDownloadsPermission();
   try {
-    const [displayName, content, { keyId }] = await Promise.all([getDisplayName(), exportIdentity(), getIdentity()]);
+    const [displayName, exported, { keyId }] = await Promise.all([getDisplayName(), exportIdentity(), getIdentity()]);
+    const content = exported.json;
     const filename = `better-lyrics-identity-${displayName}.json`;
+    if (!exported.hasExportKey) toast.info(t("options_alert_exportWithoutExportKey"));
     if (!(await downloadsGranted)) {
       downloadWithAnchor(content, filename);
       toast.success(t("options_alert_downloadInitiated"));
