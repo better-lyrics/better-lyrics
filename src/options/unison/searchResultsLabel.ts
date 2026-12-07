@@ -1,3 +1,5 @@
+import { uiLocale } from "@core/i18n";
+
 const QUERY_SLOT = "\uE000";
 
 interface SearchResultsLabel {
@@ -9,7 +11,7 @@ interface SearchResultsLabel {
 export function searchResultsMessage(count: number): { key: string; subs: string[] } {
   return count === 1
     ? { key: "unison_searchResultsOne", subs: [QUERY_SLOT] }
-    : { key: "unison_searchResults", subs: [QUERY_SLOT, count.toLocaleString()] };
+    : { key: "unison_searchResults", subs: [QUERY_SLOT, count.toLocaleString(uiLocale())] };
 }
 
 export function splitSearchResultsMessage(message: string, query: string): SearchResultsLabel {

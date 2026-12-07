@@ -6,10 +6,13 @@ import {
   GITHUB_REPO_URL,
   GITHUB_SPONSORS_URL,
   SHADERS_SITE_URL,
+  UNISON_API_BASE_URL,
 } from "@constants";
 import { t } from "@core/i18n";
 import { warnCore } from "@core/logger";
 import type { SupportStage } from "@/options/supportStage";
+import type { UnisonSupporter } from "@modules/unison/types";
+import { linkListParts } from "@/ui/linkList";
 
 const LINK_MARKER = "\u2063";
 
@@ -90,6 +93,41 @@ export function renderAboutLinks(root: ParentNode): void {
   for (const [name, href] of Object.entries(supportLinks)) {
     root.querySelector<HTMLAnchorElement>(`[data-support-link="${name}"]`)?.setAttribute("href", href);
   }
+}
+
+// -- Supporters --------------------------
+
+function isUnisonProfile(url: unknown): url is string {
+  if (typeof url !== "string") return false;
+  try {
+    return new URL(url).origin === UNISON_API_BASE_URL;
+  } catch {
+    return false;
+  }
+}
+
+function supporterLinks(supporters: UnisonSupporter[]): HTMLAnchorElement[] {
+  return supporters
+    .filter(({ name, url }) => typeof name === "string" && name.trim() && isUnisonProfile(url))
+    .map(({ name, url }) => createLink({ href: url, text: name.trim() }));
+}
+
+export async function renderSupporters(root: ParentNode): Promise<void> {
+  const about = root.querySelector<HTMLElement>("#about-content .about");
+  if (!about) return;
+  const { getSupporters } = await import("@modules/unison/unisonApi");
+  const links = supporterLinks(await getSupporters());
+  if (links.length === 0) return;
+  const section = document.createElement("div");
+  section.className = "about__section";
+  const heading = document.createElement("h3");
+  heading.className = "about__heading";
+  heading.textContent = t("options_about_supportersHeading");
+  const names = document.createElement("p");
+  names.className = "about__body";
+  names.append(...linkListParts(links));
+  section.append(heading, names);
+  about.append(section);
 }
 
 // -- Support stage --------------------------

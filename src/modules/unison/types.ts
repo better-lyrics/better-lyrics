@@ -112,6 +112,13 @@ export interface UnisonApiResponse<T> {
   error?: string;
 }
 
+export interface UnisonSupporter {
+  name: string;
+  handle: string;
+  keyId: string;
+  url: string;
+}
+
 // -- Submission Types --------------------------
 
 export interface UnisonSubmission {

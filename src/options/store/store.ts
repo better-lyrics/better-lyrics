@@ -1,5 +1,5 @@
 import { formatCreators } from "@core/customCss";
-import { t } from "@core/i18n";
+import { t, uiLocale } from "@core/i18n";
 import { formatTimeAgo } from "@core/relativeTime";
 import { getLocalStorage, getSyncStorage } from "@core/storage";
 import type { AnimationController } from "@formkit/auto-animate";
@@ -1645,7 +1645,7 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
     if (theme.locked) {
       const updatedChip = document.createElement("span");
       updatedChip.className = "detail-meta-chip";
-      const localized = new Date(theme.locked).toLocaleString(navigator.language, {
+      const localized = new Date(theme.locked).toLocaleString(uiLocale(), {
         year: "numeric",
         month: "short",
         day: "numeric",

@@ -41,6 +41,11 @@ interface MessageEntry {
 }
 
 let overrideMessages: Record<string, MessageEntry> | null = null;
+let overrideLocale: string | null = null;
+
+export function uiLocale(): string {
+  return overrideLocale?.replace("_", "-") ?? navigator.language;
+}
 
 export async function loadLocaleOverride(): Promise<void> {
   try {
@@ -49,6 +54,7 @@ export async function loadLocaleOverride(): Promise<void> {
 
     if (!locale || locale === "auto") {
       overrideMessages = null;
+      overrideLocale = null;
       return;
     }
 
@@ -57,13 +63,16 @@ export async function loadLocaleOverride(): Promise<void> {
     if (!response.ok) {
       warnCore(`Failed to load locale "${locale}": ${response.status}`);
       overrideMessages = null;
+      overrideLocale = null;
       return;
     }
 
     overrideMessages = await response.json();
+    overrideLocale = locale;
   } catch (e) {
     warnCore(`Failed to load locale override:`, e);
     overrideMessages = null;
+    overrideLocale = null;
   }
 }
 
@@ -97,7 +106,7 @@ export function t(key: string, substitutions?: string | string[]): string {
 export function getLanguageDisplayName(langCode: string): string {
   try {
     const displayCode = DISPLAY_CODE_MAP[langCode] ?? langCode;
-    const displayNames = new Intl.DisplayNames([navigator.language], { type: "language", fallback: "none" });
+    const displayNames = new Intl.DisplayNames([uiLocale()], { type: "language", fallback: "none" });
     return displayNames.of(displayCode) ?? langCode;
   } catch (e) {
     warnCore(`Failed to get display name for "${langCode}":`, e);
