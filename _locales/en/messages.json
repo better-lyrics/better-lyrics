@@ -1668,6 +1668,10 @@
       }
     }
   },
+  "options_about_supportersHeading": {
+    "message": "Supported by",
+    "description": "About page heading below \"Made by\", above the names of Forte and Fortissimo members on Buy Me a Coffee; each name links to their Unison profile"
+  },
   "options_language_exclusionsTitle": {
     "message": "Language exclusions",
     "description": "Modal title for language exclusions"

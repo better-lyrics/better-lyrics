@@ -55,7 +55,7 @@ import { normalizeVideoQualitySettings, type VideoQualitySettings } from "@modul
 import { syncVideoQualityControls, videoQualityOptions } from "@/options/videoQualityControls";
 import { mountDropdownField, setDropdownFieldValue } from "@/options/dropdownFields";
 import { TRANSLATION_LANGUAGES } from "@/options/translationLanguages";
-import { observeSupportStage, renderAboutLinks } from "@/options/aboutPage";
+import { observeSupportStage, renderAboutLinks, renderSupporters } from "@/options/aboutPage";
 import { createModal, type Modal } from "@/ui/modal";
 import { initTabStrip, type TabStrip } from "@/ui/tabStrip";
 import { renderStatBar } from "@/ui/statBar";
@@ -736,6 +736,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   fitPopupToWindow();
   renderAboutLinks(document);
   observeSupportStage(document);
+  renderSupporters(document).catch(error => warnCore("supporters render failed:", error));
   document.getElementById("jump-whats-new")?.setAttribute("href", `${GITHUB_REPO_URL}/releases/latest`);
   mountIcons(document);
   initRefreshLyricsButton(() => toast.error(t("options_alert_refreshFailed")));

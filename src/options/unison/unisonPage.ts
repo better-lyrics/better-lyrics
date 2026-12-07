@@ -69,6 +69,7 @@ import { renderSortChip } from "@/ui/sortIcon";
 import { initTabStrip, type TabStrip } from "@/ui/tabStrip";
 import { attachScrollFade } from "@/ui/scrollFade";
 import { isTextEntry } from "@/ui/textEntry";
+import { linkListParts } from "@/ui/linkList";
 import { createSyncIcon, createSyncTag } from "@/ui/syncTag";
 import { syncTypeForLyric } from "@modules/unison/syncType";
 import { initTooltips } from "@/ui/tooltip";
@@ -1157,11 +1158,7 @@ function createEditorsCell(editors: UnisonActor[]): HTMLElement {
     link.textContent = editor.displayName || generatePetName(editor.keyId);
     return link;
   });
-  let next = 0;
-  const list = new Intl.ListFormat(navigator.language, { type: "conjunction" });
-  for (const part of list.formatToParts(links.map(link => link.textContent ?? ""))) {
-    names.append(part.type === "element" ? links[next++] : part.value);
-  }
+  names.append(...linkListParts(links));
 
   cell.append(stack, names);
   return cell;
