@@ -1,5 +1,7 @@
+import { uiLocale } from "@core/i18n";
+
 export function formatTimeAgo(timestampMs: number, style: Intl.RelativeTimeFormatStyle = "long"): string {
-  const rtf = new Intl.RelativeTimeFormat(navigator.language, { numeric: "auto", style });
+  const rtf = new Intl.RelativeTimeFormat(uiLocale(), { numeric: "auto", style });
   const diffMs = timestampMs - Date.now();
   const absDiffSeconds = Math.abs(diffMs / 1000);
 

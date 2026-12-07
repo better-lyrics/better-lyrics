@@ -17,6 +17,7 @@ import {
   resolveUiLanguage,
   SUPPORTED_LOCALES,
   t,
+  uiLocale,
 } from "@core/i18n";
 import {
   exportIdentity,
@@ -295,14 +296,17 @@ const SYNC_TYPES: SyncType[] = ["syllable", "word", "line", "unsynced"];
 
 const renderCacheStats = async (): Promise<StorageBreakdown> => {
   const breakdown = await getStorageBreakdown();
-  document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString();
+  document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString(uiLocale());
   document.getElementById("storage-size")!.textContent = _formatBytes(breakdown.totalBytes);
   renderStatBar(
     document.getElementById("lyrics-bar")!,
     SYNC_TYPES.map(type => ({
       value: breakdown.lyrics.bySyncType[type],
       color: `var(--sync-${type})`,
-      label: t("options_general_segment", [syncTypeLabel(type), breakdown.lyrics.bySyncType[type].toLocaleString()]),
+      label: t("options_general_segment", [
+        syncTypeLabel(type),
+        breakdown.lyrics.bySyncType[type].toLocaleString(uiLocale()),
+      ]),
       tone: `var(--sync-${type})`,
       icon: createSyncIcon(type),
     }))
