@@ -3,6 +3,7 @@
 import {
   DOCK_CONTROL_ORDER_DEFAULT,
   DOCK_DEFAULT_POSITION,
+  RANKED_SELECTION_FLAG,
   GITHUB_REPO_URL,
   ROMANIZATION_LANGUAGES,
   type SyncType,
@@ -432,10 +433,34 @@ const restoreOptions = (): void => {
   });
 
   document.getElementById("clear-cache")!.addEventListener("click", () => clearTransientLyrics());
+  initRankedSelectionToggle();
   setupUnisonActionsModal();
   initPictureInPictureModal();
   initOffsetModal();
 };
+
+// -- Experimental: ranked selection --------------------------
+
+/**
+ * The hidden `rankedSelection` flag. Its row stays out of sight unless the page is opened with
+ * `?experimental` or the flag is already on, and it saves on its own rather than with the form.
+ */
+function initRankedSelectionToggle(): void {
+  const row = document.getElementById("rankedSelection-row");
+  const toggle = document.getElementById("rankedSelection") as HTMLInputElement | null;
+  if (!row || !toggle) return;
+  const requested = new URLSearchParams(location.search).has("experimental");
+  chrome.storage.sync.get({ [RANKED_SELECTION_FLAG]: false }, items => {
+    const enabled = items[RANKED_SELECTION_FLAG] === true;
+    toggle.checked = enabled;
+    row.hidden = !(enabled || requested);
+  });
+  toggle.addEventListener("change", () => {
+    chrome.storage.sync.set({ [RANKED_SELECTION_FLAG]: toggle.checked }, () => {
+      if (!chrome.runtime.lastError) flashSaved();
+    });
+  });
+}
 
 // Function to set options in form elements
 const setOptionsInForm = (items: Options): void => {

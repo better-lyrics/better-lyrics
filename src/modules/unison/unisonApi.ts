@@ -1,4 +1,4 @@
-import { UNISON_API_BASE_URL } from "@constants";
+import { type SyncType, UNISON_API_BASE_URL } from "@constants";
 import { getIdentity, isKeyRegistered, markKeyRegistered, signPayload } from "@/core/keyIdentity";
 import { fetchWithTimeout } from "@/options/store/themeStoreService";
 import { IS_DEV, devFixtures } from "@modules/unison/devFixtures";
@@ -25,8 +25,12 @@ import type {
   VoteValue,
 } from "./types";
 import { warnUnison } from "@core/logger";
+import { fetchAsListener, noteUnisonKeyRegistered } from "./session";
+import { noteListenerVoted } from "@modules/lyrics/exploration";
 
 // -- Helpers --------------------------
+
+const READ_TIMEOUT_MS = 10000;
 
 interface ApiResult<T> {
   success: boolean;
@@ -102,6 +106,7 @@ async function signedRequest<T>(
     if (needsRegistration) {
       await markKeyRegistered();
     }
+    void noteUnisonKeyRegistered();
 
     const result = await response.json();
     return { success: true, data: result.data as T };
@@ -228,15 +233,9 @@ export async function getSupporters(): Promise<UnisonSupporter[]> {
 export async function getLyricsById(id: number): Promise<ApiResult<UnisonLyricsEntry | null>> {
   if (IS_DEV && devFixtures.has(id)) return devFixtures.lyrics(id);
   try {
-    const headers: Record<string, string> = {};
-    try {
-      const identity = await getIdentity();
-      headers["X-Key-ID"] = identity.keyId;
-    } catch {
-      warnUnison("No identity yet, skipping lyrics personalization");
-    }
-
-    const response = await fetchWithTimeout(`${UNISON_API_BASE_URL}/lyrics/${id}`, { headers });
+    const response = await fetchAsListener(`${UNISON_API_BASE_URL}/lyrics/${id}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+    });
     if (!response.ok) {
       return { success: false, data: null, error: `Fetch failed: ${response.status}` };
     }
@@ -251,16 +250,8 @@ export async function getLyricsById(id: number): Promise<ApiResult<UnisonLyricsE
 
 export async function getLyricsByVideoId(videoId: string): Promise<ApiResult<UnisonLyricsEntry | null>> {
   try {
-    const headers: Record<string, string> = {};
-    try {
-      const identity = await getIdentity();
-      headers["X-Key-ID"] = identity.keyId;
-    } catch {
-      warnUnison("No identity yet, skipping lyrics personalization");
-    }
-
-    const response = await fetchWithTimeout(`${UNISON_API_BASE_URL}/lyrics?v=${encodeURIComponent(videoId)}`, {
-      headers,
+    const response = await fetchAsListener(`${UNISON_API_BASE_URL}/lyrics?v=${encodeURIComponent(videoId)}`, {
+      signal: AbortSignal.timeout(READ_TIMEOUT_MS),
     });
     if (!response.ok) {
       return { success: false, data: null, error: `Fetch failed: ${response.status}` };
@@ -286,7 +277,9 @@ export async function submitLyrics(
 }
 
 export async function castVote(lyricsId: number, vote: VoteValue): Promise<ApiResult<{ message: string } | null>> {
-  return signedRequest<{ message: string } | null>(`/lyrics/${lyricsId}/vote`, "POST", { vote });
+  const result = await signedRequest<{ message: string } | null>(`/lyrics/${lyricsId}/vote`, "POST", { vote });
+  if (result.success) noteListenerVoted();
+  return result;
 }
 
 export async function removeVote(lyricsId: number): Promise<ApiResult<{ message: string } | null>> {
@@ -306,6 +299,53 @@ export async function reportLyrics(
   const data: Record<string, unknown> = { reason };
   if (details) data.details = details;
   return signedRequest<{ message: string } | null>(`/lyrics/${lyricsId}/report`, "POST", data);
+}
+
+// -- Provider entries --------------------------
+
+/** A lyric from any source, identified by its fingerprint on a video, as the vote routes take it. */
+export interface ProviderEntryRef {
+  videoId: string;
+  fingerprint: string;
+  provider: string;
+  syncType: SyncType;
+  lineCount: number;
+}
+
+export const PROVIDER_REPORT_REASONS = ["wrong_song", "bad_sync", "other"] as const;
+export type ProviderReportReason = (typeof PROVIDER_REPORT_REASONS)[number];
+
+interface ProviderVoteResponse {
+  message: string;
+  counted?: boolean;
+  /** When a held vote starts to count, in Unix seconds. */
+  countsAt?: number;
+}
+
+export async function voteOnProviderEntry(
+  entry: ProviderEntryRef,
+  vote: VoteValue
+): Promise<ApiResult<ProviderVoteResponse | null>> {
+  return signedRequest<ProviderVoteResponse | null>("/provider-entries/vote", "POST", { ...entry, vote });
+}
+
+export async function removeProviderEntryVote(
+  entry: ProviderEntryRef
+): Promise<ApiResult<ProviderVoteResponse | null>> {
+  return signedRequest<ProviderVoteResponse | null>("/provider-entries/vote", "DELETE", {
+    videoId: entry.videoId,
+    fingerprint: entry.fingerprint,
+  });
+}
+
+export async function reportProviderEntry(
+  entry: ProviderEntryRef,
+  reason: ProviderReportReason,
+  details?: string
+): Promise<ApiResult<{ message: string } | null>> {
+  const data: Record<string, unknown> = { ...entry, reason };
+  if (details) data.details = details;
+  return signedRequest<{ message: string } | null>("/provider-entries/report", "POST", data);
 }
 
 export async function requestLyrics(request: UnisonLyricsRequest): Promise<ApiResult<UnisonRequestSuccess | null>> {

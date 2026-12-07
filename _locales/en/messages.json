@@ -3053,5 +3053,29 @@
   "options_display_videoQualityApplyHint": {
     "message": "Higher-resolution playback changes apply to the next video or after refreshing. Preferred quality uses the closest available lower resolution.",
     "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
+  },
+  "lyrics_providerVote_title": {
+    "message": "Rate these lyrics",
+    "description": "Heading on the footer card for voting on lyrics from a source other than Unison"
+  },
+  "lyrics_providerVote_hint": {
+    "message": "Your votes help rank lyric sources for everyone",
+    "description": "Short line under the vote card heading, explaining that votes decide which source is shown"
+  },
+  "lyrics_explore_trying": {
+    "message": "Trying a different source",
+    "description": "Shown under the lyrics when they come from a source being tried out instead of the top-ranked one"
+  },
+  "lyrics_explore_switchBack": {
+    "message": "Switch back",
+    "description": "Button that returns from a source being tried out to the top-ranked lyrics"
+  },
+  "options_sources_rankedSelection": {
+    "message": "Community-ranked sources",
+    "description": "Experimental toggle: pick lyrics by community votes instead of the source order"
+  },
+  "options_sources_rankedSelectionHint": {
+    "message": "Experimental. Shows the lyrics the community ranks highest instead of following your source order.",
+    "description": "Hint under the community-ranked sources toggle"
   }
 }

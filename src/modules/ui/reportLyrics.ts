@@ -1,6 +1,11 @@
 import { MODAL_CLASS, MODAL_OVERLAY_CLASS, REPORT_MODAL } from "@/core/constants";
 import { t } from "@/core/i18n";
-import { report, UnisonReportReason } from "../lyrics/providers/unison";
+
+/** What is being reported: the reasons offered, and how a report is sent. */
+interface ReportTarget {
+  reasons: readonly string[];
+  submit: (reason: string, details?: string) => Promise<{ ok: boolean; status: number }>;
+}
 
 let selected: string | null = null;
 let isClosing = false;
@@ -64,9 +69,9 @@ function addRadioCheckbox(modal: HTMLElement, id: string, text: string) {
   modal.appendChild(radioCheckbox);
 }
 
-export function showReportModal(lyricsId: number) {
+export function showReportModal(target: ReportTarget) {
   const app = document.querySelector("ytmusic-app");
-  if (!app || typeof lyricsId !== "number" || document.getElementsByClassName(MODAL_OVERLAY_CLASS).length > 0) {
+  if (!app || document.getElementsByClassName(MODAL_OVERLAY_CLASS).length > 0) {
     return;
   }
 
@@ -116,7 +121,7 @@ export function showReportModal(lyricsId: number) {
   info.textContent = t("report_lyrics_info");
   modal.appendChild(info);
 
-  Object.values(UnisonReportReason).forEach(reason => addRadioCheckbox(modal, reason, t(`report_lyrics_${reason}`)));
+  target.reasons.forEach(reason => addRadioCheckbox(modal, reason, t(`report_lyrics_${reason}`)));
 
   const detailInput = document.createElement("input");
   detailInput.type = "text";
@@ -143,7 +148,7 @@ export function showReportModal(lyricsId: number) {
       });
     });
     info.textContent = t("report_lyrics_reporting");
-    const res = await report(lyricsId, selected, detailInput.value);
+    const res = await target.submit(selected, detailInput.value);
     if (res.ok) {
       info.textContent = t("report_lyrics_success");
       selected = null;

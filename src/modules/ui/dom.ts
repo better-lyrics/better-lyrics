@@ -57,10 +57,27 @@ import { sealMarks } from "@modules/unison/gamification";
 import { closeEditorCredit, createEditorCredit } from "@modules/unison/editorCredit";
 import { appendInlineProfile, buildSeal, profileUrl } from "@modules/unison/gamificationRender";
 import type { UnisonLyricsRequest } from "@modules/unison/types";
-import { requestLyrics } from "@modules/unison/unisonApi";
 import { reflow, toMs } from "@braccato/core/util";
 import { generatePetName } from "@/core/keyIdentity";
-import { byId, deleteVote, type UnisonData, vote } from "../lyrics/providers/unison";
+import { byId, deleteVote, report, type UnisonData, UnisonReportReason, vote } from "../lyrics/providers/unison";
+import { noteListenerVoted } from "@modules/lyrics/exploration";
+import {
+  currentRanking,
+  fetchRanking,
+  findEntry,
+  notifyListenerVote,
+  onRankingChanged,
+  rankingRequestedAt,
+} from "@modules/lyrics/ranking";
+import {
+  PROVIDER_REPORT_REASONS,
+  type ProviderEntryRef,
+  type ProviderReportReason,
+  removeProviderEntryVote,
+  reportProviderEntry,
+  requestLyrics,
+  voteOnProviderEntry,
+} from "@modules/unison/unisonApi";
 import { buildControlsSegment, buildSourceSlot, closeSourceMenu } from "./lyricsDock/controls";
 import { parseSvgString, syncTypeColors, syncTypeIcons } from "./lyricsDock/icons";
 import { loadSavedOffset } from "./lyricsDock/offset";
@@ -368,7 +385,8 @@ export function addFooter(
   videoId?: string,
   unisonData?: UnisonData,
   showRequestButton = false,
-  contributors: LyricContributor[] = []
+  contributors: LyricContributor[] = [],
+  providerEntry: ProviderEntryRef | null = null
 ): void {
   if (document.getElementsByClassName(FOOTER_CLASS).length !== 0) {
     document.getElementsByClassName(FOOTER_CLASS)[0].remove();
@@ -421,15 +439,24 @@ export function addFooter(
   }
 
   unmountVotingSegment();
+  clearVoteControls();
+  shownProviderEntry = null;
   if (source === "Unison" && unisonData) {
     AppState.currentUnisonData = unisonData;
-    footer.appendChild(createUnisonFooterCard(unisonData));
-    if (AppState.isControlsDockEnabled) {
-      mountVotingSegment(unisonData);
-    }
+    currentVoteTarget = unisonVoteTarget(unisonData, providerKey ?? null, videoId ?? null);
+    footer.appendChild(createUnisonFooterCard(unisonData, currentVoteTarget));
   } else {
     AppState.currentUnisonData = null;
+    currentVoteTarget = null;
+    shownProviderEntry = providerEntry;
+    watchProviderRankings();
+    if (providerEntry && currentRanking(providerEntry.videoId)?.voting) {
+      currentVoteTarget = providerVoteTarget(providerEntry);
+      footer.appendChild(createProviderVoteCard(currentVoteTarget));
+    }
   }
+  if (explorationNotice) footer.appendChild(createExplorationNotice(explorationNotice));
+  if (currentVoteTarget && AppState.isControlsDockEnabled) mountVotingSegment();
 
   updateNoLyricsSuppression();
 }
@@ -440,6 +467,224 @@ const unisonControlsRegistry = {
   scoreLineRefs: [] as ScoreLineRefs[],
   editorCredits: [] as EditorCreditSlot[],
 };
+
+// -- Vote targets --------------------------
+// What the footer card and the dock's voting segment vote on: the shown Unison lyric through its
+// lyric routes, or any other source's fingerprint through the provider-entry routes.
+
+interface VoteState {
+  vote: 1 | -1 | null;
+  score: number;
+  votes: number;
+}
+
+interface VoteTarget {
+  state: () => VoteState;
+  setVote: (vote: 1 | -1 | null) => void;
+  /** Sends the vote; false when it did not go through. */
+  cast: (vote: 1 | -1) => Promise<boolean>;
+  clear: () => Promise<boolean>;
+  /** Reads back the server's view of the vote and score; false when that failed. */
+  sync: () => Promise<boolean>;
+  report: () => void;
+  /** The vote went through. */
+  onVoted: (vote: 1 | -1 | null) => void;
+  /** Re-reads the state after the ranking changed underneath. */
+  refresh?: () => void;
+}
+
+let currentVoteTarget: VoteTarget | null = null;
+let shownProviderEntry: ProviderEntryRef | null = null;
+
+function unisonVoteTarget(unisonData: UnisonData, providerKey: string | null, videoId: string | null): VoteTarget {
+  return {
+    state: () => ({ vote: unisonData.vote, score: unisonData.effectiveScore, votes: unisonData.votes }),
+    setVote: value => {
+      unisonData.vote = value;
+    },
+    cast: async value => {
+      const res = await vote(unisonData.lyricsId, value === 1);
+      return res.ok || res.status === 409;
+    },
+    clear: async () => {
+      const res = await deleteVote(unisonData.lyricsId);
+      return res.ok || res.status === 404;
+    },
+    sync: async () => {
+      const data = await byId(unisonData.lyricsId);
+      if (!data) return false;
+      unisonData.effectiveScore = data.effectiveScore;
+      unisonData.votes = data.voteCount;
+      unisonData.vote = data.userVote;
+      return true;
+    },
+    report: () =>
+      showReportModal({
+        reasons: Object.values(UnisonReportReason),
+        submit: (reason, details) => report(unisonData.lyricsId, reason, details),
+      }),
+    onVoted: value => {
+      noteListenerVoted();
+      if (videoId) notifyListenerVote({ videoId, providerKey, fingerprint: null, vote: value });
+    },
+  };
+}
+
+/**
+ * Votes cast here, by video and fingerprint, oldest first. A ranking requested before one of them,
+ * or one that does not say how this listener voted, still carries the old vote, so the local one wins
+ * until a ranking requested after it says otherwise.
+ */
+const localProviderVotes = new Map<string, { vote: 1 | -1 | null; at: number }>();
+const MAX_LOCAL_PROVIDER_VOTES = 200;
+
+function rememberProviderVote(key: string, vote: 1 | -1 | null): void {
+  localProviderVotes.delete(key);
+  localProviderVotes.set(key, { vote, at: Date.now() });
+  if (localProviderVotes.size > MAX_LOCAL_PROVIDER_VOTES) {
+    const oldest = localProviderVotes.keys().next().value;
+    if (oldest !== undefined) localProviderVotes.delete(oldest);
+  }
+}
+
+function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
+  const localKey = `${entry.videoId}:${entry.fingerprint}`;
+  const knownVote = (fromServer: 1 | -1 | null | undefined): 1 | -1 | null | undefined => {
+    const local = localProviderVotes.get(localKey);
+    if (!local) return fromServer;
+    if (fromServer === undefined || (rankingRequestedAt(entry.videoId) ?? 0) < local.at) return local.vote;
+    localProviderVotes.delete(localKey);
+    return fromServer;
+  };
+  const fromRanking = (): VoteState => {
+    const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint, entry.syncType);
+    return {
+      vote: knownVote(ranked?.userVote) ?? null,
+      score: ranked?.effectiveScore ?? 0,
+      votes: ranked?.voteCount ?? 0,
+    };
+  };
+  const state = fromRanking();
+  return {
+    state: () => state,
+    setVote: value => {
+      state.vote = value;
+    },
+    cast: async value => {
+      const res = await voteOnProviderEntry(entry, value);
+      const ok = res.success || res.status === 409;
+      if (ok) rememberProviderVote(localKey, value);
+      return ok;
+    },
+    clear: async () => {
+      const res = await removeProviderEntryVote(entry);
+      const ok = res.success || res.status === 404;
+      if (ok) rememberProviderVote(localKey, null);
+      return ok;
+    },
+    sync: async () => {
+      // The vote went through; a vote held back (a new key, or past the downvote budget) changes no
+      // score yet, so only the score and count are read back. A lookup already on its way was asked
+      // before the vote, so a new one is made after it.
+      await fetchRanking(entry.videoId, true);
+      const ranked = fromRanking();
+      state.score = ranked.score;
+      state.votes = ranked.votes;
+      return true;
+    },
+    refresh: () => {
+      const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint, entry.syncType);
+      if (!ranked) return;
+      Object.assign(state, { score: ranked.effectiveScore, votes: ranked.voteCount });
+      const vote = knownVote(ranked.userVote);
+      if (vote !== undefined) state.vote = vote;
+    },
+    report: () =>
+      showReportModal({
+        reasons: PROVIDER_REPORT_REASONS,
+        submit: async (reason, details) => {
+          const res = await reportProviderEntry(entry, reason as ProviderReportReason, details);
+          return { ok: res.success, status: res.status ?? 0 };
+        },
+      }),
+    onVoted: value => {
+      noteListenerVoted();
+      notifyListenerVote({
+        videoId: entry.videoId,
+        providerKey: entry.provider,
+        fingerprint: entry.fingerprint,
+        vote: value,
+      });
+    },
+  };
+}
+
+let providerRankingWatch: (() => void) | null = null;
+
+/** Shows, hides or repaints the provider vote controls when the shown video's ranking changes. */
+function watchProviderRankings(): void {
+  if (providerRankingWatch) return;
+  providerRankingWatch = onRankingChanged((videoId, ranking) => {
+    const entry = shownProviderEntry;
+    if (!entry || entry.videoId !== videoId) return;
+    const footer = document.getElementsByClassName(FOOTER_CLASS)[0];
+    const card = footer?.querySelector(`.${FOOTER_CLASS}__provider-vote`);
+    if (ranking.voting === !!card) {
+      if (card && currentVoteTarget?.refresh) {
+        currentVoteTarget.refresh();
+        paintVoteControls(currentVoteTarget.state());
+      }
+      return;
+    }
+    unmountVotingSegment();
+    clearVoteControls();
+    card?.remove();
+    currentVoteTarget = null;
+    if (!ranking.voting || !footer) {
+      updateNoLyricsSuppression();
+      return;
+    }
+    currentVoteTarget = providerVoteTarget(entry);
+    const notice = footer.querySelector(`.${FOOTER_CLASS}__explore`);
+    footer.insertBefore(createProviderVoteCard(currentVoteTarget), notice);
+    if (AppState.isControlsDockEnabled) mountVotingSegment();
+    updateNoLyricsSuppression();
+  });
+}
+
+// -- Exploration notice --------------------------
+
+interface ExplorationNotice {
+  onSwitchBack: () => void;
+}
+
+let explorationNotice: ExplorationNotice | null = null;
+
+/** Set before lyrics are shown: whether they are an exploration challenger, with its way back. */
+export function setExplorationNotice(notice: ExplorationNotice | null): void {
+  explorationNotice = notice;
+  // One already on screen belongs to an earlier play, whose "Switch back" no longer does anything.
+  if (!notice) document.querySelector(`.${FOOTER_CLASS}__explore`)?.remove();
+}
+
+function createExplorationNotice(notice: ExplorationNotice): HTMLElement {
+  const container = document.createElement("div");
+  container.className = `${FOOTER_CLASS}__container ${FOOTER_CLASS}__explore`;
+  container.setAttribute("role", "status");
+  const label = document.createElement("span");
+  label.textContent = t("lyrics_explore_trying");
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `${FOOTER_CLASS}__explore-back`;
+  button.textContent = t("lyrics_explore_switchBack");
+  button.addEventListener("click", event => {
+    event.stopPropagation();
+    button.disabled = true;
+    notice.onSwitchBack();
+  });
+  container.append(label, button);
+  return container;
+}
 
 let unisonDockObserver: IntersectionObserver | null = null;
 let layoutAttrObserver: MutationObserver | null = null;
@@ -539,88 +784,130 @@ function setDockSuppression(reason: DockSuppressionReason, suppressed: boolean):
 export function refreshShownUnisonData(unisonData: UnisonData): void {
   if (AppState.currentUnisonData?.lyricsId !== unisonData.lyricsId) return;
   if (AppState.currentUnisonData !== unisonData) Object.assign(AppState.currentUnisonData, unisonData);
-  refreshUnisonControls(AppState.currentUnisonData);
+  if (currentVoteTarget) paintVoteControls(currentVoteTarget.state());
   for (const slot of unisonControlsRegistry.editorCredits) showEditorCredit(slot, AppState.currentUnisonData.editors);
 }
 
-function refreshUnisonControls(unisonData: UnisonData): void {
+function paintVoteControls(state: VoteState): void {
   for (const btn of unisonControlsRegistry.upvotes) {
-    btn.classList.toggle(VOTE_ACTIVE_CLASS, unisonData.vote === 1);
+    btn.classList.toggle(VOTE_ACTIVE_CLASS, state.vote === 1);
+    btn.setAttribute("aria-pressed", String(state.vote === 1));
   }
   for (const btn of unisonControlsRegistry.downvotes) {
-    btn.classList.toggle(VOTE_ACTIVE_CLASS, unisonData.vote === -1);
+    btn.classList.toggle(VOTE_ACTIVE_CLASS, state.vote === -1);
+    btn.setAttribute("aria-pressed", String(state.vote === -1));
   }
   for (const refs of unisonControlsRegistry.scoreLineRefs) {
-    setScoreLine(refs, unisonData.effectiveScore, unisonData.votes);
+    setScoreLine(refs, state.score, state.votes);
   }
 }
 
-function clearUnisonControlsRegistry(): void {
+function clearVoteControls(): void {
   unisonControlsRegistry.upvotes.length = 0;
   unisonControlsRegistry.downvotes.length = 0;
   unisonControlsRegistry.scoreLineRefs.length = 0;
   unisonControlsRegistry.editorCredits.length = 0;
 }
 
-type VoteUpdateData = NonNullable<Awaited<ReturnType<typeof byId>>>;
-
-function applyServerVoteData(unisonData: UnisonData, data: VoteUpdateData): void {
-  unisonData.effectiveScore = data.effectiveScore;
-  unisonData.votes = data.voteCount;
-  unisonData.vote = data.userVote;
-  refreshUnisonControls(unisonData);
+/** Paints a target's state, unless the lyrics moved on to another source while a request ran. */
+function paintIfShown(target: VoteTarget): void {
+  if (currentVoteTarget === target) paintVoteControls(target.state());
 }
 
-function setOptimisticVote(unisonData: UnisonData, value: 1 | -1 | null): void {
-  unisonData.vote = value;
-  refreshUnisonControls(unisonData);
+function setOptimisticVote(target: VoteTarget, value: 1 | -1 | null): void {
+  target.setVote(value);
+  paintIfShown(target);
 }
 
-function buildUnisonVoteButton(unisonData: UnisonData, voteValue: 1 | -1): HTMLButtonElement {
+function buildVoteButton(target: VoteTarget, voteValue: 1 | -1): HTMLButtonElement {
   const btn = document.createElement("button");
+  btn.type = "button";
   btn.className = `${FOOTER_CLASS}__vote`;
+  const label = t(voteValue === 1 ? "unison_upvote" : "unison_downvote");
+  btn.setAttribute("aria-label", label);
+  btn.title = label;
 
   appendIconTo(btn, voteValue === 1 ? voteIcons.upvote : voteIcons.downvote);
-  if (unisonData.vote === voteValue) btn.classList.add(VOTE_ACTIVE_CLASS);
+  const isActive = target.state().vote === voteValue;
+  btn.classList.toggle(VOTE_ACTIVE_CLASS, isActive);
+  btn.setAttribute("aria-pressed", String(isActive));
 
   const registry = voteValue === 1 ? unisonControlsRegistry.upvotes : unisonControlsRegistry.downvotes;
   registry.push(btn);
 
   btn.addEventListener("click", async e => {
     e.stopPropagation();
-    const wasActive = unisonData.vote === voteValue;
+    const wasActive = target.state().vote === voteValue;
 
     if (wasActive) {
-      setOptimisticVote(unisonData, null);
-      const res = await deleteVote(unisonData.lyricsId);
-      if (!res.ok && res.status !== 404) {
-        setOptimisticVote(unisonData, voteValue);
+      setOptimisticVote(target, null);
+      if (!(await target.clear())) {
+        setOptimisticVote(target, voteValue);
         return;
       }
-      const data = await byId(unisonData.lyricsId);
-      if (data) applyServerVoteData(unisonData, data);
+      await target.sync();
+      paintIfShown(target);
+      target.onVoted(null);
       return;
     }
 
-    const prevVote = unisonData.vote;
-    setOptimisticVote(unisonData, voteValue);
-    const res = await vote(unisonData.lyricsId, voteValue === 1);
-    if (!res.ok && res.status !== 409) {
-      setOptimisticVote(unisonData, prevVote);
+    const prevVote = target.state().vote;
+    setOptimisticVote(target, voteValue);
+    if (!(await target.cast(voteValue)) || !(await target.sync())) {
+      setOptimisticVote(target, prevVote);
       return;
     }
-    const data = await byId(unisonData.lyricsId);
-    if (!data) {
-      setOptimisticVote(unisonData, prevVote);
-      return;
-    }
-    applyServerVoteData(unisonData, data);
+    paintIfShown(target);
+    target.onVoted(voteValue);
   });
 
   return btn;
 }
 
-function createUnisonFooterCard(unisonData: UnisonData): HTMLElement {
+function buildVoteActions(target: VoteTarget): HTMLElement {
+  const actionsBlock = document.createElement("div");
+  actionsBlock.className = `${FOOTER_CLASS}__unison-actions-block`;
+
+  const actionRow = document.createElement("div");
+  actionRow.className = `${FOOTER_CLASS}__unison-actions`;
+  actionRow.append(buildVoteButton(target, 1), buildVoteButton(target, -1), createReportButton(target));
+
+  const { scoreLine, scoreLineRefs } = createScoreLine();
+  unisonControlsRegistry.scoreLineRefs.push(scoreLineRefs);
+  const state = target.state();
+  setScoreLine(scoreLineRefs, state.score, state.votes);
+
+  actionsBlock.append(actionRow, scoreLine);
+  return actionsBlock;
+}
+
+/** The vote card for a source other than Unison: what the vote is about, then the same controls. */
+function createProviderVoteCard(target: VoteTarget): HTMLElement {
+  const container = document.createElement("div");
+  container.className = `${FOOTER_CLASS}__unison ${FOOTER_CLASS}__provider-vote`;
+
+  const card = document.createElement("div");
+  card.className = `${FOOTER_CLASS}__container ${FOOTER_CLASS}__unison-card ${FOOTER_CLASS}__provider-vote-card`;
+
+  const intro = document.createElement("div");
+  intro.className = `${FOOTER_CLASS}__unison-author`;
+  const title = document.createElement("span");
+  title.className = `${FOOTER_CLASS}__author-name`;
+  title.textContent = t("lyrics_providerVote_title");
+  const hint = document.createElement("span");
+  hint.className = `${FOOTER_CLASS}__unison-author-label`;
+  hint.textContent = t("lyrics_providerVote_hint");
+  intro.append(title, hint);
+
+  const divider = document.createElement("div");
+  divider.className = `${FOOTER_CLASS}__unison-divider`;
+
+  card.append(intro, divider, buildVoteActions(target));
+  container.appendChild(card);
+  return container;
+}
+
+function createUnisonFooterCard(unisonData: UnisonData, target: VoteTarget): HTMLElement {
   const unisonContainer = document.createElement("div");
   unisonContainer.className = `${FOOTER_CLASS}__unison`;
 
@@ -634,29 +921,7 @@ function createUnisonFooterCard(unisonData: UnisonData): HTMLElement {
     unisonCard.appendChild(divider);
   }
 
-  const actionsBlock = document.createElement("div");
-  actionsBlock.className = `${FOOTER_CLASS}__unison-actions-block`;
-
-  const actionRow = document.createElement("div");
-  actionRow.className = `${FOOTER_CLASS}__unison-actions`;
-
-  const unisonUpvote = buildUnisonVoteButton(unisonData, 1);
-  const unisonDownvote = buildUnisonVoteButton(unisonData, -1);
-
-  const { scoreLine, scoreLineRefs } = createScoreLine();
-  unisonControlsRegistry.scoreLineRefs.push(scoreLineRefs);
-  setScoreLine(scoreLineRefs, unisonData.effectiveScore, unisonData.votes);
-
-  const unisonReport = createReportButton(unisonData.lyricsId);
-
-  actionRow.appendChild(unisonUpvote);
-  actionRow.appendChild(unisonDownvote);
-  actionRow.appendChild(unisonReport);
-
-  actionsBlock.appendChild(actionRow);
-  actionsBlock.appendChild(scoreLine);
-
-  unisonCard.appendChild(actionsBlock);
+  unisonCard.appendChild(buildVoteActions(target));
   unisonContainer.appendChild(unisonCard);
 
   unisonContainer.addEventListener("click", e => {
@@ -964,7 +1229,10 @@ export function refreshDockSources(): void {
   }, DOCK_FX_MS + 40);
 }
 
-export function mountVotingSegment(unisonData: UnisonData): void {
+/** Mounts the dock's voting segment for whatever the footer card votes on, if anything. */
+export function mountVotingSegment(): void {
+  const target = currentVoteTarget;
+  if (!target) return;
   const inner = document.querySelector(`.${DOCK_CLASS}__inner`);
   if (!inner) return;
   if (inner.querySelector(`.${DOCK_CLASS}__voting`)) return;
@@ -974,9 +1242,9 @@ export function mountVotingSegment(unisonData: UnisonData): void {
   const divider = document.createElement("span");
   divider.className = `${DOCK_CLASS}__divider`;
   segment.appendChild(divider);
-  segment.appendChild(buildUnisonVoteButton(unisonData, 1));
-  segment.appendChild(buildUnisonVoteButton(unisonData, -1));
-  segment.appendChild(createReportButton(unisonData.lyricsId));
+  segment.appendChild(buildVoteButton(target, 1));
+  segment.appendChild(buildVoteButton(target, -1));
+  segment.appendChild(createReportButton(target));
   inner.appendChild(segment);
   animateDockEnter(segment);
 
@@ -1091,12 +1359,16 @@ function createScoreLine(): { scoreLine: HTMLElement; scoreLineRefs: ScoreLineRe
   return { scoreLine, scoreLineRefs: { scoreNum, scoreLabel, voteNum, voteLabel } };
 }
 
-function createReportButton(lyricsId: number): HTMLButtonElement {
+function createReportButton(target: VoteTarget): HTMLButtonElement {
   const button = document.createElement("button");
+  button.type = "button";
   button.className = `${FOOTER_CLASS}__vote`;
+  const label = t("unison_report");
+  button.setAttribute("aria-label", label);
+  button.title = label;
   button.addEventListener("click", e => {
     e.stopPropagation();
-    showReportModal(lyricsId);
+    target.report();
   });
 
   appendIconTo(button, voteIcons.report);
@@ -1711,7 +1983,9 @@ export function cleanup(keepView = false): void {
   // provider switch or toggle never tears it out of the DOM. It is removed only when
   // there are no lyrics (addNoLyricsButton) or the dock setting is disabled.
   unmountVotingSegment();
-  clearUnisonControlsRegistry();
+  clearVoteControls();
+  currentVoteTarget = null;
+  shownProviderEntry = null;
   AppState.currentUnisonData = null;
 
   // Lyrics swapped into a view that stays keep its autoscroll paused, and so need the button.

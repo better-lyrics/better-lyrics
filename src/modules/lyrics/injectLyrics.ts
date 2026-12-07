@@ -12,6 +12,7 @@ import { AppState } from "@core/appState";
 import { t } from "@core/i18n";
 import type { LyricSourceResultWithMeta } from "@modules/lyrics/lyrics";
 import type { LyricContributor, LyricPart } from "@modules/lyrics/providers/shared";
+import type { ProviderEntryRef } from "@modules/unison/unisonApi";
 import { createScriptClassifier, type ScriptClassifier } from "@modules/lyrics/nonLatinScript";
 import {
   getRomanizationFromCache,
@@ -255,7 +256,8 @@ function injectLyrics(
       data.videoId,
       unisonData,
       syncType === "none",
-      data.contributors
+      data.contributors,
+      providerEntryFor(data)
     );
   } else {
     addNoLyricsButton(data.song, data.artist, data.album, data.duration, data.videoId);
@@ -270,6 +272,19 @@ function injectLyrics(
   }
 
   AppState.areLyricsLoaded = true;
+}
+
+/** The shown lyrics as a provider entry people can vote on, when they are fingerprinted. */
+function providerEntryFor(data: LyricSourceResultWithMeta): ProviderEntryRef | null {
+  const fingerprint = data.fingerprint;
+  if (!fingerprint || !data.providerKey || !data.videoId) return null;
+  return {
+    videoId: data.videoId,
+    fingerprint: fingerprint.id,
+    provider: data.providerKey,
+    syncType: fingerprint.syncType,
+    lineCount: fingerprint.lineCount,
+  };
 }
 
 /**

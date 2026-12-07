@@ -16,6 +16,13 @@ import {
   shouldStreamUnison,
 } from "@modules/lyrics/providers/unison";
 import { getIdentity } from "@/core/keyIdentity";
+import { getUnisonSession } from "@modules/unison/session";
+import {
+  beginRankingStream,
+  endRankingStream,
+  handleRankingStreamEvent,
+  readRankedSelectionFlag,
+} from "@modules/lyrics/ranking";
 import { errorCore, logCore, warnCore } from "@core/logger";
 
 const JWT_RENEWAL_THRESHOLD_SECONDS = 60 * 60;
@@ -332,18 +339,27 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   const isrc = findIsrc(audioTrackData);
   if (isrc) body.append("isrc", isrc);
   const streamsUnison = await shouldStreamUnison(videoId);
-  if (streamsUnison) {
-    body.append("unison", "1");
+  if (streamsUnison) body.append("unison", "1");
+  // The session makes Unison's answers (lyric and ranking) personal. It goes in the body, never the URL,
+  // and not in a header: a custom header would make this a preflighted CORS request.
+  // Without one, the bare key id still lets Unison serve the listener's own lyric and exploration arm.
+  const session = await getUnisonSession();
+  if (session) {
+    body.append("unisonSession", session);
+  } else {
     const keyId = await getIdentity().then(
       identity => identity.keyId,
       () => null
     );
     if (keyId) body.append("unisonKeyId", keyId);
   }
+  body.append("ranking", "1");
+  if (providerParameters.rankedSelection ?? (await readRankedSelectionFlag())) body.append("explore", "client");
   body.append("token", jwt);
 
   let completedNormally = false;
   if (streamsUnison) beginUnisonStream(videoId);
+  beginRankingStream(videoId);
   try {
     const response = await fetch(CUBEY_LYRICS_API_URL + "v2/lyrics", {
       method: "POST",
@@ -414,6 +430,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
     resolveAllWaiters(videoId);
     activeStreams.delete(videoId);
     if (streamsUnison) endUnisonStream(videoId);
+    endRankingStream(videoId, signal.aborted);
   }
 }
 
@@ -454,6 +471,11 @@ async function processStreamData(event: string, data: any, params: ProviderParam
       if (!sourceMap[key].filled) sourceMap[key].filled = true;
       resolveWaiter(params, key);
     }
+    return;
+  }
+
+  if (event === "ranking") {
+    handleRankingStreamEvent(params.videoId, data);
     return;
   }
 
