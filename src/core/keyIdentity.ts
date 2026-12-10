@@ -997,15 +997,15 @@ export function onDeviceKeyStatusChanged(listener: () => void): () => void {
 
 function isIdentityDevice(value: unknown): value is IdentityDevice {
   if (!value || typeof value !== "object") return false;
-  const d = value as Record<string, unknown>;
-  const time = (v: unknown): boolean => v === null || typeof v === "number";
+  const device = value as Record<string, unknown>;
+  const isTime = (field: unknown): boolean => field === null || typeof field === "number";
   return (
-    typeof d.deviceKeyId === "string" &&
-    (d.kind === "device" || d.kind === "export") &&
-    (d.label === null || typeof d.label === "string") &&
-    typeof d.boundAt === "number" &&
-    time(d.lastUsedAt) &&
-    time(d.revokedAt)
+    typeof device.deviceKeyId === "string" &&
+    (device.kind === "device" || device.kind === "export") &&
+    (device.label === null || typeof device.label === "string") &&
+    typeof device.boundAt === "number" &&
+    isTime(device.lastUsedAt) &&
+    isTime(device.revokedAt)
   );
 }
 

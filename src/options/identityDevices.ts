@@ -147,8 +147,8 @@ function deviceRow(device: IdentityDevice, current: string | null, canRevoke: bo
   const row = document.createElement("li");
   row.className = "ui-row";
 
-  const info = document.createElement("div");
-  info.className = "devices__info";
+  const deviceDetails = document.createElement("div");
+  deviceDetails.className = "devices__info";
   const label = document.createElement("span");
   label.className = "ui-row__label";
   const name = document.createElement("span");
@@ -165,8 +165,8 @@ function deviceRow(device: IdentityDevice, current: string | null, canRevoke: bo
     device.lastUsedAt === null
       ? t("options_devices_added", added)
       : t("options_devices_lastUsed", [added, formatTimeAgo(device.lastUsedAt)]);
-  info.append(label, sub);
-  row.append(info);
+  deviceDetails.append(label, sub);
+  row.append(deviceDetails);
 
   if (canRevoke && device.deviceKeyId !== current) {
     const revoke = document.createElement("button");

@@ -1090,6 +1090,7 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
 .devices__intro, .devices__hint, .devices__status { margin: 0; font-size: var(--font-size-sm); color: var(--text-muted); text-wrap: pretty; }
 .devices__hint { color: var(--text-label); }
 .devices__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.devices__list[hidden] { display: none; }
 .devices__list > .ui-row { padding-block: 10px; border-radius: 0; }
 .devices__list > .ui-row + .ui-row { border-top: 1px solid var(--divider); }
 .devices__list > .ui-row:first-child { padding-top: 0; }
