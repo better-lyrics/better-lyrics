@@ -128,6 +128,7 @@ export async function getStoredKeyId(): Promise<string | null> {
 }
 
 export function getIdentity(): Promise<KeyIdentity> {
+  watchStoredIdentity();
   if (cachedIdentity) return cachedIdentity;
   const pending: Promise<KeyIdentity> = loadOrCreateIdentity().catch(error => {
     if (cachedIdentity === pending) cachedIdentity = null;
@@ -135,6 +136,30 @@ export function getIdentity(): Promise<KeyIdentity> {
   });
   cachedIdentity = pending;
   return pending;
+}
+
+let watchingStoredIdentity = false;
+let lastWrittenKeyId: string | null = null;
+
+/**
+ * Drops this context's cached identity when another context stores a different one, as an import
+ * in the options page does. The background runs every device task, so it must sign with the
+ * identity that is in storage now, not the one it loaded at startup.
+ */
+function watchStoredIdentity(): void {
+  if (watchingStoredIdentity || typeof chrome === "undefined" || !chrome.storage?.onChanged) return;
+  watchingStoredIdentity = true;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = changes[STORAGE_KEY];
+    if (area !== "local" || !change) return;
+    const keyIdOf = (value: unknown): unknown => (value as Partial<KeyIdentity> | undefined)?.keyId;
+    const storedKeyId = keyIdOf(change.newValue);
+    // This context's own writes already updated the cache.
+    if (storedKeyId === keyIdOf(change.oldValue) || storedKeyId === lastWrittenKeyId) return;
+    // Counts as an import here too, so a migration or load already under way gives up its result.
+    importCount++;
+    cachedIdentity = null;
+  });
 }
 
 async function loadOrCreateIdentity(): Promise<KeyIdentity> {
@@ -944,6 +969,7 @@ async function loadFromStorage(): Promise<KeyIdentity | null> {
 }
 
 async function saveToStorage(identity: KeyIdentity): Promise<void> {
+  lastWrittenKeyId = identity.keyId;
   await chrome.storage.local.set({ [STORAGE_KEY]: identity });
 }
 
