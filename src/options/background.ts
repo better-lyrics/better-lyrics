@@ -9,7 +9,7 @@
  */
 
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
-import { maintainIdentity } from "@core/keyIdentity";
+import { initDeviceKeyOwner, maintainIdentity } from "@core/keyIdentity";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
 import {
@@ -181,6 +181,7 @@ chrome.runtime.onMessage.addListener(request => {
   }
 });
 
+initDeviceKeyOwner();
 initBackgroundAuth();
 initIdentityBackupWatcher(error => warnBackground("Identity backup watcher failed:", error));
 initIdentityFileDownloads(error => warnBackground("Identity download failed:", error));
