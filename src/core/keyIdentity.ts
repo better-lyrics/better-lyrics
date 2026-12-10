@@ -290,7 +290,7 @@ async function signWithP256(payload: object, identity: KeyIdentity): Promise<str
  */
 export async function exportIdentity(): Promise<ExportedIdentity> {
   const identity = await getIdentity();
-  const [certificate, exportKey] = await Promise.all([getCertificate(), boundExportKey(identity)]);
+  const [certificate, exportKey] = await Promise.all([getCertificate(), exportKeyFor(identity.keyId)]);
 
   const exportData: IdentityExport = {
     version: 1,
@@ -613,6 +613,7 @@ const DEVICE_TASK_ACTION = "identityDeviceTask";
 type DeviceTask =
   | { task: "migrate"; force: boolean; rebind: boolean }
   | { task: "renew" }
+  | { task: "exportKey"; keyId: string }
   | { task: "dropRevoked"; deviceKeyId: string };
 
 /**
@@ -640,6 +641,8 @@ function runDeviceTask(task: DeviceTask): Promise<unknown> {
       return renewCertificate();
     case "dropRevoked":
       return dropRevokedDevice(task.deviceKeyId);
+    case "exportKey":
+      return exportKeyFor(task.keyId);
   }
 }
 
@@ -890,8 +893,15 @@ async function bindDeviceVia(
 /**
  * This identity's export key, bound and vouched for by this browser's device key. Reuses the stored
  * one, since Unison caps export keys at 3 and binding the same key again is a no-op. Replaces it
- * once if Unison reports it revoked. Null when no export key can be bound right now.
+ * once if Unison reports it revoked. Null when no export key can be bound right now. Runs in the
+ * background like device key tasks, so two pages exporting at once share one key.
  */
+async function exportKeyFor(keyId: string): Promise<ExportKeyState | null> {
+  if (!isDeviceOwner) return relayDeviceTask({ task: "exportKey", keyId }, null);
+  const identity = await getIdentity();
+  return identity.keyId === keyId ? boundExportKey(identity) : null;
+}
+
 async function boundExportKey(identity: KeyIdentity): Promise<ExportKeyState | null> {
   const device = await deviceForSigning(identity);
   if (!device) return null;
