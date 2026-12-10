@@ -1084,6 +1084,20 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
   transition-delay: 0s, 0s, var(--duration-slow);
 }
 
+.device-key-notice .ui-button { flex: none; align-self: center; }
+
+.devices { gap: 12px; }
+.devices__intro, .devices__hint, .devices__status { margin: 0; font-size: var(--font-size-sm); color: var(--text-muted); text-wrap: pretty; }
+.devices__hint { color: var(--text-label); }
+.devices__list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.devices__list[hidden] { display: none; }
+.devices__list > .ui-row { padding-block: 10px; border-radius: 0; }
+.devices__list > .ui-row + .ui-row { border-top: 1px solid var(--divider); }
+.devices__list > .ui-row:first-child { padding-top: 0; }
+.devices__list > .ui-row:last-child { padding-bottom: 0; }
+.devices__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.devices__info { display: flex; flex-direction: column; min-width: 0; }
+
 .gam-panel { margin: 0 calc(var(--card-pad) * -1) calc(var(--card-pad) * -1); }
 .gam-panel .blyrics-gam__stats-row { padding: var(--row-pad) var(--text-inset) var(--text-inset); }
 .gam-panel .blyrics-gam__stats-foot { margin-top: 0; padding: 12px var(--text-inset); border-top-color: var(--divider-strong); }

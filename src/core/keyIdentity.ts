@@ -77,6 +77,8 @@ interface MigrationHold {
   failures: number;
   retryAt: number;
   revoked?: boolean;
+  /** Unison's error code when it refused the last binding; absent after network or server failures. */
+  code?: string;
 }
 
 type BindOutcome =
@@ -746,7 +748,8 @@ async function runMigration(force: boolean, rebind: boolean): Promise<number | n
   const delay =
     outcome.kind === "transient" ? Math.min(RETRY_BASE_MS * 4 ** (failures - 1), RETRY_MAX_MS) : REJECTED_RETRY_MS;
   const retryAt = Date.now() + delay;
-  await saveHold({ keyId: identity.keyId, failures, retryAt });
+  const code = outcome.kind === "rejected" ? (outcome.code ?? `HTTP_${outcome.status}`) : undefined;
+  await saveHold({ keyId: identity.keyId, failures, retryAt, code });
   if (outcome.kind === "rejected" && outcome.status !== 404) {
     warnCore(`Device key binding refused (${outcome.code ?? outcome.status}). Staying on the original key for now.`);
   }
@@ -918,6 +921,92 @@ async function loadHold(): Promise<MigrationHold | null> {
 
 async function saveHold(hold: MigrationHold): Promise<void> {
   await chrome.storage.local.set({ [MIGRATION_HOLD_KEY]: hold });
+}
+
+// -- Devices ----------------------------------
+
+export interface IdentityDevice {
+  deviceKeyId: string;
+  kind: "device" | "export";
+  label: string | null;
+  boundAt: number;
+  lastUsedAt: number | null;
+  revokedAt: number | null;
+}
+
+export interface DeviceList {
+  devices: IdentityDevice[];
+  /** This browser's bound device key, or null while it still signs with the original key. */
+  currentDeviceKeyId: string | null;
+}
+
+/** Where this browser's device key stands, for the Identity tab. */
+export type DeviceKeyStatus =
+  | { state: "bound"; deviceKeyId: string }
+  | { state: "pending" }
+  | { state: "revoked" }
+  | { state: "refused"; code: string };
+
+/** The identity's device and export keys, as Unison lists them. */
+export async function listDevices(): Promise<DeviceList> {
+  const response = await fetchSigned("unison", `${UNISON_API_BASE_URL}/identity/devices`, {});
+  if (!response.ok) throw new Error(`Listing devices failed (${(await errorCodeOf(response)) ?? response.status})`);
+  const json: unknown = await response.json();
+  const listed = (json as { data?: { devices?: unknown } } | null)?.data?.devices;
+  const devices = Array.isArray(listed) ? listed.filter(isIdentityDevice) : [];
+  const { keyId } = await getIdentity();
+  return { devices, currentDeviceKeyId: boundDevice(await loadDeviceState(), keyId)?.deviceKeyId ?? null };
+}
+
+/**
+ * Revokes another key of this identity. Unison only takes revocations signed by a bound device key,
+ * so this refuses while the browser still signs with the original key. Resolves to Unison's error
+ * code, or null on success.
+ */
+export async function revokeDevice(deviceKeyId: string): Promise<string | null> {
+  const { keyId } = await getIdentity();
+  if (!boundDevice(await loadDeviceState(), keyId)) return "DEVICE_UNKNOWN";
+  const response = await fetchSigned("unison", `${UNISON_API_BASE_URL}/identity/devices/revoke`, {
+    action: "revoke",
+    target: deviceKeyId,
+  });
+  return response.ok ? null : ((await errorCodeOf(response)) ?? `HTTP_${response.status}`);
+}
+
+export async function getDeviceKeyStatus(): Promise<DeviceKeyStatus> {
+  const { keyId } = await getIdentity();
+  const device = boundDevice(await loadDeviceState(), keyId);
+  if (device) return { state: "bound", deviceKeyId: device.deviceKeyId };
+  const hold = await loadHold();
+  if (hold?.keyId !== keyId) return { state: "pending" };
+  if (hold.revoked) return { state: "revoked" };
+  // A missing route means Unison hasn't shipped device keys yet: nothing for the user to act on.
+  if (hold.code && hold.code !== "HTTP_404") return { state: "refused", code: hold.code };
+  return { state: "pending" };
+}
+
+/** Calls `listener` whenever this browser's identity, device key or migration hold changes. */
+export function onDeviceKeyStatusChanged(listener: () => void): () => void {
+  const watched = [STORAGE_KEY, DEVICE_KEY, MIGRATION_HOLD_KEY];
+  const handle = (changes: Record<string, chrome.storage.StorageChange>, area: string): void => {
+    if (area === "local" && watched.some(key => key in changes)) listener();
+  };
+  chrome.storage.onChanged.addListener(handle);
+  return () => chrome.storage.onChanged.removeListener(handle);
+}
+
+function isIdentityDevice(value: unknown): value is IdentityDevice {
+  if (!value || typeof value !== "object") return false;
+  const device = value as Record<string, unknown>;
+  const isTime = (field: unknown): boolean => field === null || typeof field === "number";
+  return (
+    typeof device.deviceKeyId === "string" &&
+    (device.kind === "device" || device.kind === "export") &&
+    (device.label === null || typeof device.label === "string") &&
+    typeof device.boundAt === "number" &&
+    isTime(device.lastUsedAt) &&
+    isTime(device.revokedAt)
+  );
 }
 
 // -- Private Helpers --------------------------

@@ -47,6 +47,7 @@ import type Sortable from "sortablejs";
 import { initializeThemes } from "@/options/editor/themesUi";
 import { openEditCSS, openOptions } from "@/options/editor/ui/dom";
 import { showModal } from "@/options/editor/ui/feedback";
+import { initIdentityDevices } from "@/options/identityDevices";
 import { initStoreUI, setupYourThemesButton } from "@/options/store/store";
 import { checkForStableRelease } from "@/options/updateNotice";
 import { errorCore, warnCore } from "@core/logger";
@@ -860,6 +861,7 @@ async function initIdentityUI(): Promise<void> {
 
   void renderOwnIdentityStats();
   watchPictureChanges();
+  initIdentityDevices();
 
   chrome.runtime
     .getPlatformInfo()
