@@ -114,6 +114,15 @@ export async function signHybrid(payload: object, device: DeviceKeyMaterial): Pr
   return { ecSignature: bytesToBase64(new Uint8Array(ecSignature)), pqSignature: bytesToBase64(pqSignature) };
 }
 
+/** Whether a P-384 private key verifies against its own public half, as a damaged `d` would not. */
+export async function isEcKeyPair(privateJwk: JsonWebKey): Promise<boolean> {
+  const probe = new TextEncoder().encode("better-lyrics/v2/key-check");
+  const privateKey = await crypto.subtle.importKey("jwk", privateJwk, EC_PARAMS, false, ["sign"]);
+  const publicKey = await crypto.subtle.importKey("jwk", ecPublicJwkOf(privateJwk), EC_PARAMS, false, ["verify"]);
+  const signature = await crypto.subtle.sign(EC_SIGN_PARAMS, privateKey, probe);
+  return crypto.subtle.verify(EC_SIGN_PARAMS, publicKey, signature, probe);
+}
+
 function ecSigningKey(device: DeviceKeyMaterial): Promise<CryptoKey> {
   const cached = ecKeyCache.get(device.deviceKeyId);
   if (cached) return cached;
