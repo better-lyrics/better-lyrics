@@ -154,8 +154,11 @@ function watchStoredIdentity(): void {
     if (area !== "local" || !change) return;
     const keyIdOf = (value: unknown): unknown => (value as Partial<KeyIdentity> | undefined)?.keyId;
     const storedKeyId = keyIdOf(change.newValue);
-    // This context's own writes already updated the cache.
-    if (storedKeyId === keyIdOf(change.oldValue) || storedKeyId === lastWrittenKeyId) return;
+    // This context's own write already updated the cache. The marker is used once, so a later change
+    // back to the same identity from another context still counts.
+    const isOwnWrite = storedKeyId === lastWrittenKeyId;
+    lastWrittenKeyId = null;
+    if (storedKeyId === keyIdOf(change.oldValue) || isOwnWrite) return;
     // Counts as an import here too, so a migration or load already under way gives up its result.
     importCount++;
     cachedIdentity = null;
