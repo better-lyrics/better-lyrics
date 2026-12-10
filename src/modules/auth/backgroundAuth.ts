@@ -1,5 +1,5 @@
 import { AUTH_MESSAGE_TYPES, AUTH_PORT_NAME_PREFIX, BL_AUTH_SITE_PORT_NAME } from "@constants";
-import { signPayload } from "@core/keyIdentity";
+import { signPayloadV1 } from "@core/keyIdentity";
 import { isApproved, pruneExpired, rememberApproval } from "@modules/auth/approvedOrigins";
 import { isAllowedAuthOrigin } from "@modules/auth/partners";
 import { warnAuth } from "@core/logger";
@@ -74,7 +74,7 @@ function resolveSlot(slot: PendingRequest, requestId: string, response: External
 
 async function signFor(request: AuthRequest): Promise<ExternalResponse> {
   try {
-    const signedBody = await signPayload({ origin: request.origin }, { nonce: request.nonce });
+    const signedBody = await signPayloadV1({ origin: request.origin }, { nonce: request.nonce });
     return { ok: true, signedBody };
   } catch (err) {
     warnAuth("sign failed", err);

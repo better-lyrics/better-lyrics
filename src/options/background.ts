@@ -9,6 +9,7 @@
  */
 
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
+import { initDeviceKeyOwner, maintainIdentity } from "@core/keyIdentity";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
 import {
@@ -25,6 +26,7 @@ import { logBackground, warnBackground } from "@core/logger";
 
 const THEME_UPDATE_ALARM = "theme-update-check";
 const UPDATE_INTERVAL_MINUTES = 360; // 6 hours
+const IDENTITY_UPKEEP_ALARM = "identity-device-key";
 
 // -- Symlinked Theme Migration --------------------------
 
@@ -128,7 +130,21 @@ function setupThemeUpdateAlarm(): void {
   });
 }
 
+// -- Identity --------------------------
+
+async function upkeepIdentity(force: boolean): Promise<void> {
+  try {
+    const retryAt = await maintainIdentity(force);
+    if (retryAt !== null) chrome.alarms.create(IDENTITY_UPKEEP_ALARM, { when: retryAt });
+  } catch (err) {
+    warnBackground("Identity upkeep failed:", err);
+  }
+}
+
+// -- Lifecycle --------------------------
+
 chrome.runtime.onInstalled.addListener(async () => {
+  void upkeepIdentity(true);
   setupThemeUpdateAlarm();
   await migrateSymlinkedThemes();
   await resyncAppliedThemeCss();
@@ -136,6 +152,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 });
 
 chrome.runtime.onStartup.addListener(async () => {
+  void upkeepIdentity(false);
   setupThemeUpdateAlarm();
   await migrateSymlinkedThemes();
   await resyncAppliedThemeCss();
@@ -145,6 +162,8 @@ chrome.runtime.onStartup.addListener(async () => {
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === THEME_UPDATE_ALARM) {
     checkAndApplyThemeUpdates();
+  } else if (alarm.name === IDENTITY_UPKEEP_ALARM) {
+    void upkeepIdentity(false);
   }
 });
 
@@ -162,6 +181,7 @@ chrome.runtime.onMessage.addListener(request => {
   }
 });
 
+initDeviceKeyOwner();
 initBackgroundAuth();
 initIdentityBackupWatcher(error => warnBackground("Identity backup watcher failed:", error));
 initIdentityFileDownloads(error => warnBackground("Identity download failed:", error));
