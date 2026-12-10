@@ -13,7 +13,7 @@ import {
   isDeviceKeyMaterial,
   pqPublicKeyOf,
   signHybrid,
-} from "./identityV2";
+} from "@core/identityV2";
 
 // -- Types ------------------------------------
 
@@ -530,15 +530,63 @@ async function retryPlanFor(
 
 let migration: Promise<number | null> | null = null;
 let renewal: Promise<RenewalResult> | null = null;
+let isDeviceOwner = false;
+
+const DEVICE_TASK_ACTION = "identityDeviceTask";
+
+type DeviceTask =
+  | { task: "migrate"; force: boolean; rebind: boolean }
+  | { task: "renew" }
+  | { task: "dropRevoked"; deviceKeyId: string };
+
+/**
+ * Makes this context the only one that creates, binds, renews or drops the device key, and has the
+ * others ask it. Storage has no lock across contexts, so two creating a key at once would each bind
+ * one and keep only the last. Call it from the background.
+ */
+export function initDeviceKeyOwner(): void {
+  isDeviceOwner = true;
+  chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+    if (request?.action !== DEVICE_TASK_ACTION) return false;
+    runDeviceTask(request.task as DeviceTask).then(sendResponse, error => {
+      warnCore("Device key task failed:", error);
+      sendResponse(null);
+    });
+    return true;
+  });
+}
+
+function runDeviceTask(task: DeviceTask): Promise<unknown> {
+  switch (task.task) {
+    case "migrate":
+      return migrateIdentity({ force: task.force, rebind: task.rebind });
+    case "renew":
+      return renewCertificate();
+    case "dropRevoked":
+      return dropRevokedDevice(task.deviceKeyId);
+  }
+}
+
+async function relayDeviceTask<T>(task: DeviceTask, fallback: T): Promise<T> {
+  try {
+    return ((await chrome.runtime.sendMessage({ action: DEVICE_TASK_ACTION, task })) ?? fallback) as T;
+  } catch (error) {
+    warnCore("Device key task could not reach the background:", error);
+    return fallback;
+  }
+}
 
 /**
  * Binds a device key to the P-256 identity if this browser has none yet. Resolves to when the
- * next attempt is due after a network or server failure, or null when there is nothing to retry.
+ * next attempt is due after a failed one, or null when there is nothing to retry.
  * `force` ignores the backoff left by earlier failures, `rebind` binds the current key again.
  */
 function migrateIdentity(options: { force?: boolean; rebind?: boolean } = {}): Promise<number | null> {
+  const force = options.force ?? false;
+  const rebind = options.rebind ?? false;
+  if (!isDeviceOwner) return relayDeviceTask({ task: "migrate", force, rebind }, null);
   if (!migration) {
-    migration = runMigration(options.force ?? false, options.rebind ?? false)
+    migration = runMigration(force, rebind)
       .catch(error => {
         warnCore("Device key migration failed:", error);
         return null;
@@ -564,6 +612,7 @@ export async function maintainIdentity(force: boolean): Promise<number | null> {
  * and "revoked" when Unison reports the key revoked (the key has then been dropped).
  */
 function renewCertificate(): Promise<RenewalResult> {
+  if (!isDeviceOwner) return relayDeviceTask<RenewalResult>({ task: "renew" }, "failed");
   if (!renewal) {
     renewal = runRenewal()
       .catch((error): RenewalResult => {
@@ -579,6 +628,7 @@ function renewCertificate(): Promise<RenewalResult> {
 
 /** Drops a device key Unison reports as revoked and stays on P-256 until an identity is imported. */
 async function dropRevokedDevice(deviceKeyId: string): Promise<void> {
+  if (!isDeviceOwner) return relayDeviceTask({ task: "dropRevoked", deviceKeyId }, undefined);
   const dropped = await queueIdentityCommit(async () => {
     const state = await loadDeviceState();
     if (state?.deviceKeyId !== deviceKeyId) return false;
@@ -643,7 +693,10 @@ async function runMigration(force: boolean, rebind: boolean): Promise<number | n
   if (!rebind && boundDevice(state, identity.keyId)) return null;
 
   const hold = await loadHold();
-  if (hold?.keyId === identity.keyId && (hold.revoked || (!force && Date.now() < hold.retryAt))) return null;
+  if (hold?.keyId === identity.keyId) {
+    if (hold.revoked) return null;
+    if (!force && Date.now() < hold.retryAt) return hold.retryAt;
+  }
 
   let device = state?.keyId === identity.keyId ? state : await storeNewDevice(identity.keyId, null);
   if (!device) return null;
@@ -662,14 +715,14 @@ async function runMigration(force: boolean, rebind: boolean): Promise<number | n
   }
 
   const failures = (hold?.keyId === identity.keyId ? hold.failures : 0) + 1;
-  const transient = outcome.kind === "transient";
-  const delay = transient ? Math.min(RETRY_BASE_MS * 4 ** (failures - 1), RETRY_MAX_MS) : REJECTED_RETRY_MS;
+  const delay =
+    outcome.kind === "transient" ? Math.min(RETRY_BASE_MS * 4 ** (failures - 1), RETRY_MAX_MS) : REJECTED_RETRY_MS;
   const retryAt = Date.now() + delay;
   await saveHold({ keyId: identity.keyId, failures, retryAt });
   if (outcome.kind === "rejected" && outcome.status !== 404) {
     warnCore(`Device key binding refused (${outcome.code ?? outcome.status}). Staying on the original key for now.`);
   }
-  return transient ? retryAt : null;
+  return retryAt;
 }
 
 /** Stores a fresh device key unless another context already stored one for this identity. */
@@ -751,9 +804,14 @@ async function runRenewal(): Promise<RenewalResult> {
       await dropRevokedDevice(device.deviceKeyId);
       return "revoked";
     }
-    if (code === "DEVICE_UNKNOWN") await migrateIdentity({ rebind: true });
-    else warnCore(`Device certificate renewal refused (${code ?? response.status})`);
-    return "failed";
+    if (code !== "DEVICE_UNKNOWN") {
+      warnCore(`Device certificate renewal refused (${code ?? response.status})`);
+      return "failed";
+    }
+    // Unison lost the binding. Binding again issues a fresh certificate, which counts as renewed.
+    await migrateIdentity({ rebind: true });
+    const rebound = boundDevice(await loadDeviceState(), identity.keyId);
+    return rebound && rebound.certificate.cert.issuedAt !== device.certificate.cert.issuedAt ? "renewed" : "failed";
   }
   const certificate = certificateFromResponse(await response.json().catch(() => null));
   if (certificate?.cert.deviceKeyId !== device.deviceKeyId || certificate.cert.keyId !== identity.keyId) {
