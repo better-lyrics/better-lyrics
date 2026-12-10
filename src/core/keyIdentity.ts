@@ -11,6 +11,7 @@ import {
   ecPublicJwkOf,
   generateDeviceKey,
   isDeviceCertificate,
+  isEcKeyPair,
   isDeviceKeyMaterial,
   pqPublicKeyOf,
   signHybrid,
@@ -108,6 +109,16 @@ interface ExportedIdentity {
   json: string;
   /** False when the file only holds the P-256 key, because no export key could be bound. */
   hasExportKey: boolean;
+}
+
+/** Why an identity file was refused. The options page shows each reason in the UI language. */
+export class IdentityFileError extends Error {
+  constructor(
+    readonly reason: "format" | "corrupted",
+    message: string
+  ) {
+    super(message);
+  }
 }
 
 // -- Constants --------------------------------
@@ -301,19 +312,19 @@ export async function importIdentity(json: string): Promise<KeyIdentity> {
   try {
     parsed = JSON.parse(json);
   } catch {
-    throw new Error("Invalid JSON format");
+    throw new IdentityFileError("format", "Invalid JSON format");
   }
 
   if (!isValidIdentityExport(parsed)) {
-    throw new Error("Invalid identity export format");
+    throw new IdentityFileError("format", "Invalid identity export format");
   }
 
   const computedKeyId = await hashPublicKey(parsed.publicKey);
   if (computedKeyId !== parsed.keyId) {
-    throw new Error("Key ID mismatch - file may be corrupted");
+    throw new IdentityFileError("corrupted", "Key ID mismatch - file may be corrupted");
   }
   if (parsed.exportKey && !(await isMatchingKeyMaterial(parsed.exportKey))) {
-    throw new Error("Export key mismatch - file may be corrupted");
+    throw new IdentityFileError("corrupted", "Export key mismatch - file may be corrupted");
   }
 
   const identity: KeyIdentity = {
@@ -968,10 +979,11 @@ async function saveExportKey(state: ExportKeyState): Promise<void> {
   await chrome.storage.local.set({ [EXPORT_KEY]: state });
 }
 
-/** Whether key material from a file is whole and its deviceKeyId matches its keys. */
+/** Whether key material from a file is whole: its keys sign, and its deviceKeyId matches them. */
 async function isMatchingKeyMaterial(key: DeviceKeyMaterial): Promise<boolean> {
   try {
-    return (await deviceKeyIdOf(ecPublicJwkOf(key.ecPrivateJwk), pqPublicKeyOf(key.pqSeed))) === key.deviceKeyId;
+    const deviceKeyId = await deviceKeyIdOf(ecPublicJwkOf(key.ecPrivateJwk), pqPublicKeyOf(key.pqSeed));
+    return deviceKeyId === key.deviceKeyId && (await isEcKeyPair(key.ecPrivateJwk));
   } catch {
     return false;
   }

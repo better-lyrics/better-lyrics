@@ -26,6 +26,7 @@ import {
   getIdentity,
   getLastKnownDisplayName,
   getResolvedProfile,
+  IdentityFileError,
   importIdentity,
   invalidateDisplayName,
 } from "@core/keyIdentity";
@@ -1147,7 +1148,8 @@ async function handleExportIdentity(): Promise<void> {
     if (!exported.hasExportKey) toast.info(t("options_alert_exportWithoutExportKey"));
     if (!(await downloadsGranted)) {
       downloadWithAnchor(content, filename);
-      toast.success(t("options_alert_downloadInitiated"));
+      // A second toast this soon would replace the warning before a screen reader announces it.
+      if (exported.hasExportKey) toast.success(t("options_alert_downloadInitiated"));
       return;
     }
     const request: IdentityFileRequest = { action: DOWNLOAD_IDENTITY_FILE_ACTION, content, filename, keyId };
@@ -1222,8 +1224,9 @@ async function importIdentityFromJson(json: string): Promise<void> {
     toast.success(t("options_alert_importSuccess"));
     closeImportIdentityModal();
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Invalid identity file";
-    toast.error(message);
+    if (!(err instanceof IdentityFileError)) errorCore("Failed to import identity:", err);
+    const corrupted = err instanceof IdentityFileError && err.reason === "corrupted";
+    toast.error(t(corrupted ? "options_alert_importCorrupted" : "options_alert_importInvalid"));
   }
 }
 

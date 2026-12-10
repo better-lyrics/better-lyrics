@@ -621,6 +621,14 @@
     "message": "Identity file download initiated.",
     "description": "Download initiated message"
   },
+  "options_alert_importInvalid": {
+    "message": "This isn't a valid identity file.",
+    "description": "Shown when an imported identity file can't be read or is missing required fields"
+  },
+  "options_alert_importCorrupted": {
+    "message": "This identity file is damaged. Try another copy.",
+    "description": "Shown when an imported identity file's keys don't match each other, so it was likely edited or corrupted"
+  },
   "options_alert_importSuccess": {
     "message": "Identity imported successfully!",
     "description": "Import success message"
