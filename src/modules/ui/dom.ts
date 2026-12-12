@@ -154,10 +154,10 @@ function thumbnailUrlFor(videoId: string): string {
 
 async function resolveArtworkUrl(videoId: string): Promise<string> {
   const sniffed = await getArtworkMetadata(videoId);
-  if (sniffed?.thumbnail?.url) return getHighResImageUrl(sniffed.thumbnail);
+  if (sniffed?.thumbnail?.url) return getHighResImageUrl(sniffed.thumbnail.url);
 
   const ytImg = document.querySelector<HTMLImageElement>("#thumbnail>#img");
-  if (ytImg?.src) return getHighResImageUrl({ url: ytImg.src, width: 0, height: 0 });
+  if (ytImg?.src) return getHighResImageUrl(ytImg.src);
 
   return thumbnailUrlFor(videoId);
 }
@@ -1451,7 +1451,10 @@ function clearLyrics(): void {
   }
 }
 
+let preloadedThumbnail: HTMLImageElement | null = null;
 let albumArtLoadController: AbortController | null = null;
+let lastLoadedThumbnail: ThumbnailElement | null = null;
+let thumbnailWidth: ObserverHandle | null = null;
 
 export function reloadAlbumArt() {
   if (lastLoadedThumbnail) {
@@ -1459,10 +1462,10 @@ export function reloadAlbumArt() {
   }
 }
 
-let lastLoadedThumbnail: ThumbnailElement | null = null;
-let thumbnailWidth: ObserverHandle | null = null;
-
 export function resetThumbnailState(): void {
+  albumArtLoadController?.abort();
+  thumbnailWidth?.destroy();
+  thumbnailWidth = null;
   lastLoadedThumbnail = null;
 }
 
@@ -1483,19 +1486,24 @@ function getContainerSize(): number {
   return containerSizeFor(measureWidth(document.getElementById("thumbnail")) ?? 0);
 }
 
-function getHighResImageUrl(smallThumbnail: ThumbnailElement) {
-  const containerSize = getContainerSize();
-  let url = smallThumbnail.url;
-  if (url && /w\d+-h\d+/.test(url)) {
-    url = url.replace(/w\d+-h\d+/, `w${containerSize}-h${containerSize}`);
-  } else {
-    url = url.replace(/\/(sd|hq|mq)?default\.jpg/, "/maxresdefault.jpg");
-  }
-  return url;
+function getHighResImageUrl(url: string, size = getContainerSize()): string {
+  if (/w\d+-h\d+/.test(url)) return url.replace(/w\d+-h\d+/, `w${size}-h${size}`);
+  return url.replace(/\/(sd|hq|mq)?default\.jpg/, "/maxresdefault.jpg");
+}
+
+function loadThumbnail(url: string): HTMLImageElement {
+  const image = new Image();
+  image.src = url;
+  return image;
+}
+
+export function preloadHighResThumbnail(smallThumbnail: ThumbnailElement): void {
+  preloadedThumbnail = loadThumbnail(getHighResImageUrl(smallThumbnail.url));
 }
 
 export function addThumbnail(smallThumbnail: ThumbnailElement): void {
-  thumbnailWidth?.destroy();
+  resetThumbnailState();
+  lastLoadedThumbnail = smallThumbnail;
 
   let imgElm = document.getElementById("blyrics-img") as HTMLImageElement | undefined;
   if (!imgElm) {
@@ -1509,21 +1517,22 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
   }
 
   const containerSize = getContainerSize();
-  const url = getHighResImageUrl(smallThumbnail);
+  const url = getHighResImageUrl(smallThumbnail.url, containerSize);
+  const ready = [imgElm, preloadedThumbnail]
+    .filter(
+      (image): image is HTMLImageElement =>
+        !!image?.complete && image.naturalWidth > 0 && getHighResImageUrl(image.src, containerSize) === url
+    )
+    .sort((a, b) => b.naturalWidth - a.naturalWidth)[0];
 
-  albumArtLoadController?.abort();
-  const loadController = new AbortController();
-  albumArtLoadController = loadController;
+  const show = (src: string) => {
+    if (imgElm.src !== src) imgElm.src = src;
+    imgElm.classList.remove(HIDDEN_CLASS);
+    setBackgroundImage(src);
+  };
 
-  const proxy = new Image();
-  proxy.src = url;
-
-  const setHighResImage = () => {
-    if (loadController.signal.aborted) return;
-
-    imgElm.src = proxy.src;
-    setBackgroundImage(proxy.src);
-
+  const commit = (src: string) => {
+    show(src);
     if (getContainerSize() !== containerSize) {
       reloadAlbumArt();
       return;
@@ -1533,32 +1542,26 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
       () => document.getElementById("thumbnail"),
       width => {
         if (width === null || containerSizeFor(width) === containerSize) return;
-        thumbnailWidth?.destroy();
-        thumbnailWidth = null;
         reloadAlbumArt();
       }
     );
   };
 
-  if (proxy.complete) {
-    lastLoadedThumbnail = smallThumbnail;
-    setHighResImage();
-  } else {
-    if (lastLoadedThumbnail !== smallThumbnail) {
-      imgElm.src = smallThumbnail.url;
-      imgElm.classList.remove(HIDDEN_CLASS);
-      setBackgroundImage(smallThumbnail.url);
-    }
-
-    lastLoadedThumbnail = smallThumbnail;
-
-    proxy.onload = setHighResImage;
+  if (ready && (ready.src === url || ready.naturalWidth >= containerSize)) {
+    commit(ready.src);
+    return;
   }
-}
 
-export function preloadHighResThumbnail(smallThumbnail: ThumbnailElement) {
-  const proxy = new Image();
-  proxy.src = getHighResImageUrl(smallThumbnail);
+  const proxy =
+    preloadedThumbnail?.src === url && !preloadedThumbnail.complete ? preloadedThumbnail : loadThumbnail(url);
+  if (proxy.complete && proxy.naturalWidth > 0) {
+    commit(proxy.src);
+    return;
+  }
+
+  show(ready && ready.naturalWidth > smallThumbnail.width ? ready.src : smallThumbnail.url);
+  albumArtLoadController = new AbortController();
+  proxy.addEventListener("load", () => commit(proxy.src), { once: true, signal: albumArtLoadController.signal });
 }
 
 export function showYtThumbnail(): void {
