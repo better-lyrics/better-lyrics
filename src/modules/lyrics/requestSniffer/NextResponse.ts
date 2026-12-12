@@ -1,4 +1,9 @@
+export type QueueItem = PlaylistPanelRendererContent | PlaylistPanelContinuationContent;
+
 export interface NextResponse {
+  readonly onResponseReceivedEndpoints?: {
+    queueUpdateCommand?: { inlineContents?: { playlistPanelRenderer?: PlaylistPanelRenderer } };
+  }[];
   readonly responseContext: ResponseContext;
   readonly contents: Contents;
   readonly currentVideoEndpoint?: CurrentVideoEndpointClass;

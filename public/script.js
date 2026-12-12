@@ -4,6 +4,74 @@
  * animation tick across the MAIN/ISOLATED world boundary.
  */
 
+const primaryVideo = item =>
+  item?.playlistPanelVideoRenderer ??
+  item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
+
+// undefined means the queue is still settling. null means there is no next track.
+function findNextQueueItem(queue, videoId) {
+  const index = queue?.getCurrentItemIndex?.();
+  if (!Number.isInteger(index) || index < 0) return undefined;
+  const items = queue.getItems?.();
+  const current = items?.[index];
+  if (!current) return undefined;
+
+  // Playback and the queue can advance on different ticks. Wait for them to agree.
+  if (
+    primaryVideo(current)?.videoId !== videoId &&
+    !current.playlistPanelVideoWrapperRenderer?.counterpart?.some(
+      entry => entry.counterpartRenderer?.playlistPanelVideoRenderer?.videoId === videoId
+    )
+  ) {
+    return undefined;
+  }
+
+  const next = items[index + 1];
+  if (primaryVideo(next)?.videoId) return next;
+
+  // Autoplay suggestions live outside the regular queue.
+  const state = queue.store?.getState?.()?.queue;
+  return state?.autoplay ? (state.automixItems?.[0] ?? null) : null;
+}
+
+const QUEUE_RECHECK_SECONDS = 5;
+const QUEUE_RETRY_MS = 1000;
+const MAX_QUEUE_ATTEMPTS = 3;
+
+export function createQueueReader(getQueue) {
+  let currentVideoId;
+  let wasNearEnd = false;
+  let nextItem = null;
+  let attemptsLeft = 0;
+  let retryAt = 0;
+
+  return (videoId, currentTime, duration, now) => {
+    const nearEnd = duration - currentTime <= QUEUE_RECHECK_SECONDS;
+    // Crossing the threshold again after a backward seek should recheck the queue.
+    if (currentVideoId !== videoId || (nearEnd && !wasNearEnd)) {
+      currentVideoId = videoId;
+      attemptsLeft = MAX_QUEUE_ATTEMPTS;
+      retryAt = 0;
+      nextItem = null;
+    }
+    wasNearEnd = nearEnd;
+    if (!attemptsLeft || now < retryAt) return nextItem;
+
+    attemptsLeft--;
+    retryAt = now + QUEUE_RETRY_MS;
+    try {
+      const item = findNextQueueItem(getQueue(), videoId);
+      if (item !== undefined) {
+        nextItem = item;
+        attemptsLeft = 0;
+      }
+    } catch (error) {
+      console.error("Better Lyrics: Could not read the player queue", error);
+    }
+    return nextItem;
+  };
+}
+
 /**
  * Extension.js content-script entrypoint. The framework mounts this function and
  * calls the returned cleanup before reinjecting an updated build.
@@ -42,6 +110,8 @@ export default function initializePlayerBridge() {
     }
   };
 
+  const readNextQueueItem = createQueueReader(() => document.querySelector("ytmusic-app")?.queue);
+
   const publishPlayerSnapshot = () => {
     const player = observedPlayer;
     if (!player?.isConnected) return;
@@ -72,16 +142,19 @@ export default function initializePlayerBridge() {
       }
 
       const { isPlaying, isBuffering, isSeeking, isUiSeeking } = player.getPlayerStateObject();
+      const currentTime = player.getCurrentTime();
+      const browserTime = Date.now();
       document.dispatchEvent(
         new CustomEvent("blyrics-send-player-time", {
           detail: {
-            currentTime: player.getCurrentTime(),
+            currentTime,
             videoId: video_id,
+            nextQueueItem: readNextQueueItem(video_id, currentTime, duration, browserTime),
             song: title,
             artist: author,
             duration,
             audioTrackData: player.getAudioTrack(),
-            browserTime: Date.now(),
+            browserTime,
             isPlaying,
             playing: isPlaying && !isBuffering && !isSeeking && !isUiSeeking,
             playbackRate: observedVideoElement?.playbackRate ?? 1,

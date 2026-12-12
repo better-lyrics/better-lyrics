@@ -100,15 +100,15 @@ export default function initializeRequestInterceptor() {
   }
 
   /**
-   * Re-fetches a /next request forcing the English locale so the request sniffer reads
+   * Re-fetches a queue metadata request forcing the English locale so the request sniffer reads
    * canonical (non-localized) artist and album names. Reuses the page's auth via originalFetch.
    *
-   * @param {string} url - Original /next request URL
+   * @param {string} url - Original request URL
    * @param {string} requestBodyText - Original request body (JSON string)
    * @param {Headers} headers - Original request headers
-   * @returns {Promise<object>} Parsed English /next response
+   * @returns {Promise<object>} Parsed English response
    */
-  async function fetchEnglishNext(url, requestBodyText, headers) {
+  async function fetchEnglishQueue(url, requestBodyText, headers) {
     const body = JSON.parse(requestBodyText);
     if (!body?.context?.client) {
       throw new Error("Missing client context");
@@ -126,6 +126,7 @@ export default function initializeRequestInterceptor() {
       body: JSON.stringify(body),
       credentials: "include",
     });
+    if (!response.ok) throw new Error(`Queue request failed (${response.status})`);
     return response.json();
   }
 
@@ -138,15 +139,16 @@ export default function initializeRequestInterceptor() {
    * @returns {Promise<Response>} The original fetch response
    */
   const interceptedFetch = async function (request, init) {
-    const urlString = typeof request === "string" ? request : request.url;
+    const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
+    const urlString = url.startsWith("/youtubei/") ? window.location.origin + url : url;
+    const isQueueMetadata =
+      urlString.startsWith("https://music.youtube.com/youtubei/v1/next") ||
+      urlString.startsWith("https://music.youtube.com/youtubei/v1/music/get_queue");
 
-    if (
-      urlString.startsWith("https://music.youtube.com/youtubei/v1/browse") ||
-      urlString.startsWith("https://music.youtube.com/youtubei/v1/next")
-    ) {
+    if (isQueueMetadata || urlString.startsWith("https://music.youtube.com/youtubei/v1/browse")) {
       try {
-        const requestToFetch = typeof request === "string" ? request : request.clone();
-        const originalRequestForJson = typeof request === "string" ? new Request(request, init) : request.clone();
+        const requestToFetch = request instanceof Request ? request.clone() : request;
+        const originalRequestForJson = request instanceof Request ? request.clone() : new Request(urlString, init);
 
         // Determine the request method to avoid reading body of GET requests
         const method = originalRequestForJson.method || (init && init.method) || "GET";
@@ -218,14 +220,13 @@ export default function initializeRequestInterceptor() {
 
             const eventUrl = clonedResponseForJson.url || urlString;
             const status = clonedResponseForJson.status;
-            const isNext = urlString.startsWith("https://music.youtube.com/youtubei/v1/next");
             const origHl = requestJson?.context?.client?.hl;
 
-            if (isNext && origHl && origHl !== "en") {
-              fetchEnglishNext(urlString, awaitedTexts[0], originalRequestForJson.headers).then(
+            if (isQueueMetadata && origHl && origHl !== "en") {
+              fetchEnglishQueue(urlString, awaitedTexts[0], originalRequestForJson.headers).then(
                 englishJson => dispatchSniffResponse(eventUrl, requestJson, englishJson, status, responseJson),
                 error => {
-                  console.error("Better Lyrics: English /next fetch failed, using localized response:", error);
+                  console.error("Better Lyrics: English queue fetch failed, using localized response:", error);
                   dispatchSniffResponse(eventUrl, requestJson, responseJson, status);
                 }
               );

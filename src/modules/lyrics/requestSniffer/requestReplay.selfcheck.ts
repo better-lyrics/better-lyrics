@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { JSDOM } from "jsdom";
 import initializeRequestInterceptor from "../../../../public/earlyInject.js";
+import { createQueueReader } from "../../../../public/script.js";
 
 type RequestSnifferModule = typeof import("./requestSniffer");
 
@@ -53,6 +54,15 @@ function nextResponse() {
                                 lengthText: { runs: [{ text: "3:00" }] },
                                 thumbnail: {
                                   thumbnails: [{ url: "https://example.com/replay.jpg", width: 128, height: 128 }],
+                                },
+                              },
+                            },
+                            {
+                              playlistPanelVideoRenderer: {
+                                videoId: "original-next",
+                                title: { runs: [{ text: "Original next" }] },
+                                thumbnail: {
+                                  thumbnails: [{ url: "https://example.com/next.jpg", width: 128, height: 128 }],
                                 },
                               },
                             },
@@ -142,6 +152,25 @@ assert.deepEqual(
   "Given intercepted requests, When the first content-script generation reads lyrics, Then its parsed cache is populated"
 );
 assert.equal(networkRequestCount, 2);
+
+const row = (videoId: string) => ({ playlistPanelVideoRenderer: { videoId } });
+const items = [row(VIDEO_ID), row("original-next"), row(VIDEO_ID), row("inserted")];
+let queueReads = 0;
+const readQueue = createQueueReader(() => ({
+  getItems: () => {
+    queueReads++;
+    return items;
+  },
+  getCurrentItemIndex: () => 2,
+}));
+const nextId = (time: number) => firstSniffer.getQueueVideoId(readQueue(VIDEO_ID, time, 180, time * 1000));
+const early = nextId(1);
+items.pop();
+assert.deepEqual(
+  [early, nextId(174), nextId(175), nextId(179), queueReads],
+  ["inserted", "inserted", undefined, undefined, 2],
+  "Read the selected occurrence early, then detect its removed successor just once in the last five seconds"
+);
 
 firstSnifferCleanup();
 firstInterceptorCleanup();

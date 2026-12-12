@@ -1,4 +1,9 @@
-import type { LongBylineText, NextResponse, ThumbnailElement } from "@modules/lyrics/requestSniffer/NextResponse";
+import type {
+  LongBylineText,
+  NextResponse,
+  QueueItem,
+  ThumbnailElement,
+} from "@modules/lyrics/requestSniffer/NextResponse";
 import { parseTime } from "./utils";
 import { logCore } from "@core/logger";
 
@@ -19,12 +24,7 @@ interface LyricsInfo {
   sourceText: string | null;
 }
 
-interface VideoMetadata {
-  /**
-   * This is the ID of the next song in the playlist.
-   * This probably won't account for reordering that the user does, but should be correct otherwiser
-   */
-  nextVideoId: string | undefined;
+export interface VideoMetadata {
   id: string;
   title: string;
   artist: string;
@@ -47,69 +47,160 @@ const REQUEST_REPLAY_EVENT = "blyrics-request-sniff-replay";
 const RESPONSE_EVENT = "blyrics-send-response";
 const REPLAY_RETRY_DELAY_MS = 100;
 
-interface LocalizedDisplayMetadata {
-  title: string;
-  byline: string;
-}
-
-function getPlaylistPanelContents(response: NextResponse) {
+function getPlaylistPanelContents(response: NextResponse): QueueItem[] {
   return (
-    response.contents?.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer.tabs?.[0]
-      .tabRenderer.content?.musicQueueRenderer.content?.playlistPanelRenderer.contents ??
-    response.continuationContents?.playlistPanelContinuation.contents
+    response.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer
+      ?.tabs?.[0]?.tabRenderer.content?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents ??
+    response.continuationContents?.playlistPanelContinuation?.contents ??
+    response.onResponseReceivedEndpoints?.[0]?.queueUpdateCommand?.inlineContents?.playlistPanelRenderer?.contents ??
+    []
   );
 }
 
-function getBylineText(longBylineText: LongBylineText): string {
-  return (longBylineText?.runs ?? [])
-    .map(run => run.text)
-    .join("")
-    .trim();
+function getQueueInserts(response: { queueDatas?: { content?: QueueItem }[] }): QueueItem[] {
+  return response.queueDatas?.flatMap(entry => entry.content ?? []) ?? [];
 }
 
-function collectLocalizedDisplayMetadata(response: NextResponse): Map<string, LocalizedDisplayMetadata> {
-  const metadata = new Map<string, LocalizedDisplayMetadata>();
-  for (const content of getPlaylistPanelContents(response) ?? []) {
-    const primaryRenderer =
-      content.playlistPanelVideoRenderer ??
-      content.playlistPanelVideoWrapperRenderer?.primaryRenderer.playlistPanelVideoRenderer;
-    if (primaryRenderer) {
-      metadata.set(primaryRenderer.videoId, {
-        title: primaryRenderer.title.runs[0]?.text ?? "",
-        byline: getBylineText(primaryRenderer.longBylineText),
-      });
-    }
+function primaryVideo(item: QueueItem) {
+  return (
+    item.playlistPanelVideoRenderer ??
+    item.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer
+  );
+}
 
-    const counterpartRenderer =
-      content.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.counterpartRenderer.playlistPanelVideoRenderer;
-    if (counterpartRenderer) {
-      metadata.set(counterpartRenderer.videoId, {
-        title: counterpartRenderer.title.runs[0]?.text ?? "",
-        byline: getBylineText(counterpartRenderer.longBylineText),
-      });
+function counterpartVideo(item: QueueItem) {
+  return item.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer;
+}
+
+type QueueVideo = NonNullable<ReturnType<typeof primaryVideo> | ReturnType<typeof counterpartVideo>>;
+
+function extractByLineInfo(longByLineText: LongBylineText): [string, string] {
+  const artists: string[] = [];
+  let album = "";
+  const runs = longByLineText?.runs;
+  if (!runs) {
+    return ["", album];
+  }
+  for (const run of runs) {
+    const browse = run.navigationEndpoint?.browseEndpoint;
+    const pageType = browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType;
+    if (pageType === "MUSIC_PAGE_TYPE_ALBUM") {
+      album = run.text;
+    } else if (browse) {
+      artists.push(run.text);
     }
   }
-  return metadata;
+
+  if (artists.length === 0) {
+    // Topic uploads list every artist in a single unlinked run before the first separator
+    const bulletIndex = runs.findIndex(run => run.text.trim() === "•");
+    const namedRuns = bulletIndex === -1 ? runs : runs.slice(0, bulletIndex);
+    return [
+      namedRuns
+        .map(run => run.text)
+        .join("")
+        .trim(),
+      album,
+    ];
+  }
+
+  return [artists.join(", "), album];
 }
 
-function localizedMetadataOrFallback(
-  metadata: Map<string, LocalizedDisplayMetadata>,
-  videoId: string,
-  title: string,
-  artist: string
-): LocalizedDisplayMetadata {
-  return (
-    metadata.get(videoId) ?? {
-      title,
-      byline: artist,
+function readVideo(video: QueueVideo, localized?: QueueVideo): VideoMetadata | null {
+  const title = video.title?.runs?.[0]?.text;
+  const thumbnails = video.thumbnail?.thumbnails;
+  const thumbnail = thumbnails?.at(-1);
+  if (!video.videoId || !title || !thumbnail || !thumbnails) return null;
+
+  const byline = video.longBylineText ?? video.shortBylineText;
+  const [artist, album] = extractByLineInfo(byline);
+  return {
+    id: video.videoId,
+    title,
+    artist,
+    album,
+    displayTitle: localized?.title?.runs?.[0]?.text ?? title,
+    displayByline:
+      ((localized?.longBylineText ?? byline)?.runs ?? [])
+        .map(run => run.text)
+        .join("")
+        .trim() || artist,
+    isVideo: thumbnail.height !== thumbnail.width,
+    durationMs: parseTime(video.lengthText?.runs?.[0]?.text) || 0,
+    thumbnail,
+    smallThumbnail: thumbnails[0],
+    counterpartVideoId: null,
+    segmentMap: null,
+  };
+}
+
+function cacheQueueItems(
+  items: QueueItem[],
+  localizedItems: QueueItem[],
+  source: "network" | "live" = "network"
+): void {
+  const localized = new Map<string, QueueVideo>();
+  for (const item of localizedItems) {
+    for (const video of [primaryVideo(item), counterpartVideo(item)]) {
+      if (video) localized.set(video.videoId, video);
     }
-  );
+  }
+
+  for (const item of items) {
+    const video = primaryVideo(item);
+    if (!video) continue;
+    const primary = readVideo(video, localized.get(video.videoId));
+    if (!primary) continue;
+    const other = counterpartVideo(item);
+    const counterpart = other && readVideo(other, localized.get(other.videoId));
+    if (counterpart) {
+      primary.counterpartVideoId = counterpart.id;
+      counterpart.counterpartVideoId = primary.id;
+      const segments = item.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.segmentMap?.segment;
+      if (segments) {
+        primary.segmentMap = { reversed: false, segment: [] };
+        counterpart.segmentMap = { reversed: true, segment: [] };
+        for (const segment of segments) {
+          const start = Number(segment.primaryVideoStartTimeMilliseconds);
+          const otherStart = Number(segment.counterpartVideoStartTimeMilliseconds);
+          const durationMilliseconds = Number(segment.durationMilliseconds);
+          primary.segmentMap.segment.push({
+            primaryVideoStartTimeMilliseconds: start,
+            counterpartVideoStartTimeMilliseconds: otherStart,
+            durationMilliseconds,
+          });
+          counterpart.segmentMap.segment.push({
+            primaryVideoStartTimeMilliseconds: otherStart,
+            counterpartVideoStartTimeMilliseconds: start,
+            durationMilliseconds,
+          });
+        }
+      }
+    }
+
+    for (const song of [primary, counterpart]) {
+      if (!song || (source === "live" && videoMetaDataMap.get(song.id)?.artist)) continue;
+      videoMetaDataMap.set(song.id, song);
+      videoIdToAlbumMap.set(song.id, song.album);
+    }
+  }
 }
 
-// /**
-//  * ContinuationId -> Last song in the playlist (before the continuation)
-//  */
-// const continuationMap = new Map<string, VideoMetadata>();
+export function getQueueVideoId(item?: QueueItem | null): string | undefined {
+  return item ? primaryVideo(item)?.videoId : undefined;
+}
+
+export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): VideoMetadata | undefined {
+  if (fallback && !videoMetaDataMap.get(videoId)?.artist && primaryVideo(fallback)?.videoId === videoId) {
+    cacheQueueItems([fallback], [], "live");
+  }
+  const song = videoMetaDataMap.get(videoId);
+  if (song?.isVideo && song.counterpartVideoId) {
+    return videoMetaDataMap.get(song.counterpartVideoId) ?? song;
+  }
+  return song;
+}
 
 let firstRequestMissedVideoId: string | null = null;
 
@@ -269,259 +360,28 @@ export function setupRequestSniffer(): () => void {
   const handleSniffResponse = (event: Event): void => {
     if (!(event instanceof CustomEvent)) return;
     let { /** @type string */ url, requestJson, responseJson, localizedResponseJson } = event.detail;
+    if (matchesPath(url, "/youtubei/v1/music/get_queue")) {
+      cacheQueueItems(getQueueInserts(responseJson), getQueueInserts(localizedResponseJson ?? responseJson));
+      return;
+    }
     if (matchesPath(url, "/youtubei/v1/next")) {
-      let nextResponse = responseJson as NextResponse;
-      const localizedMetadata = collectLocalizedDisplayMetadata(
-        (localizedResponseJson ?? responseJson) as NextResponse
+      cacheQueueItems(
+        getPlaylistPanelContents(responseJson),
+        getPlaylistPanelContents(localizedResponseJson ?? responseJson)
       );
-      let playlistPanelRendererContents = getPlaylistPanelContents(nextResponse);
 
-      if (!playlistPanelRendererContents) {
-        playlistPanelRendererContents =
-          // lowkey not sure is this key exists; All the samples I've found don't have it, but I assume I initially
-          // put it in for some reason
-          responseJson.onResponseReceivedEndpoints?.[0]?.queueUpdateCommand?.inlineContents?.playlistPanelRenderer
-            ?.contents;
+      const videoId = requestJson.videoId ?? responseJson.currentVideoEndpoint?.watchEndpoint?.videoId;
+      if (!videoId) return;
 
-        if (!playlistPanelRendererContents) {
-          logCore("PlaylistPanelRendererContents not found.");
-        } else {
-          logCore("PlaylistPanelRendererContents found in onResponseReceivedEndpoints!");
-        }
-      }
-
-      if (playlistPanelRendererContents) {
-        // let's first map this into a sensible type
-        let videoPairs = playlistPanelRendererContents
-          .map(content => {
-            let counterPartRenderer = content.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.counterpartRenderer;
-
-            let primaryRenderer = content.playlistPanelVideoRenderer;
-            if (!primaryRenderer) {
-              primaryRenderer = content.playlistPanelVideoWrapperRenderer?.primaryRenderer.playlistPanelVideoRenderer;
-            }
-
-            if (!primaryRenderer) {
-              return null;
-            }
-
-            let primaryId = primaryRenderer?.videoId;
-            let primaryTitle = primaryRenderer?.title.runs[0].text;
-
-            function extractByLineInfo(longByLineText: LongBylineText): [string, string] {
-              const artists: string[] = [];
-              let album = "";
-              const runs = longByLineText?.runs;
-              if (!runs) {
-                return ["", album];
-              }
-              for (const run of runs) {
-                const browse = run.navigationEndpoint?.browseEndpoint;
-                const pageType =
-                  browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType;
-                if (pageType === "MUSIC_PAGE_TYPE_ALBUM") {
-                  album = run.text;
-                } else if (browse) {
-                  artists.push(run.text);
-                }
-              }
-
-              if (artists.length === 0) {
-                // Topic uploads list every artist in a single unlinked run before the first separator
-                const bulletIndex = runs.findIndex(run => run.text.trim() === "•");
-                const namedRuns = bulletIndex === -1 ? runs : runs.slice(0, bulletIndex);
-                return [
-                  namedRuns
-                    .map(run => run.text)
-                    .join("")
-                    .trim(),
-                  album,
-                ];
-              }
-
-              return [artists.join(", "), album];
-            }
-
-            let [primaryArtist, primaryAlbum] = extractByLineInfo(primaryRenderer?.longBylineText);
-
-            let primaryThumbnails = primaryRenderer.thumbnail.thumbnails;
-            let primaryThumbnail = primaryThumbnails[primaryThumbnails.length - 1];
-            let primarySmallThumbnail = primaryThumbnails[0];
-            let primaryIsVideo = primaryThumbnail?.height !== primaryThumbnail?.width;
-
-            let primary = {
-              id: primaryId,
-              title: primaryTitle,
-              artist: primaryArtist,
-              album: primaryAlbum,
-              isVideo: primaryIsVideo,
-              durationMs: parseTime(primaryRenderer.lengthText.runs[0].text),
-              thumbnail: primaryThumbnail,
-              smallThumbnail: primarySmallThumbnail,
-            };
-
-            if (counterPartRenderer) {
-              let counterpartId = counterPartRenderer?.playlistPanelVideoRenderer.videoId;
-              let counterpartTitle = counterPartRenderer.playlistPanelVideoRenderer.title.runs[0].text;
-              let counterpartThumbnails = counterPartRenderer.playlistPanelVideoRenderer.thumbnail.thumbnails;
-              let counterpartThumbnail = counterpartThumbnails[counterpartThumbnails.length - 1];
-              let counterpartSmallThumbnail = counterpartThumbnails[0];
-              let counterpartIsVideo = counterpartThumbnail.height !== counterpartThumbnail.width;
-              let [counterpartArtist, counterpartAlbum] = extractByLineInfo(
-                counterPartRenderer?.playlistPanelVideoRenderer.longBylineText
-              );
-
-              return {
-                primary,
-                counterpart: {
-                  id: counterpartId,
-                  title: counterpartTitle,
-                  artist: counterpartArtist,
-                  album: counterpartAlbum,
-                  isVideo: counterpartIsVideo,
-                  durationMs: parseTime(counterPartRenderer.playlistPanelVideoRenderer.lengthText.runs[0].text),
-                  segmentMap: content.playlistPanelVideoWrapperRenderer!.counterpart[0].segmentMap,
-                  thumbnail: counterpartThumbnail,
-                  smallThumbnail: counterpartSmallThumbnail,
-                },
-              };
-            } else {
-              return { primary: primary };
-            }
-          })
-          .filter(pair => pair); //remove null values
-
-        for (let [index, videoPair] of videoPairs.entries()) {
-          if (!videoPair) {
-            continue;
-          }
-
-          let nextPair = videoPairs.length > index + 1 ? videoPairs[index + 1] : undefined;
-          let nextPrimaryVideo = nextPair?.primary.id;
-          let nextCounterPartVideo = nextPair?.counterpart?.id || nextPrimaryVideo;
-
-          let counterpart = videoPair.counterpart;
-          const primaryDisplay = localizedMetadataOrFallback(
-            localizedMetadata,
-            videoPair.primary.id,
-            videoPair.primary.title,
-            videoPair.primary.artist
-          );
-          if (counterpart) {
-            const counterpartDisplay = localizedMetadataOrFallback(
-              localizedMetadata,
-              counterpart.id,
-              counterpart.title,
-              counterpart.artist
-            );
-            let numSegmentMap: SegmentMap | null = null; // our segment map with `Number` as the type
-            let reversedSegmentMap: SegmentMap | null = null;
-
-            numSegmentMap = { segment: [], reversed: false };
-            if (counterpart.segmentMap.segment) {
-              for (const segment of counterpart.segmentMap.segment) {
-                numSegmentMap.segment.push({
-                  counterpartVideoStartTimeMilliseconds: Number(segment.counterpartVideoStartTimeMilliseconds),
-                  primaryVideoStartTimeMilliseconds: Number(segment.primaryVideoStartTimeMilliseconds),
-                  durationMilliseconds: Number(segment.durationMilliseconds),
-                });
-              }
-              reversedSegmentMap = { segment: [], reversed: true };
-              for (let segment of numSegmentMap.segment) {
-                reversedSegmentMap.segment.push({
-                  primaryVideoStartTimeMilliseconds: segment.counterpartVideoStartTimeMilliseconds,
-                  counterpartVideoStartTimeMilliseconds: segment.primaryVideoStartTimeMilliseconds,
-                  durationMilliseconds: segment.durationMilliseconds,
-                });
-              }
-            }
-
-            videoMetaDataMap.set(videoPair.primary.id, {
-              artist: videoPair.primary.artist,
-              displayByline: primaryDisplay.byline,
-              displayTitle: primaryDisplay.title,
-              nextVideoId: nextPrimaryVideo,
-              title: videoPair.primary.title,
-              album: videoPair.primary.album,
-              isVideo: videoPair.primary.isVideo,
-              counterpartVideoId: counterpart.id,
-              segmentMap: numSegmentMap,
-              durationMs: videoPair.primary.durationMs,
-              id: videoPair.primary.id,
-              thumbnail: videoPair.primary.thumbnail,
-              smallThumbnail: videoPair.primary.smallThumbnail,
-            });
-
-            videoMetaDataMap.set(counterpart.id, {
-              artist: counterpart.artist,
-              displayByline: counterpartDisplay.byline,
-              displayTitle: counterpartDisplay.title,
-              isVideo: counterpart.isVideo,
-              nextVideoId: nextCounterPartVideo,
-              album: counterpart.album,
-              title: counterpart.title,
-              counterpartVideoId: videoPair.primary.id,
-              segmentMap: reversedSegmentMap,
-              durationMs: counterpart.durationMs,
-              id: counterpart.id,
-              thumbnail: counterpart.thumbnail,
-              smallThumbnail: counterpart.smallThumbnail,
-            });
-
-            videoIdToAlbumMap.set(counterpart.id, counterpart.album);
-          } else {
-            videoMetaDataMap.set(videoPair.primary.id, {
-              artist: videoPair.primary.artist,
-              displayByline: primaryDisplay.byline,
-              displayTitle: primaryDisplay.title,
-              nextVideoId: nextPrimaryVideo,
-              title: videoPair.primary.title,
-              album: videoPair.primary.album,
-              isVideo: videoPair.primary.isVideo,
-              counterpartVideoId: null,
-              segmentMap: null,
-              durationMs: videoPair.primary.durationMs,
-              id: videoPair.primary.id,
-              thumbnail: videoPair.primary.thumbnail,
-              smallThumbnail: videoPair.primary.smallThumbnail,
-            });
-          }
-          videoIdToAlbumMap.set(videoPair.primary.id, videoPair.primary.album);
-        }
-      }
-
-      let continuation =
-        nextResponse.contents?.singleColumnMusicWatchNextResultsRenderer.tabbedRenderer.watchNextTabbedResultsRenderer
-          .tabs[0].tabRenderer.content?.musicQueueRenderer.content?.playlistPanelRenderer.continuations?.[0]
-          .nextRadioContinuationData.continuation;
-      if (continuation) {
-        // TODO track continuations
-      }
-
-      let videoId = requestJson.videoId;
-      let playlistId = requestJson.playlistId;
-
-      if (!videoId) {
-        videoId = responseJson.currentVideoEndpoint?.watchEndpoint?.videoId;
-      }
-      if (!playlistId) {
-        playlistId = responseJson.currentVideoEndpoint?.watchEndpoint?.playlistId;
-      }
-
-      let album =
+      const album =
         responseJson?.playerOverlays?.playerOverlayRenderer?.browserMediaSession?.browserMediaSessionRenderer?.album
           ?.runs[0]?.text;
-
-      videoIdToAlbumMap.set(videoId, album);
-      if (videoMetaDataMap.has(videoId)) {
-        let counterpart = videoMetaDataMap.get(videoId)!.counterpartVideoId;
-        if (counterpart) {
-          videoIdToAlbumMap.set(counterpart, album);
-        }
-      }
-
-      if (!videoId) {
-        return;
+      if (album) {
+        videoIdToAlbumMap.set(videoId, album);
+        const counterpart = videoMetaDataMap.get(videoId)?.counterpartVideoId;
+        if (counterpart) videoIdToAlbumMap.set(counterpart, album);
+      } else if (!videoIdToAlbumMap.has(videoId)) {
+        videoIdToAlbumMap.set(videoId, null);
       }
 
       let lyricsTab =

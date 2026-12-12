@@ -28,7 +28,7 @@ import { createSelection, type Selection } from "@modules/lyrics/selection";
 import { agreeingKeys, lyricsMatch } from "@modules/lyrics/sourceAgreement";
 import { awaitUnifiedStream } from "./providers/unified";
 import type { YTLyricSourceResult } from "./providers/yt";
-import { getSongAlbum, getSongMetadata, type SegmentMap } from "./requestSniffer/requestSniffer";
+import { getSongAlbum, getSongMetadata, type SegmentMap, type VideoMetadata } from "./requestSniffer/requestSniffer";
 import { getSegmentMapTimeShiftMs, retimeToSegmentMap } from "@modules/lyrics/segmentMap";
 import { clearCache as clearTranslationCache } from "./translation";
 import { mainView } from "@modules/ui/mainLyricsView";
@@ -581,56 +581,24 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
   }
 }
 
-/**
- * Warms caches so lyric fetching is faster
- *
- * @param detail - Song and player details
- * @param isMusicVideo
- */
-export async function preFetchLyrics(
-  detail: Pick<PlayerDetails, "song" | "artist" | "videoId" | "duration">,
-  isMusicVideo: boolean
-): Promise<void> {
-  logCore("Prefetching next song", detail, isMusicVideo);
-  let song = detail.song;
-  let artist = detail.artist;
-  let videoId = detail.videoId;
-  let duration = Number(detail.duration);
-  let signal = new AbortController().signal; // create a signal to pass to other funcs, not used
-
-  let matchingSong = await getSongMetadata(videoId, 250, signal);
-  let swappedVideoId = false;
-
-  if (matchingSong) {
-    song = matchingSong.title;
-    artist = matchingSong.artist || artist;
-
-    if (isMusicVideo && matchingSong.counterpartVideoId && matchingSong.segmentMap) {
-      swappedVideoId = true;
-      videoId = matchingSong.counterpartVideoId;
-    }
-  }
-
-  song = song.trim();
-  artist = normalizeArtist(artist);
-  let album = await getSongAlbum(videoId, signal);
-  if (!album) {
-    album = "";
-  }
+/** Warm the same provider caches used when this song starts playing. */
+export async function preFetchLyrics(next: VideoMetadata, signal: AbortSignal): Promise<void> {
+  const song = next.title.trim();
+  const artist = normalizeArtist(next.artist);
+  const duration = Math.round(next.durationMs / 1000);
+  const album = (await getSongAlbum(next.id, signal)) || next.album;
+  if (signal.aborted || !song || !artist) return;
 
   logCore("Prefetching for: ", song, artist);
-
-  let sourceMap = newSourceMap();
-  // We depend on the cubey lyrics to fetch certain metadata, so we always call it even if it isn't the top priority
-  let providerParameters: ProviderParameters = {
+  const providerParameters: ProviderParameters = {
     song,
     artist,
     duration,
-    videoId,
+    videoId: next.id,
     audioTrackData: null,
     album,
-    sourceMap,
-    alwaysFetchMetadata: swappedVideoId,
+    sourceMap: newSourceMap(),
+    alwaysFetchMetadata: false,
     signal,
   };
 
@@ -654,10 +622,10 @@ export async function preFetchLyrics(
     logCore(err);
   }
 
-  for (let provider of providerPriority) {
-    if (signal.aborted) {
-      return;
-    }
+  for (const provider of providerPriority) {
+    if (signal.aborted) return;
+    // These depend on the currently playing track and do not populate the lyrics cache.
+    if (provider === "yt-lyrics" || provider === "yt-captions") continue;
 
     try {
       let sourceLyrics = await getLyrics(providerParameters, provider);
