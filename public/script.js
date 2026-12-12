@@ -8,28 +8,21 @@ const primaryVideo = item =>
   item?.playlistPanelVideoRenderer ??
   item?.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer;
 
-// undefined means the queue is still settling. null means there is no next track.
 function findNextQueueItem(queue, videoId) {
   const index = queue?.getCurrentItemIndex?.();
   if (!Number.isInteger(index) || index < 0) return undefined;
   const items = queue.getItems?.();
   const current = items?.[index];
-  if (!current) return undefined;
-
-  // Playback and the queue can advance on different ticks. Wait for them to agree.
+  const counterpart = current?.playlistPanelVideoWrapperRenderer?.counterpart?.[0];
   if (
     primaryVideo(current)?.videoId !== videoId &&
-    !current.playlistPanelVideoWrapperRenderer?.counterpart?.some(
-      entry => entry.counterpartRenderer?.playlistPanelVideoRenderer?.videoId === videoId
-    )
+    counterpart?.counterpartRenderer?.playlistPanelVideoRenderer?.videoId !== videoId
   ) {
     return undefined;
   }
 
   const next = items[index + 1];
   if (primaryVideo(next)?.videoId) return next;
-
-  // Autoplay suggestions live outside the regular queue.
   const state = queue.store?.getState?.()?.queue;
   return state?.autoplay ? (state.automixItems?.[0] ?? null) : null;
 }
@@ -39,36 +32,31 @@ const QUEUE_RETRY_MS = 1000;
 const MAX_QUEUE_ATTEMPTS = 3;
 
 export function createQueueReader(getQueue) {
-  let currentVideoId;
+  let lastVideoId;
   let wasNearEnd = false;
-  let nextItem = null;
+  let nextItem;
   let attemptsLeft = 0;
   let retryAt = 0;
 
   return (videoId, currentTime, duration, now) => {
     const nearEnd = duration - currentTime <= QUEUE_RECHECK_SECONDS;
-    // Crossing the threshold again after a backward seek should recheck the queue.
-    if (currentVideoId !== videoId || (nearEnd && !wasNearEnd)) {
-      currentVideoId = videoId;
+    if (lastVideoId !== videoId || (nearEnd && !wasNearEnd)) {
+      lastVideoId = videoId;
       attemptsLeft = MAX_QUEUE_ATTEMPTS;
-      retryAt = 0;
-      nextItem = null;
+      retryAt = now;
+      nextItem = undefined;
     }
     wasNearEnd = nearEnd;
-    if (!attemptsLeft || now < retryAt) return nextItem;
-
-    attemptsLeft--;
-    retryAt = now + QUEUE_RETRY_MS;
-    try {
-      const item = findNextQueueItem(getQueue(), videoId);
-      if (item !== undefined) {
-        nextItem = item;
-        attemptsLeft = 0;
+    if (nextItem === undefined && attemptsLeft && now >= retryAt) {
+      attemptsLeft--;
+      retryAt = now + QUEUE_RETRY_MS;
+      try {
+        nextItem = findNextQueueItem(getQueue(), videoId);
+      } catch (error) {
+        console.error(error);
       }
-    } catch (error) {
-      console.error("Better Lyrics: Could not read the player queue", error);
     }
-    return nextItem;
+    return nextItem ?? null;
   };
 }
 

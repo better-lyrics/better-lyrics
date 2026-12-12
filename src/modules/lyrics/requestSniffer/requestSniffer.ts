@@ -5,7 +5,6 @@ import type {
   ThumbnailElement,
 } from "@modules/lyrics/requestSniffer/NextResponse";
 import { parseTime } from "./utils";
-import { logCore } from "@core/logger";
 
 interface Segment {
   primaryVideoStartTimeMilliseconds: number;
@@ -41,11 +40,12 @@ export interface VideoMetadata {
 
 const browseIdToVideoIdMap = new Map<string, string>();
 const videoIdToLyricsMap = new Map<string, LyricsInfo>();
-const videoMetaDataMap = new Map<string, VideoMetadata>();
+const videoMetadata = new Map<string, VideoMetadata>();
 const videoIdToAlbumMap = new Map<string, string | null>();
 const REQUEST_REPLAY_EVENT = "blyrics-request-sniff-replay";
 const RESPONSE_EVENT = "blyrics-send-response";
 const REPLAY_RETRY_DELAY_MS = 100;
+const SNIFFER_POLL_MS = 20;
 
 function getPlaylistPanelContents(response: NextResponse): QueueItem[] {
   return (
@@ -92,7 +92,6 @@ function extractByLineInfo(longByLineText: LongBylineText): [string, string] {
   }
 
   if (artists.length === 0) {
-    // Topic uploads list every artist in a single unlinked run before the first separator
     const bulletIndex = runs.findIndex(run => run.text.trim() === "•");
     const namedRuns = bulletIndex === -1 ? runs : runs.slice(0, bulletIndex);
     return [
@@ -114,6 +113,7 @@ function readVideo(video: QueueVideo, localized?: QueueVideo): VideoMetadata | n
   if (!video.videoId || !title || !thumbnail || !thumbnails) return null;
 
   const byline = video.longBylineText ?? video.shortBylineText;
+  const displayByline = localized?.longBylineText ?? localized?.shortBylineText ?? byline;
   const [artist, album] = extractByLineInfo(byline);
   return {
     id: video.videoId,
@@ -122,7 +122,7 @@ function readVideo(video: QueueVideo, localized?: QueueVideo): VideoMetadata | n
     album,
     displayTitle: localized?.title?.runs?.[0]?.text ?? title,
     displayByline:
-      ((localized?.longBylineText ?? byline)?.runs ?? [])
+      (displayByline?.runs ?? [])
         .map(run => run.text)
         .join("")
         .trim() || artist,
@@ -135,220 +135,116 @@ function readVideo(video: QueueVideo, localized?: QueueVideo): VideoMetadata | n
   };
 }
 
-function cacheQueueItems(
-  items: QueueItem[],
-  localizedItems: QueueItem[],
-  source: "network" | "live" = "network"
-): void {
+function cacheQueueItems(items: QueueItem[], localizedItems?: QueueItem[]): void {
   const localized = new Map<string, QueueVideo>();
-  for (const item of localizedItems) {
+  for (const item of localizedItems ?? []) {
     for (const video of [primaryVideo(item), counterpartVideo(item)]) {
       if (video) localized.set(video.videoId, video);
     }
   }
 
   for (const item of items) {
-    const video = primaryVideo(item);
-    if (!video) continue;
-    const primary = readVideo(video, localized.get(video.videoId));
-    if (!primary) continue;
-    const other = counterpartVideo(item);
-    const counterpart = other && readVideo(other, localized.get(other.videoId));
-    if (counterpart) {
-      primary.counterpartVideoId = counterpart.id;
-      counterpart.counterpartVideoId = primary.id;
-      const segments = item.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.segmentMap?.segment;
-      if (segments) {
-        primary.segmentMap = { reversed: false, segment: [] };
-        counterpart.segmentMap = { reversed: true, segment: [] };
-        for (const segment of segments) {
-          const start = Number(segment.primaryVideoStartTimeMilliseconds);
-          const otherStart = Number(segment.counterpartVideoStartTimeMilliseconds);
-          const durationMilliseconds = Number(segment.durationMilliseconds);
-          primary.segmentMap.segment.push({
-            primaryVideoStartTimeMilliseconds: start,
-            counterpartVideoStartTimeMilliseconds: otherStart,
-            durationMilliseconds,
-          });
-          counterpart.segmentMap.segment.push({
-            primaryVideoStartTimeMilliseconds: otherStart,
-            counterpartVideoStartTimeMilliseconds: start,
-            durationMilliseconds,
-          });
-        }
+    const primary = primaryVideo(item);
+    const counterpart = counterpartVideo(item);
+    const segments = item.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.segmentMap?.segment;
+    for (const video of [primary, counterpart]) {
+      if (!video) continue;
+      if (!localizedItems && videoMetadata.get(video.videoId)?.artist) continue;
+      const reversed = video === counterpart;
+      const other = reversed ? primary : counterpart;
+      const song = readVideo(video, localized.get(video.videoId));
+      if (!song) continue;
+      song.counterpartVideoId = other?.videoId ?? null;
+      if (other && segments) {
+        song.segmentMap = {
+          reversed,
+          segment: segments.map(segment => ({
+            primaryVideoStartTimeMilliseconds: Number(
+              reversed ? segment.counterpartVideoStartTimeMilliseconds : segment.primaryVideoStartTimeMilliseconds
+            ),
+            counterpartVideoStartTimeMilliseconds: Number(
+              reversed ? segment.primaryVideoStartTimeMilliseconds : segment.counterpartVideoStartTimeMilliseconds
+            ),
+            durationMilliseconds: Number(segment.durationMilliseconds),
+          })),
+        };
       }
-    }
-
-    for (const song of [primary, counterpart]) {
-      if (!song || (source === "live" && videoMetaDataMap.get(song.id)?.artist)) continue;
-      videoMetaDataMap.set(song.id, song);
+      videoMetadata.set(song.id, song);
       videoIdToAlbumMap.set(song.id, song.album);
     }
   }
 }
 
 export function getQueueVideoId(item?: QueueItem | null): string | undefined {
-  return item ? primaryVideo(item)?.videoId : undefined;
+  if (!item) return undefined;
+  const primary = primaryVideo(item);
+  if (!primary) return undefined;
+  const thumbnail = primary.thumbnail?.thumbnails?.at(-1);
+  return thumbnail && thumbnail.width !== thumbnail.height
+    ? (counterpartVideo(item)?.videoId ?? primary.videoId)
+    : primary.videoId;
 }
 
 export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): VideoMetadata | undefined {
-  if (fallback && !videoMetaDataMap.get(videoId)?.artist && primaryVideo(fallback)?.videoId === videoId) {
-    cacheQueueItems([fallback], [], "live");
-  }
-  const song = videoMetaDataMap.get(videoId);
-  if (song?.isVideo && song.counterpartVideoId) {
-    return videoMetaDataMap.get(song.counterpartVideoId) ?? song;
-  }
-  return song;
+  if (fallback && !videoMetadata.get(videoId)?.artist) cacheQueueItems([fallback]);
+  return videoMetadata.get(videoId);
 }
 
 let firstRequestMissedVideoId: string | null = null;
 
-/**
- *
- * @param videoId
- * @param maxRetries
- * @param signal - AbortSignal to cancel polling
- * @return
- */
-export function getLyrics(videoId: string, maxRetries = 250, signal?: AbortSignal): Promise<LyricsInfo> {
-  if (videoIdToLyricsMap.has(videoId)) {
-    return Promise.resolve(videoIdToLyricsMap.get(videoId)!);
-  }
+async function waitFor<T>(read: () => T | undefined, maxRetries: number, signal?: AbortSignal): Promise<T | undefined> {
+  if (signal?.aborted) return undefined;
+  const cached = read();
+  if (cached !== undefined) return cached;
 
-  if (signal?.aborted) {
-    return Promise.resolve({ hasLyrics: false, lyrics: "", sourceText: "" });
-  }
-
-  let checkCount = 0;
   return new Promise(resolve => {
-    const abortHandler = () => {
-      clearInterval(checkInterval);
-      resolve({ hasLyrics: false, lyrics: "", sourceText: "" });
+    const finish = (result?: T) => {
+      clearInterval(timer);
+      signal?.removeEventListener("abort", abort);
+      resolve(result);
     };
-    const checkInterval = setInterval(() => {
-      if (signal?.aborted) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        resolve({ hasLyrics: false, lyrics: "", sourceText: "" });
-        return;
-      }
-      if (videoIdToLyricsMap.has(videoId)) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        resolve(videoIdToLyricsMap.get(videoId)!);
-        return;
-      }
-      const metadata = videoMetaDataMap.get(videoId);
-      if (metadata?.counterpartVideoId && videoIdToLyricsMap.has(metadata.counterpartVideoId)) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        resolve(videoIdToLyricsMap.get(metadata.counterpartVideoId)!);
-        return;
-      }
-      if (checkCount > maxRetries) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        logCore("Failed to sniff lyrics");
-        resolve({ hasLyrics: false, lyrics: "", sourceText: "" });
-        return;
-      }
-      checkCount += 1;
-    }, 20);
-
-    signal?.addEventListener("abort", abortHandler, { once: true });
+    const abort = () => finish();
+    let retries = 0;
+    const timer = setInterval(() => {
+      const result = read();
+      if (result !== undefined || retries++ > maxRetries) finish(result);
+    }, SNIFFER_POLL_MS);
+    signal?.addEventListener("abort", abort, { once: true });
   });
 }
 
-/**
- *
- * @param videoId
- * @param maxCheckCount
- * @param signal - AbortSignal to cancel polling
- * @return
- */
-export function getSongMetadata(
+export async function getLyrics(videoId: string, maxRetries = 250, signal?: AbortSignal): Promise<LyricsInfo> {
+  const result = await waitFor(
+    () => {
+      const other = videoMetadata.get(videoId)?.counterpartVideoId;
+      return videoIdToLyricsMap.get(videoId) ?? (other ? videoIdToLyricsMap.get(other) : undefined);
+    },
+    maxRetries,
+    signal
+  );
+  return result ?? { hasLyrics: false, lyrics: "", sourceText: "" };
+}
+
+export async function getSongMetadata(
   videoId: string,
   maxCheckCount = 250,
   signal?: AbortSignal
 ): Promise<VideoMetadata | null> {
-  if (videoMetaDataMap.has(videoId)) {
-    return Promise.resolve(videoMetaDataMap.get(videoId)!);
-  }
-
-  if (signal?.aborted) {
-    return Promise.resolve(null);
-  }
-
-  let checkCount = 0;
-  return new Promise(resolve => {
-    const abortHandler = () => {
-      clearInterval(checkInterval);
-      resolve(null);
-    };
-    const checkInterval = setInterval(() => {
-      if (signal?.aborted) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        resolve(null);
-        return;
-      }
-      const metadata = videoMetaDataMap.get(videoId);
-      if (metadata) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        resolve(metadata);
-        return;
-      }
-      if (checkCount > maxCheckCount) {
-        clearInterval(checkInterval);
-        signal?.removeEventListener("abort", abortHandler);
-        logCore("Failed to find Segment Map for video");
-        resolve(null);
-        return;
-      }
-      checkCount += 1;
-    }, 20);
-
-    signal?.addEventListener("abort", abortHandler, { once: true });
-  });
+  return (await waitFor(() => videoMetadata.get(videoId), maxCheckCount, signal)) ?? null;
 }
 
-/**
- * Resolves the metadata whose thumbnail is the square album art. A music video's own thumbnail is a
- * 16:9 frame, so its audio counterpart is preferred whenever the queue exposes one.
- *
- * @param videoId
- * @param maxCheckCount
- * @param signal - AbortSignal to cancel polling
- * @return
- */
 export async function getArtworkMetadata(
   videoId: string,
   maxCheckCount = 250,
   signal?: AbortSignal
 ): Promise<VideoMetadata | null> {
-  const metadata = await getSongMetadata(videoId, maxCheckCount, signal);
-  if (metadata?.isVideo && metadata.counterpartVideoId) {
-    return getSongMetadata(metadata.counterpartVideoId, 10, signal);
-  }
-  return metadata;
+  const song = await getSongMetadata(videoId, maxCheckCount, signal);
+  if (song?.isVideo && song.counterpartVideoId) return videoMetadata.get(song.counterpartVideoId) ?? song;
+  return song;
 }
 
-/**
- * @param videoId
- * @param signal - AbortSignal to cancel polling
- * @return
- */
-export async function getSongAlbum(videoId: string, signal?: AbortSignal): Promise<string | null | undefined> {
-  for (let i = 0; i < 250; i++) {
-    if (signal?.aborted) return undefined;
-    if (videoIdToAlbumMap.has(videoId)) {
-      return videoIdToAlbumMap.get(videoId);
-    }
-    await new Promise(resolve => setTimeout(resolve, 20));
-  }
-  logCore("Song album information didn't come in time for: ", videoId);
+export function getSongAlbum(videoId: string, signal?: AbortSignal): Promise<string | null | undefined> {
+  return waitFor(() => videoIdToAlbumMap.get(videoId), 250, signal);
 }
 
 export function setupRequestSniffer(): () => void {
@@ -378,7 +274,7 @@ export function setupRequestSniffer(): () => void {
           ?.runs[0]?.text;
       if (album) {
         videoIdToAlbumMap.set(videoId, album);
-        const counterpart = videoMetaDataMap.get(videoId)?.counterpartVideoId;
+        const counterpart = videoMetadata.get(videoId)?.counterpartVideoId;
         if (counterpart) videoIdToAlbumMap.set(counterpart, album);
       } else if (!videoIdToAlbumMap.has(videoId)) {
         videoIdToAlbumMap.set(videoId, null);
