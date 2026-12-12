@@ -1,6 +1,7 @@
 import { DOCK_CONTROL_ORDER_DEFAULT, DOCK_DEFAULT_POSITION } from "@constants";
 import type { LyricDecorations, LyricsData } from "@modules/lyrics/injectLyrics";
 import { createLyrics, type ParsedLyrics } from "@modules/lyrics/lyrics";
+import type { QueueItem } from "@modules/lyrics/requestSniffer/NextResponse";
 import type { LyricSourceKey } from "@modules/lyrics/providers/shared";
 import { resetUnifiedStream } from "@modules/lyrics/providers/unified";
 import type { UnisonData } from "@modules/lyrics/providers/unison";
@@ -11,6 +12,7 @@ import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
 
 export interface PlayerDetails {
   currentTime: number;
+  nextQueueItem?: QueueItem | null;
   videoId: string;
   song: string;
   artist: string;
@@ -49,7 +51,6 @@ interface AppStateType {
   translationDisabledLanguages: string[];
   translationLanguage: string;
   isPassiveScrollEnabled: boolean;
-  hasPreloadedNextSong: boolean;
   currentInjectionId: number;
   lyricOffset: number;
   globalLyricOffset: number;
@@ -99,7 +100,6 @@ export const AppState: AppStateType = {
   translationDisabledLanguages: [],
   translationLanguage: "en",
   isPassiveScrollEnabled: true,
-  hasPreloadedNextSong: false,
   currentInjectionId: 0,
   lyricOffset: 0,
   globalLyricOffset: 0,
