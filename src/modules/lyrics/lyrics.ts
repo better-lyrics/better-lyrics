@@ -358,28 +358,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         return null;
       });
 
-    try {
-      let meta = await getLyrics(providerParameters, "metadata");
-      if (meta && meta.album && meta.album.length > 0) {
-        providerParameters.album = meta.album;
-      }
-      if (meta && meta.song && meta.song.length > 0 && song !== meta.song) {
-        logCore("Using '" + meta.song + "' for song instead of '" + song + "'");
-        providerParameters.song = meta.song;
-      }
-
-      if (meta && meta.artist && meta.artist.length > 0 && artist !== meta.artist) {
-        logCore("Using '" + meta.artist + "' for artist instead of '" + artist + "'");
-        providerParameters.artist = meta.artist;
-      }
-
-      if (meta && meta.duration && duration !== meta.duration) {
-        logCore("Using '" + meta.duration + "' for duration instead of '" + duration + "'");
-        providerParameters.duration = meta.duration;
-      }
-    } catch (err) {
-      logCore(err);
-    }
+    await applyProviderMetadata(providerParameters);
 
     const pinnedProvider = await resolvePin(detail.videoId, providerParameters);
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
@@ -581,7 +560,18 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
   }
 }
 
-/** Warm the same provider caches used when this song starts playing. */
+async function applyProviderMetadata(params: ProviderParameters): Promise<void> {
+  try {
+    const meta = await getLyrics(params, "metadata");
+    if (meta?.album) params.album = meta.album;
+    if (meta?.song) params.song = meta.song;
+    if (meta?.artist) params.artist = meta.artist;
+    if (meta?.duration) params.duration = meta.duration;
+  } catch (err) {
+    logCore(err);
+  }
+}
+
 export async function preFetchLyrics(next: VideoMetadata, signal: AbortSignal): Promise<void> {
   const song = next.title.trim();
   const artist = normalizeArtist(next.artist);
@@ -602,37 +592,14 @@ export async function preFetchLyrics(next: VideoMetadata, signal: AbortSignal): 
     signal,
   };
 
-  try {
-    let meta = await getLyrics(providerParameters, "metadata");
-    if (meta && meta.album && meta.album.length > 0 && album !== meta.album) {
-      providerParameters.album = meta.album;
-    }
-    if (meta && meta.song && meta.song.length > 0 && song !== meta.song) {
-      providerParameters.song = meta.song;
-    }
-
-    if (meta && meta.artist && meta.artist.length > 0 && artist !== meta.artist) {
-      providerParameters.artist = meta.artist;
-    }
-
-    if (meta && meta.duration && duration !== meta.duration) {
-      providerParameters.duration = meta.duration;
-    }
-  } catch (err) {
-    logCore(err);
-  }
-
+  await applyProviderMetadata(providerParameters);
   for (const provider of providerPriority) {
     if (signal.aborted) return;
-    // These depend on the currently playing track and do not populate the lyrics cache.
     if (provider === "yt-lyrics" || provider === "yt-captions") continue;
 
     try {
-      let sourceLyrics = await getLyrics(providerParameters, provider);
-
-      if (sourceLyrics && sourceLyrics.lyrics && sourceLyrics.lyrics.length > 0) {
-        break;
-      }
+      const result = await getLyrics(providerParameters, provider);
+      if (result?.lyrics?.length) break;
     } catch (err) {
       logCore(err);
     }

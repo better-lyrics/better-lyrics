@@ -57,15 +57,6 @@ function nextResponse() {
                                 },
                               },
                             },
-                            {
-                              playlistPanelVideoRenderer: {
-                                videoId: "original-next",
-                                title: { runs: [{ text: "Original next" }] },
-                                thumbnail: {
-                                  thumbnails: [{ url: "https://example.com/next.jpg", width: 128, height: 128 }],
-                                },
-                              },
-                            },
                           ],
                         },
                       },
@@ -170,6 +161,36 @@ assert.deepEqual(
   [early, nextId(174), nextId(175), nextId(179), queueReads],
   ["inserted", "inserted", undefined, undefined, 2],
   "Read the selected occurrence early, then detect its removed successor just once in the last five seconds"
+);
+
+const insert = (artist: string) => ({
+  queueDatas: [
+    {
+      content: {
+        playlistPanelVideoRenderer: {
+          videoId: "inserted",
+          title: { runs: [{ text: "Song" }] },
+          shortBylineText: { runs: [{ text: artist }] },
+          thumbnail: { thumbnails: [{ url: "https://example.com/song.jpg", width: 128, height: 128 }] },
+        },
+      },
+    },
+  ],
+});
+document.dispatchEvent(
+  new CustomEvent("blyrics-send-response", {
+    detail: {
+      url: "https://music.youtube.com/youtubei/v1/music/get_queue",
+      responseJson: insert("Artist"),
+      localizedResponseJson: insert("아티스트"),
+    },
+  })
+);
+const added = firstSniffer.getPrefetchSong("inserted");
+assert.deepEqual(
+  [added?.artist, added?.displayByline],
+  ["Artist", "아티스트"],
+  "A short byline keeps the localized artist for display and English for matching"
 );
 
 firstSnifferCleanup();

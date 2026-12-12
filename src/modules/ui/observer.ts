@@ -3,6 +3,7 @@ import {
   FULLSCREEN_BUTTON_SELECTOR,
   LYRICS_TAB_CLICKED_LOG,
   LYRICS_WRAPPER_ID,
+  PREFETCH_METADATA_WAIT_MS,
   SONG_SWITCHED_LOG,
   TAB_HEADER_CLASS,
   TAB_RENDERER_SELECTOR,
@@ -340,14 +341,13 @@ function updatePrefetch(detail: PlayerDetails): void {
   }
   if (!nextId || nextId === detail.videoId || !AppState.areLyricsLoaded) return;
 
-  // Keep following edits on Up Next once lyrics have loaded for this song.
   if (!AppState.areLyricsTicking && !isLyricsWantedOffTab() && AppState.lastLoadedVideoId !== detail.videoId) return;
   prefetch ??= { videoId: nextId, firstSeen: performance.now() };
 
   if (prefetch.controller && (!AppState.isPictureInPictureOpen || prefetch.artworkWarmed)) return;
 
-  // Give the English metadata request a chance to finish before using a localized live row.
-  const fallback = performance.now() - prefetch.firstSeen >= 1000 ? detail.nextQueueItem : undefined;
+  const fallback =
+    performance.now() - prefetch.firstSeen >= PREFETCH_METADATA_WAIT_MS ? detail.nextQueueItem : undefined;
   const next = getPrefetchSong(nextId, fallback);
   if (!next || !next.artist || next.id === detail.videoId || next.counterpartVideoId === detail.videoId) return;
 
