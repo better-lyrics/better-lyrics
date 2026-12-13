@@ -1,0 +1,102 @@
+name: PR line counts
+
+on:
+  pull_request_target:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  summarize:
+    if: github.event.action != 'edited' || github.event.changes.base != null
+    # Serialize updates so two pushes can't both create the first comment.
+    concurrency: pr-line-counts-${{ github.event.pull_request.number }}
+    runs-on: ubuntu-latest
+    steps:
+      # This runs with write access for fork PRs. Never check out or execute PR code.
+      - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          script: |
+            const marker = "<!-- pr-line-counts -->"
+            const number = context.payload.pull_request.number
+            const pull = { ...context.repo, pull_number: number }
+            const issue = { ...context.repo, issue_number: number }
+            const { pulls, issues } = github.rest
+
+            // First match wins, so fixtures and generated sources aren't counted as code.
+            function category(path) {
+              const dirs = path.split("/")
+              const name = dirs.pop()
+              const under = (...names) => dirs.some(dir => names.includes(dir))
+
+              if (under("test", "tests", "__tests__", "selfcheck", "contracttest", "e2e",
+                        "testdata", "test-fixtures", "fixtures", "__fixtures__", "__snapshots__") ||
+                  /\.(test(-helpers)?|spec|selfcheck)\.|_test\.go$|(^|-)test\.sh$|^vitest\.setup\.|^test_|\.snap$/.test(name)) return "Tests"
+              if (path.startsWith("src/pages/guides/content/") || under("doc", "docs") || /_notice\.txt$/.test(name) || /\.(mdx?|rst|adoc)$/.test(name) ||
+                  /^(readme|license(-data)?|notice|ofl|changelog)(\.txt)?$/.test(name)) return "Docs"
+              if (under("generated", "dist", "vendor") || name === "worker-configuration.d.ts" ||
+                  /\.generated\.|\.min\.(js|css)$|\.tsbuildinfo$/.test(name)) return "Generated"
+              if (/^(package-lock\.json|pnpm-lock\.yaml|go\.sum|.*\.lock)$/.test(name)) return "Lockfiles"
+              if (under("_locales", "locales", "translations")) return "Translations"
+              if (/^dictionary-.*\.txt$|\.(onnx|wasm|png|jpe?g|gif|svg|webp|ico|woff2?|ttf|mp3|wav|mp4)$/.test(name)) return "Assets"
+              if (under(".github", ".vscode", ".idea") || /^\.|^dockerfile|^(env\.example|robots\.txt|sitemap\.xml)$/.test(name) ||
+                  /\.config\.|\.(jsonc?|ya?ml|toml|mod|service|webmanifest)$/.test(name)) return "Config & CI"
+              if (under("scripts", "tooling", "patches")) return "Tooling"
+              if (/\.(go|rs|[cm]?[jt]sx?|py|sh|sql|html?|s?css)$/.test(name)) return "Code"
+              return "Other"
+            }
+
+            const { data: pr } = await pulls.get(pull)
+            const groups = new Map()
+            const total = { files: pr.changed_files, added: pr.additions, deleted: pr.deletions }
+            const remaining = { ...total }
+            for await (const { data } of github.paginate.iterator(pulls.listFiles, { ...pull, per_page: 100 })) {
+              for (const { filename, additions, deletions } of data) {
+                const label = category(filename.toLowerCase())
+                const counts = groups.get(label) ?? { files: 0, added: 0, deleted: 0 }
+                counts.files++
+                counts.added += additions
+                counts.deleted += deletions
+                groups.set(label, counts)
+                remaining.files--
+                remaining.added -= additions
+                remaining.deleted -= deletions
+              }
+            }
+
+            // A push during pagination can make the file list disagree with the totals.
+            // The queued run will read the new diff.
+            // GitHub lists at most 3,000 files.
+            if (remaining.files !== Math.max(0, total.files - 3000) ||
+                remaining.added < 0 || remaining.deleted < 0 ||
+                (remaining.files === 0 && (remaining.added || remaining.deleted))) {
+              return core.warning("PR totals changed during pagination. Skipping this update.")
+            }
+
+            const lines = [
+              marker,
+              "### PR line counts",
+              "",
+              "| Category | Files | Added | Deleted | Changed |",
+              "| :--- | ---: | ---: | ---: | ---: |",
+            ]
+            function row(label, { files, added, deleted }) {
+              lines.push(`| ${label} | ${files} | +${added} | -${deleted} | ${added + deleted} |`)
+            }
+            for (const [label, counts] of [...groups].sort()) row(label, counts)
+            if (remaining.files > 0) row("Unlisted files", remaining)
+            row("**Total**", total)
+            lines.push("", "Changed = additions + deletions. Categories are based on file paths.")
+            const body = lines.join("\n")
+
+            for await (const { data } of github.paginate.iterator(issues.listComments, { ...issue, per_page: 100 })) {
+              const prior = data.find(c => c.user?.login === "github-actions[bot]" && c.body?.startsWith(marker))
+              if (prior) {
+                if (prior.body !== body) {
+                  await issues.updateComment({ ...context.repo, comment_id: prior.id, body })
+                }
+                return
+              }
+            }
+            await issues.createComment({ ...issue, body })
