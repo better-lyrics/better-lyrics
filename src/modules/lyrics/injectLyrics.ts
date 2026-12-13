@@ -28,7 +28,7 @@ import {
   renderLoader,
   setFullscreenNoLyricsState,
 } from "@modules/ui/dom";
-import { lyricsElementAdded, mainView } from "@modules/ui/mainLyricsView";
+import { mainView } from "@modules/ui/mainLyricsView";
 import { disableNativeLyricsFocus } from "@modules/ui/nativeLyricsFocus";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import type { LineData } from "@braccato/core";
@@ -186,11 +186,7 @@ function injectLyrics(
   const noLyrics = lyrics[0].words === t("lyrics_notFound");
   setFullscreenNoLyricsState(noLyrics);
 
-  if (keepLoaderVisible) {
-    renderLoader(true);
-  } else {
-    flushLoader(allZero && !noLyrics);
-  }
+  if (keepLoaderVisible) renderLoader(true);
 
   const previousContainer = replacing ? mainView.container : null;
   const previousLines = new Set(replacing ? mainView.lines.map(line => line.lyricElement) : []);
@@ -265,6 +261,13 @@ function injectLyrics(
 
   AppState.areLyricsTicking = true;
   mainView.relayout();
+  if (!keepLoaderVisible) {
+    // setLyrics queues the canvas draw. Start the wrapper slide after that callback so setup
+    // and the first layout don't consume the beginning of the transition.
+    requestAnimationFrame(() => {
+      if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);
+    });
+  }
   if (allZero) {
     logCore(SYNC_DISABLED_LOG);
   }
@@ -292,7 +295,6 @@ async function processBatchTranslationsAndRomanizations(
   const translationBatch: { index: number; text: string }[] = [];
 
   let sourceLanguage = data.language;
-  let didInjectCachedContent = false;
 
   // 1. Identify what needs to be translated/romanized
   lyrics.forEach((item, index) => {
@@ -326,7 +328,6 @@ async function processBatchTranslationsAndRomanizations(
             romanization: romanizedResult,
             timedRomanization: timedRomanization ?? undefined,
           });
-          didInjectCachedContent = true;
         }
       } else {
         const shouldRomanize =
@@ -366,16 +367,11 @@ async function processBatchTranslationsAndRomanizations(
       if (translationResult && !isSameText(translationResult, item.words)) {
         injectTranslation(doc, lyricElement, translationResult, translationLanguage);
         recordLyricDecoration(index, { translation: translationResult, translationLanguage });
-        didInjectCachedContent = true;
       } else if (sourceLanguage !== targetTranslationLang || scripts.hasNonLatinScript(item.words) || !sourceLanguage) {
         translationBatch.push({ index, text: item.words });
       }
     }
   });
-
-  if (didInjectCachedContent) {
-    lyricsElementAdded();
-  }
 
   if (isStale()) return;
 
@@ -410,7 +406,6 @@ async function processBatchTranslationsAndRomanizations(
             recordLyricDecoration(originalIndex, { romanization: result });
           }
         });
-        lyricsElementAdded();
         publishSecondaryViews();
       })()
     );
@@ -445,7 +440,6 @@ async function processBatchTranslationsAndRomanizations(
             });
           }
         });
-        lyricsElementAdded();
         publishSecondaryViews();
       })()
     );
