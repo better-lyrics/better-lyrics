@@ -10,7 +10,6 @@ permissions:
 jobs:
   summarize:
     if: github.event.action != 'edited' || github.event.changes.base != null
-    # Serialize updates so two pushes can't both create the first comment.
     concurrency: pr-line-counts-${{ github.event.pull_request.number }}
     runs-on: ubuntu-latest
     steps:
@@ -24,7 +23,6 @@ jobs:
             const issue = { ...context.repo, issue_number: number }
             const { pulls, issues } = github.rest
 
-            // First match wins, so fixtures and generated sources aren't counted as code.
             function category(path) {
               const dirs = path.split("/")
               const name = dirs.pop()
@@ -65,10 +63,8 @@ jobs:
               }
             }
 
-            // A push during pagination can make the file list disagree with the totals.
-            // The queued run will read the new diff.
-            // GitHub lists at most 3,000 files.
-            if (remaining.files !== Math.max(0, total.files - 3000) ||
+            const githubFileLimit = 3000
+            if (remaining.files !== Math.max(0, total.files - githubFileLimit) ||
                 remaining.added < 0 || remaining.deleted < 0 ||
                 (remaining.files === 0 && (remaining.added || remaining.deleted))) {
               return core.warning("PR totals changed during pagination. Skipping this update.")
