@@ -262,8 +262,6 @@ function injectLyrics(
   AppState.areLyricsTicking = true;
   mainView.relayout();
   if (!keepLoaderVisible) {
-    // setLyrics queues the canvas draw. Start the wrapper slide after that callback so setup
-    // and the first layout don't consume the beginning of the transition.
     requestAnimationFrame(() => {
       if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);
     });
