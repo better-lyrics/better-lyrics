@@ -27,6 +27,7 @@ import {
   getIdentity,
   getLastKnownDisplayName,
   getResolvedProfile,
+  IdentityFileError,
   importIdentity,
   invalidateDisplayName,
 } from "@core/keyIdentity";
@@ -1146,11 +1147,14 @@ let extensionDownloadsHang = false;
 async function handleExportIdentity(): Promise<void> {
   const downloadsGranted = extensionDownloadsHang ? Promise.resolve(false) : requestDownloadsPermission();
   try {
-    const [displayName, content, { keyId }] = await Promise.all([getDisplayName(), exportIdentity(), getIdentity()]);
+    const [displayName, exported, { keyId }] = await Promise.all([getDisplayName(), exportIdentity(), getIdentity()]);
+    const content = exported.json;
     const filename = `better-lyrics-identity-${displayName}.json`;
+    if (!exported.hasExportKey) toast.info(t("options_alert_exportWithoutExportKey"));
     if (!(await downloadsGranted)) {
       downloadWithAnchor(content, filename);
-      toast.success(t("options_alert_downloadInitiated"));
+      // A second toast this soon would replace the warning before a screen reader announces it.
+      if (exported.hasExportKey) toast.success(t("options_alert_downloadInitiated"));
       return;
     }
     const request: IdentityFileRequest = { action: DOWNLOAD_IDENTITY_FILE_ACTION, content, filename, keyId };
@@ -1218,15 +1222,27 @@ function closeImportIdentityModal(): void {
 }
 
 async function importIdentityFromJson(json: string): Promise<void> {
+  let keyId: string;
   try {
-    const imported = await importIdentity(json);
-    await markIdentityBackedUp(imported.keyId);
+    keyId = (await importIdentity(json)).keyId;
+  } catch (err) {
+    if (err instanceof IdentityFileError) {
+      toast.error(t(err.reason === "corrupted" ? "options_alert_importCorrupted" : "options_alert_importInvalid"));
+    } else {
+      errorCore("Failed to import identity:", err);
+      toast.error(t("options_alert_importFailed"));
+    }
+    return;
+  }
+
+  closeImportIdentityModal();
+  try {
+    await markIdentityBackedUp(keyId);
     await Promise.all([updateIdentityDisplay(), syncBackupWarning()]);
     toast.success(t("options_alert_importSuccess"));
-    closeImportIdentityModal();
   } catch (err) {
-    const message = err instanceof Error ? err.message : "Invalid identity file";
-    toast.error(message);
+    errorCore("Failed to update settings after identity import:", err);
+    toast.info(t("options_alert_importRefreshFailed"));
   }
 }
 
