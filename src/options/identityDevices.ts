@@ -16,7 +16,6 @@ import { toast } from "@/ui/toast";
 
 // -- Setup --------------------------
 
-/** The Identity tab's device key notice and its Devices list. */
 export function initIdentityDevices(): void {
   const tab = document.getElementById("identity-devices-tab");
   void renderNotice();
