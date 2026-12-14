@@ -283,13 +283,12 @@ export function initRankedSelectionFlag(): Promise<void> {
   if (flagLoaded) return flagLoaded;
   chrome.storage.onChanged.addListener((changes, area) => {
     const identity = changes.userIdentity;
-    if (
-      area === "local" &&
-      identity &&
-      (identity.oldValue as { keyId?: string } | undefined)?.keyId !==
-        (identity.newValue as { keyId?: string } | undefined)?.keyId
-    )
-      changeListener();
+    if (area === "local" && identity) {
+      const before = isRecord(identity.oldValue) ? identity.oldValue.keyId : null;
+      const after = isRecord(identity.newValue) ? identity.newValue.keyId : null;
+      // A first vote can create the first identity. Keep that vote in flight.
+      if (before && before !== after) changeListener();
+    }
     if (area === "sync" && changes[RANKED_SELECTION_FLAG]) {
       rankedSelection = changes[RANKED_SELECTION_FLAG].newValue === true;
     }
@@ -452,6 +451,7 @@ async function readCached(videoId: string): Promise<HeldRanking | null> {
     if (parsed?.version !== RANKING_CACHE_VERSION || !isRankingPayload(parsed.payload, videoId)) return null;
     if (!isFiniteNumber(parsed.savedAt) || Date.now() - parsed.savedAt >= RANKING_CACHE_TTL_MS) return null;
     if (parsed.keyId !== null && parsed.keyId !== (await getStoredKeyId())) return null;
+    if (!parsed.keyId && parsed.payload.entries.some(entry => entry.userVote !== undefined)) return null;
     return {
       payload: parsed.payload,
       keyId: parsed.keyId,
@@ -503,10 +503,9 @@ function notifyRanking(videoId: string, payload: RankingPayload | null): void {
 // Shared scores are fresh information about the crowd only. Keep the original vote timestamp
 // so they cannot acknowledge a vote made while a personal request was in flight.
 function withKnownVotes(payload: RankingPayload, previous?: RankingPayload): RankingPayload {
-  const entries = payload.entries.map(entry => {
-    const vote = findEntry(previous ?? null, entry.fingerprint, entry.syncType)?.userVote;
-    return { ...entry, userVote: vote };
-  });
+  const key = (entry: RankingEntry) => entry.fingerprint + ":" + entry.syncType;
+  const votes = new Map(previous?.entries.map(entry => [key(entry), entry.userVote]));
+  const entries = payload.entries.map(entry => ({ ...entry, userVote: votes.get(key(entry)) }));
   return { ...payload, entries };
 }
 
@@ -518,7 +517,7 @@ async function applyRanking(
   listener: number
 ): Promise<void> {
   if (listener !== listenerVersion) return;
-  const keyId = personal && carriesUserVotes(payload) ? await getStoredKeyId() : null;
+  const keyId = personal && carriesUserVotes(payload) ? await getStoredKeyId().catch(() => null) : null;
   await loadRanking(videoId);
   if (listener !== listenerVersion) return;
   const current = usableRanking(videoId);

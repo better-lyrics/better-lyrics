@@ -507,7 +507,7 @@ async function sessionToken(deviceKeyId: string, kind: TokenKind, refused?: stri
   if (!device || device.deviceKeyId !== deviceKeyId) return null;
   const token = await deviceToken(device, kind, refused, async code => {
     if (code === "DEVICE_REVOKED") await dropRevokedDevice(deviceKeyId);
-    if (code !== "DEVICE_UNKNOWN" || kind === "lyricsToken") return false;
+    if (code !== "DEVICE_UNKNOWN") return false;
     const result = await migrateIdentity({ rebind: true });
     return result?.boundDeviceKeyId === deviceKeyId;
   });

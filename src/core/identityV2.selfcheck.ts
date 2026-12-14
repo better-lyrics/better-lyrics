@@ -105,12 +105,14 @@ globalThis.fetch = async (url, init) => {
   });
 };
 const denied = async () => assert.fail("unexpected denial");
+assert.equal(await deviceToken(device, "lyricsToken", undefined, denied), null);
+assert.deepEqual(calls, [], "a passive read must not open a session");
 assert.deepEqual(
   await Promise.all([
-    deviceToken(device, "accessToken", undefined, denied),
     deviceToken(device, "lyricsToken", undefined, denied),
+    deviceToken(device, "accessToken", undefined, denied),
   ]),
-  ["write2", "read2"]
+  ["read2", "write2"]
 );
 // The first lookup can reuse the cache. Both callers joining it after a 401 need one shared rotation.
 assert.deepEqual(

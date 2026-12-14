@@ -14,7 +14,11 @@ interface DeviceSession {
 }
 
 const SESSION_KEY = "identitySession";
-const pending = new Map<string, Promise<DeviceSession | null>>();
+type Recover = (code: string) => Promise<boolean>;
+interface LoginPermission {
+  recover?: Recover;
+}
+const pending = new Map<string, { permission: LoginPermission; session: Promise<DeviceSession | null> }>();
 
 function containsToken(session: DeviceSession, token: string | undefined): boolean {
   return !!token && [session.accessToken, session.storeToken, session.lyricsToken].includes(token);
@@ -34,7 +38,7 @@ function request(path: string, body?: object): Promise<Response> {
 async function openSession(
   device: Device,
   refused: string | undefined,
-  recover: (code: string) => Promise<boolean>
+  permission: LoginPermission
 ): Promise<DeviceSession | null> {
   const stored = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] as DeviceSession | undefined;
   const current = stored?.deviceKeyId === device.deviceKeyId && stored.keyId === device.keyId ? stored : null;
@@ -46,6 +50,9 @@ async function openSession(
   }
   let retried = false;
   while (!response?.ok) {
+    // A passive reader can rotate an existing session. Only a waiting write can start a login.
+    const { recover } = permission;
+    if (!recover) return null;
     const challenge = await request("/auth/challenge");
     if (!challenge.ok) return null;
     const nonce = (await challenge.json())?.data?.nonce;
@@ -89,21 +96,20 @@ export async function deviceToken(
   device: Device,
   kind: TokenKind,
   refused: string | undefined,
-  recover: (code: string) => Promise<boolean>
+  recover: Recover
 ): Promise<string | null> {
   const id = device.deviceKeyId;
-  // Listening can reuse or refresh a session, but only an explicit action starts one.
-  if (kind === "lyricsToken" && !pending.has(id)) {
-    const stored = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] as DeviceSession | undefined;
-    if (stored?.deviceKeyId !== id || stored.keyId !== device.keyId) return null;
-  }
   function sharedSession(): Promise<DeviceSession | null> {
     let opening = pending.get(id);
     if (!opening) {
-      opening = openSession(device, refused, recover).finally(() => pending.delete(id));
+      const permission: LoginPermission = {};
+      if (kind !== "lyricsToken") permission.recover = recover;
+      opening = { permission, session: openSession(device, refused, permission).finally(() => pending.delete(id)) };
       pending.set(id, opening);
+    } else if (kind !== "lyricsToken") {
+      opening.permission.recover ??= recover;
     }
-    return opening;
+    return opening.session;
   }
 
   const joined = pending.has(id);
