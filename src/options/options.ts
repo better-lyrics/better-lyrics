@@ -115,6 +115,7 @@ interface Options extends VideoQualitySettings {
   romanizationDisabledLanguages: string[];
   translationDisabledLanguages: string[];
   uiLanguage: string;
+  rankedSelection: boolean;
   isControlsDockEnabled: boolean;
   controlsDockPosition: string;
   isControlsDockAutoHideInFullscreenEnabled: boolean;
@@ -189,6 +190,7 @@ const getOptionsFromForm = (): Options => {
     romanizationDisabledLanguages: romanizationDisabledLanguages,
     translationDisabledLanguages: translationDisabledLanguages,
     uiLanguage: (document.getElementById("uiLanguage") as HTMLInputElement).value,
+    rankedSelection: (document.getElementById(RANKED_SELECTION_FLAG) as HTMLInputElement).checked,
     isControlsDockEnabled: (document.getElementById("isUnisonPinnedDockEnabled") as HTMLInputElement).checked,
     controlsDockPosition: getSelectedUnisonPosition(),
     isControlsDockAutoHideInFullscreenEnabled: (
@@ -393,6 +395,7 @@ const restoreOptions = (): void => {
     romanizationDisabledLanguages: [],
     translationDisabledLanguages: [],
     uiLanguage: "auto",
+    rankedSelection: false,
     isControlsDockEnabled: true,
     controlsDockPosition: DOCK_DEFAULT_POSITION,
     isControlsDockAutoHideInFullscreenEnabled: true,
@@ -435,37 +438,17 @@ const restoreOptions = (): void => {
   });
 
   document.getElementById("clear-cache")!.addEventListener("click", () => clearTransientLyrics());
-  initRankedSelectionToggle();
   setupUnisonActionsModal();
   initPictureInPictureModal();
   initOffsetModal();
 };
 
-// -- Experimental: ranked selection --------------------------
-
-/**
- * The hidden `rankedSelection` flag. Its row stays out of sight unless the page is opened with
- * `?experimental` or the flag is already on, and it saves on its own rather than with the form.
- */
-function initRankedSelectionToggle(): void {
-  const row = document.getElementById("rankedSelection-row");
-  const toggle = document.getElementById("rankedSelection") as HTMLInputElement | null;
-  if (!row || !toggle) return;
-  const requested = new URLSearchParams(location.search).has("experimental");
-  chrome.storage.sync.get({ [RANKED_SELECTION_FLAG]: false }, items => {
-    const enabled = items[RANKED_SELECTION_FLAG] === true;
-    toggle.checked = enabled;
-    row.hidden = !(enabled || requested);
-  });
-  toggle.addEventListener("change", () => {
-    chrome.storage.sync.set({ [RANKED_SELECTION_FLAG]: toggle.checked }, () => {
-      if (!chrome.runtime.lastError) flashSaved();
-    });
-  });
-}
-
 // Function to set options in form elements
 const setOptionsInForm = (items: Options): void => {
+  const ranked = document.getElementById(RANKED_SELECTION_FLAG) as HTMLInputElement;
+  ranked.checked = items.rankedSelection === true;
+  document.getElementById("rankedSelection-row")!.hidden =
+    !ranked.checked && !new URLSearchParams(location.search).has("experimental");
   const videoSettings = normalizeVideoQualitySettings(items);
   (document.getElementById("isHighResolutionVideoEnabled") as HTMLInputElement).checked =
     videoSettings.isHighResolutionVideoEnabled;

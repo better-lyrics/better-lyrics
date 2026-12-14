@@ -67,6 +67,8 @@ import {
   findEntry,
   notifyListenerVote,
   onRankingChanged,
+  onRankingIdentityChanged,
+  rankingListenerVersion,
   rankingRequestedAt,
 } from "@modules/lyrics/ranking";
 import {
@@ -548,7 +550,8 @@ function rememberProviderVote(key: string, vote: 1 | -1 | null): void {
 }
 
 function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
-  const localKey = `${entry.videoId}:${entry.fingerprint}`;
+  const localKey = `${entry.videoId}:${entry.fingerprint}:${entry.syncType}`;
+  const listener = rankingListenerVersion();
   const knownVote = (fromServer: 1 | -1 | null | undefined): 1 | -1 | null | undefined => {
     const local = localProviderVotes.get(localKey);
     if (!local) return fromServer;
@@ -572,12 +575,14 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
     },
     cast: async value => {
       const res = await voteOnProviderEntry(entry, value);
+      if (listener !== rankingListenerVersion()) return false;
       const ok = res.success || res.status === 409;
       if (ok) rememberProviderVote(localKey, value);
       return ok;
     },
     clear: async () => {
       const res = await removeProviderEntryVote(entry);
+      if (listener !== rankingListenerVersion()) return false;
       const ok = res.success || res.status === 404;
       if (ok) rememberProviderVote(localKey, null);
       return ok;
@@ -587,6 +592,7 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
       // score yet, so only the score and count are read back. A lookup already on its way was asked
       // before the vote, so a new one is made after it.
       await fetchRanking(entry.videoId, true);
+      if (listener !== rankingListenerVersion()) return false;
       const ranked = fromRanking();
       state.score = ranked.score;
       state.votes = ranked.votes;
@@ -608,6 +614,7 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
         },
       }),
     onVoted: value => {
+      if (listener !== rankingListenerVersion()) return;
       noteListenerVoted();
       notifyListenerVote({
         videoId: entry.videoId,
@@ -624,12 +631,16 @@ let providerRankingWatch: (() => void) | null = null;
 /** Shows, hides or repaints the provider vote controls when the shown video's ranking changes. */
 function watchProviderRankings(): void {
   if (providerRankingWatch) return;
+  onRankingIdentityChanged(() => {
+    localProviderVotes.clear();
+    if (shownProviderEntry) void fetchRanking(shownProviderEntry.videoId);
+  });
   providerRankingWatch = onRankingChanged((videoId, ranking) => {
     const entry = shownProviderEntry;
     if (!entry || entry.videoId !== videoId) return;
     const footer = document.getElementsByClassName(FOOTER_CLASS)[0];
     const card = footer?.querySelector(`.${FOOTER_CLASS}__provider-vote`);
-    if (ranking.voting === !!card) {
+    if (!!ranking?.voting === !!card) {
       if (card && currentVoteTarget?.refresh) {
         currentVoteTarget.refresh();
         paintVoteControls(currentVoteTarget.state());
@@ -640,7 +651,7 @@ function watchProviderRankings(): void {
     clearVoteControls();
     card?.remove();
     currentVoteTarget = null;
-    if (!ranking.voting || !footer) {
+    if (!ranking?.voting || !footer) {
       updateNoLyricsSuppression();
       return;
     }

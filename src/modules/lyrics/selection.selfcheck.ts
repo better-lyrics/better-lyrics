@@ -111,7 +111,7 @@ function rankedSetup(
       rank,
       prior: 0,
       syncRank: sync[key] ?? 1,
-      penalized: false,
+      penalized: extra.penalized?.has(key) ?? false,
     }),
     upperBound: key => ({
       tier: extra.tiers?.[key] ?? 0,
@@ -183,6 +183,10 @@ function rankedSetup(
   selection.report("b", { kind: "displayable", result: 1 });
   selection.report("a", { kind: "displayable", result: 2 });
   penalized.add("b");
+  penalized.add("a");
+  selection.rescore();
+  assert.equal(selection.holding, true, "the YouTube check cannot break a hold when both results fail");
+  penalized.delete("a");
   selection.rescore();
   assert.deepEqual(shown, ["b:1:explore", "a:2:upgrade"], "a held pick that fails the YouTube check is let go");
 }

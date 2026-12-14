@@ -21,8 +21,12 @@ Object.assign(globalThis, {
 
 const { getIdentity } = await import("@core/keyIdentity");
 const { generateDeviceKey } = await import("@core/identityV2");
-const { fetchAsListener } = await import("./session");
+const { fetchAsListener, getUnisonSession } = await import("./session");
+assert.equal(await getUnisonSession(), null);
+assert.deepEqual(local, {}, "listening alone creates no identity or device");
 const identity = await getIdentity();
+assert.equal(await getUnisonSession(), null);
+assert.equal(local.identityDeviceV2, undefined);
 local.identityDeviceV2 = { ...(await generateDeviceKey()), keyId: identity.keyId, bound: true };
 const refused: string[] = [];
 let offline = false;

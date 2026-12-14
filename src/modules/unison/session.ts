@@ -1,5 +1,5 @@
 import { UNISON_API_BASE_URL } from "@constants";
-import { getIdentity, lyricsToken } from "@core/keyIdentity";
+import { getStoredKeyId, lyricsToken } from "@core/keyIdentity";
 import { warnUnison } from "@core/logger";
 
 export async function getUnisonSession(refused?: string): Promise<string | null> {
@@ -21,8 +21,8 @@ export async function fetchAsListener(url: string, init: RequestInit = {}): Prom
     headers.delete("x-key-id");
     if (token) headers.set("Authorization", "Bearer " + token);
     else {
-      const identity = await getIdentity().catch(() => null);
-      if (identity) headers.set("x-key-id", identity.keyId);
+      const keyId = await getStoredKeyId().catch(() => null);
+      if (keyId) headers.set("x-key-id", keyId);
     }
     return fetch(url, { ...init, headers, redirect: "error" });
   };

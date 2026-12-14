@@ -19,6 +19,7 @@ import {
   type SyncType,
   UNISON_RANKINGS_URL,
 } from "@constants";
+import { getStoredKeyId } from "@core/keyIdentity";
 import { fetchAsListener } from "@modules/unison/session";
 import { logCore, warnUnison } from "@core/logger";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
@@ -281,6 +282,14 @@ let flagLoaded: Promise<void> | null = null;
 export function initRankedSelectionFlag(): Promise<void> {
   if (flagLoaded) return flagLoaded;
   chrome.storage.onChanged.addListener((changes, area) => {
+    const identity = changes.userIdentity;
+    if (
+      area === "local" &&
+      identity &&
+      (identity.oldValue as { keyId?: string } | undefined)?.keyId !==
+        (identity.newValue as { keyId?: string } | undefined)?.keyId
+    )
+      changeListener();
     if (area === "sync" && changes[RANKED_SELECTION_FLAG]) {
       rankedSelection = changes[RANKED_SELECTION_FLAG].newValue === true;
     }
@@ -302,13 +311,13 @@ export async function readRankedSelectionFlag(): Promise<boolean> {
 
 // -- Store --------------------------
 
-const RANKING_CACHE_VERSION = 1;
+const RANKING_CACHE_VERSION = 2;
 const VIDEO_ID = /^[A-Za-z0-9_-]{1,64}$/;
 const FINGERPRINT = /^blf1:[0-9a-f]{64}$/;
 
 interface HeldRanking {
   payload: RankingPayload;
-  personal: boolean;
+  keyId: string | null;
   savedAt: number;
   /** When the request that produced it was made; a vote cast later is newer than its `userVote`. */
   requestedAt: number;
@@ -318,13 +327,14 @@ interface CachedRanking extends HeldRanking {
   version: number;
 }
 
-type RankingListener = (videoId: string, ranking: RankingPayload) => void;
+type RankingListener = (videoId: string, ranking: RankingPayload | null) => void;
 
 const held = new Map<string, HeldRanking>();
 const MAX_HELD = 50;
 const listeners = new Set<RankingListener>();
 interface StreamState {
   startedAt: number;
+  listener: number;
   /** It delivered a ranking of any stage, or reported that it could not. */
   answered: boolean;
 }
@@ -334,6 +344,35 @@ const streams = new Map<string, StreamState>();
 /** When a stream last opened for a video, so a play does not ask Unison for what its stream just brought. */
 const lastStreamAt = new Map<string, number>();
 const directFetches = new Map<string, Promise<void>>();
+
+let listenerVersion = 0;
+const identityListeners = new Set<() => void>();
+
+export function rankingListenerVersion(): number {
+  return listenerVersion;
+}
+
+export function onRankingIdentityChanged(listener: () => void): void {
+  identityListeners.add(listener);
+}
+
+function changeListener(): void {
+  listenerVersion++;
+  const videos = [...held.keys()];
+  held.clear();
+  lastStreamAt.clear();
+  directFetches.clear();
+  failedLookups.clear();
+  for (const listener of identityListeners) listener();
+  for (const videoId of videos) notifyRanking(videoId, null);
+}
+
+function usableRanking(videoId: string): HeldRanking | undefined {
+  const current = held.get(videoId);
+  if (!current || Date.now() - current.savedAt < RANKING_CACHE_TTL_MS) return current;
+  held.delete(videoId);
+  return undefined;
+}
 
 export function onRankingChanged(listener: RankingListener): () => void {
   listeners.add(listener);
@@ -411,10 +450,11 @@ async function readCached(videoId: string): Promise<HeldRanking | null> {
   try {
     const parsed = JSON.parse(raw) as CachedRanking;
     if (parsed?.version !== RANKING_CACHE_VERSION || !isRankingPayload(parsed.payload, videoId)) return null;
-    if (!isFiniteNumber(parsed.savedAt)) return null;
+    if (!isFiniteNumber(parsed.savedAt) || Date.now() - parsed.savedAt >= RANKING_CACHE_TTL_MS) return null;
+    if (parsed.keyId !== null && parsed.keyId !== (await getStoredKeyId())) return null;
     return {
       payload: parsed.payload,
-      personal: parsed.personal === true,
+      keyId: parsed.keyId,
       savedAt: parsed.savedAt,
       requestedAt: isFiniteNumber(parsed.requestedAt) ? parsed.requestedAt : parsed.savedAt,
     };
@@ -450,21 +490,7 @@ function isNewer(incoming: RankingPayload, personal: boolean, current: HeldRanki
   return incoming.version < current.payload.version && Date.now() - current.savedAt >= RANKING_FRESH_MS;
 }
 
-/** Applies a ranking for a video when it is newer than the one held, and tells listeners. */
-async function applyRanking(videoId: string, payload: unknown, personal: boolean, requestedAt: number): Promise<void> {
-  if (!isRankingPayload(payload, videoId)) {
-    warnUnison("ignoring a malformed ranking", videoId);
-    return;
-  }
-  // A "personal" answer without the listener's votes (asked without a Unison session, or from a Worker
-  // that predates sessions) is only as good as a shared one.
-  const isPersonal = personal && carriesUserVotes(payload);
-  if (!isNewer(payload, isPersonal, held.get(videoId))) return;
-  const entry: HeldRanking = { payload, personal: isPersonal, savedAt: Date.now(), requestedAt };
-  hold(videoId, entry);
-  const cached: CachedRanking = { version: RANKING_CACHE_VERSION, ...entry };
-  // Listeners run first, each on its own: the stream should not wait on a storage write, and one
-  // failing listener must not keep the others, or the write, from running.
+function notifyRanking(videoId: string, payload: RankingPayload | null): void {
   for (const listener of listeners) {
     try {
       listener(videoId, payload);
@@ -472,40 +498,75 @@ async function applyRanking(videoId: string, payload: unknown, personal: boolean
       warnUnison("a ranking listener failed", err);
     }
   }
+}
+
+// Shared scores are fresh information about the crowd only. Keep the original vote timestamp
+// so they cannot acknowledge a vote made while a personal request was in flight.
+function withKnownVotes(payload: RankingPayload, previous?: RankingPayload): RankingPayload {
+  const entries = payload.entries.map(entry => {
+    const vote = findEntry(previous ?? null, entry.fingerprint, entry.syncType)?.userVote;
+    return { ...entry, userVote: vote };
+  });
+  return { ...payload, entries };
+}
+
+async function applyRanking(
+  videoId: string,
+  payload: RankingPayload,
+  personal: boolean,
+  requestedAt: number,
+  listener: number
+): Promise<void> {
+  if (listener !== listenerVersion) return;
+  const keyId = personal && carriesUserVotes(payload) ? await getStoredKeyId() : null;
+  await loadRanking(videoId);
+  if (listener !== listenerVersion) return;
+  const current = usableRanking(videoId);
+  if (!isNewer(payload, !!keyId, current)) return;
+  const entry: HeldRanking = {
+    payload: keyId ? payload : withKnownVotes(payload, current?.payload),
+    keyId: keyId ?? current?.keyId ?? null,
+    savedAt: Date.now(),
+    requestedAt: keyId ? requestedAt : (current?.requestedAt ?? 0),
+  };
+  hold(videoId, entry);
+  const cached: CachedRanking = { version: RANKING_CACHE_VERSION, ...entry };
+  notifyRanking(videoId, entry.payload);
   await setTransientStorage(cacheKey(videoId), JSON.stringify(cached), RANKING_CACHE_TTL_MS);
 }
 
 /** When the request behind the video's held ranking was made, or null when none is held. */
 export function rankingRequestedAt(videoId: string): number | null {
-  return held.get(videoId)?.requestedAt ?? null;
+  return usableRanking(videoId)?.requestedAt ?? null;
 }
 
 /** The ranking held in memory for a video, without touching storage. */
 export function currentRanking(videoId: string): RankingPayload | null {
-  return held.get(videoId)?.payload ?? null;
+  return usableRanking(videoId)?.payload ?? null;
 }
 
 /** The ranking for a video from memory or the local cache, or null when neither has a usable one. */
 export async function loadRanking(videoId: string): Promise<RankingPayload | null> {
-  const inMemory = held.get(videoId);
+  const inMemory = usableRanking(videoId);
   if (inMemory) return inMemory.payload;
+  const listener = listenerVersion;
   const cached = await readCached(videoId);
-  if (!cached || held.has(videoId)) return held.get(videoId)?.payload ?? null;
+  if (listener !== listenerVersion || !cached || usableRanking(videoId)) return currentRanking(videoId);
   hold(videoId, cached);
   return cached.payload;
 }
 
 function isFresh(videoId: string): boolean {
-  const entry = held.get(videoId);
+  const entry = usableRanking(videoId);
   return !!entry && Date.now() - entry.savedAt < RANKING_FRESH_MS;
 }
 
 // -- Stream --------------------------
 
-export function beginRankingStream(videoId: string): void {
+export function beginRankingStream(videoId: string, listener = listenerVersion): void {
   if (streams.has(videoId)) return;
   const now = Date.now();
-  streams.set(videoId, { startedAt: now, answered: false });
+  streams.set(videoId, { listener, startedAt: now, answered: false });
   lastStreamAt.delete(videoId);
   lastStreamAt.set(videoId, now);
   if (lastStreamAt.size > MAX_HELD) {
@@ -521,19 +582,25 @@ export function beginRankingStream(videoId: string): void {
 export function endRankingStream(videoId: string, aborted: boolean): void {
   const state = streams.get(videoId);
   streams.delete(videoId);
-  if (state && !state.answered && !aborted) void fetchRanking(videoId);
+  if (state && (!state.answered || state.listener !== listenerVersion) && !aborted) void fetchRanking(videoId);
 }
 
 export function handleRankingStreamEvent(videoId: string, event: RankingStreamEvent): void {
   if (!isRecord(event)) return;
   const state = streams.get(videoId);
-  if (state) state.answered = true;
+  if (!state || state.listener !== listenerVersion) return;
   if ("error" in event) {
+    state.answered = true;
     logCore("The lyrics stream could not fetch a ranking; asking Unison directly");
     void fetchRanking(videoId);
     return;
   }
-  void applyRanking(videoId, event.ranking, event.stage === "personal", state?.startedAt ?? Date.now());
+  if ((event.stage !== "personal" && event.stage !== "shared") || !isRankingPayload(event.ranking, videoId)) {
+    state.answered = false;
+    return;
+  }
+  state.answered = true;
+  void applyRanking(videoId, event.ranking, event.stage === "personal", state.startedAt, state.listener);
 }
 
 // -- Direct lookup --------------------------
@@ -617,17 +684,23 @@ export function fetchRanking(videoId: string, fresh = false): Promise<void> {
   const pending = directFetches.get(videoId);
   if (pending && !fresh) return pending;
   if (lookupBlocked(videoId, fresh)) return pending ?? Promise.resolve();
+  const listener = listenerVersion;
   const request = (pending ?? Promise.resolve())
     .then(() => {
-      if (Date.now() < backoffUntil) return;
+      if (listener !== listenerVersion || Date.now() < backoffUntil) return;
       const requestedAt = Date.now();
       return fetchDirect(videoId).then(
         payload => {
+          if (listener !== listenerVersion) return;
+          if (!isRankingPayload(payload, videoId)) {
+            noteLookupFailed(videoId, null);
+            return;
+          }
           noteLookupSucceeded(videoId);
-          return applyRanking(videoId, payload, true, requestedAt);
+          return applyRanking(videoId, payload, true, requestedAt, listener);
         },
         err => {
-          noteLookupFailed(videoId, err);
+          if (listener === listenerVersion) noteLookupFailed(videoId, err);
           throw err;
         }
       );

@@ -494,7 +494,9 @@ async function clearCertificate(): Promise<void> {
 
 /** Only this narrow bearer can leave the extension via the lyrics Worker. */
 export async function lyricsToken(refused?: string): Promise<string | null> {
-  const device = await deviceForSigning(await getIdentity());
+  const keyId = await getStoredKeyId();
+  if (!keyId) return null;
+  const device = boundDevice(await loadDeviceState(), keyId);
   return device ? sessionToken(device.deviceKeyId, "lyricsToken", refused) : null;
 }
 
@@ -505,7 +507,7 @@ async function sessionToken(deviceKeyId: string, kind: TokenKind, refused?: stri
   if (!device || device.deviceKeyId !== deviceKeyId) return null;
   const token = await deviceToken(device, kind, refused, async code => {
     if (code === "DEVICE_REVOKED") await dropRevokedDevice(deviceKeyId);
-    if (code !== "DEVICE_UNKNOWN") return false;
+    if (code !== "DEVICE_UNKNOWN" || kind === "lyricsToken") return false;
     const result = await migrateIdentity({ rebind: true });
     return result?.boundDeviceKeyId === deviceKeyId;
   });

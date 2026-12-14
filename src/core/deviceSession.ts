@@ -92,6 +92,11 @@ export async function deviceToken(
   recover: (code: string) => Promise<boolean>
 ): Promise<string | null> {
   const id = device.deviceKeyId;
+  // Listening can reuse or refresh a session, but only an explicit action starts one.
+  if (kind === "lyricsToken" && !pending.has(id)) {
+    const stored = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] as DeviceSession | undefined;
+    if (stored?.deviceKeyId !== id || stored.keyId !== device.keyId) return null;
+  }
   function sharedSession(): Promise<DeviceSession | null> {
     let opening = pending.get(id);
     if (!opening) {

@@ -317,7 +317,9 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
 
     const current = displayed;
     const currentVerdict = verdictOf(current.key);
-    if (held === current.key && options.isPenalized?.(current.key, current.result)) held = null;
+    // As in exploration, a mismatch is inconclusive when the top result also fails the check.
+    if (held === current.key && !top?.score.penalized && options.isPenalized?.(current.key, current.result))
+      held = null;
     if (isValid(current.key)) {
       if (currentVerdict.kind === "displayable" && currentVerdict.result !== current.result) {
         show(current.key, currentVerdict.result, "changed");

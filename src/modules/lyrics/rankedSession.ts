@@ -183,7 +183,6 @@ function buildSession(options: RankedSessionOptions): RankedSession {
   /** The listener rejected the replacement this play; the pin holds again. */
   let pinUpgradeRejected = false;
 
-  const shadow = (message: string) => logCore(`Shadow ranking: ${message}`);
   const ranking = () => currentRanking(videoId);
   const candidateOf = (id: string): Candidate | null => answered.get(id) ?? null;
 
@@ -384,8 +383,8 @@ function buildSession(options: RankedSessionOptions): RankedSession {
         return;
       }
       const lineStarted = firstLineMs(candidate.result.lyrics) <= playbackMs();
-      shadow(
-        `would ${cause === "first" || cause === "explore" ? "show" : "swap to"} ${candidate.key} (${cause}` +
+      logCore(
+        `Shadow ranking: would ${cause === "first" || cause === "explore" ? "show" : "swap to"} ${candidate.key} (${cause}` +
           `${cause !== "first" && lineStarted ? ", after the first line" : ""}); ` +
           `the priority list shows ${options.legacyShown() ?? "nothing yet"}`
       );
@@ -393,7 +392,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
     displayNone: () => {
       challengerShown = null;
       if (live) options.displayNone();
-      else shadow("would show no lyrics");
+      else logCore("Shadow ranking: would show no lyrics");
     },
   });
 
@@ -465,7 +464,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
       selection.rescore();
     }
     if (live) selection.invalidate(shownId);
-    else shadow(`a downvote on ${shown.key} would switch to the next candidate`);
+    else logCore(`Shadow ranking: a downvote on ${shown.key} would switch to the next candidate`);
   }
 
   return {
@@ -539,8 +538,8 @@ function buildSession(options: RankedSessionOptions): RankedSession {
     const shown = displayedKey();
     const legacy = options.legacyShown();
     const verdict = live ? "ranked selection shows" : shown === legacy ? "agrees with the priority list:" : "differs:";
-    (live ? logCore : shadow)(
-      `${verdict} ${shown ?? "nothing"}${live || shown === legacy ? "" : ` (priority list: ${legacy ?? "nothing"})`}; ` +
+    logCore(
+      `${live ? "" : "Shadow ranking: "}${verdict} ${shown ?? "nothing"}${live || shown === legacy ? "" : ` (priority list: ${legacy ?? "nothing"})`}; ` +
         `order ${order.join(", ") || "empty"}`
     );
   }
