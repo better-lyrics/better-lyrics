@@ -517,7 +517,7 @@ function unisonVoteTarget(unisonData: UnisonData, providerKey: string | null, vi
       if (!data) return;
       unisonData.effectiveScore = data.effectiveScore;
       unisonData.votes = data.voteCount;
-      unisonData.vote = data.userVote;
+      if (data.userVote !== undefined) unisonData.vote = data.userVote;
     },
     report: () =>
       showReportModal({
@@ -575,9 +575,8 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
     cast: async value => {
       const res = await voteOnProviderEntry(entry, value);
       if (listener !== rankingListenerVersion()) return false;
-      const ok = res.success || res.status === 409;
-      if (ok) rememberProviderVote(localKey, value);
-      return ok;
+      if (res.success) rememberProviderVote(localKey, value);
+      return res.success;
     },
     clear: async () => {
       const res = await removeProviderEntryVote(entry);

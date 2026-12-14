@@ -357,7 +357,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   body.append("token", jwt);
 
   let completedNormally = false;
-  if (streamsUnison) beginUnisonStream(videoId);
+  if (streamsUnison) beginUnisonStream(videoId, listener);
   beginRankingStream(videoId, listener);
   try {
     const response = await fetch(CUBEY_LYRICS_API_URL + "v2/lyrics", {

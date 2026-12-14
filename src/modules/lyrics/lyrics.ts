@@ -41,6 +41,7 @@ import { getLyrics, type LyricSourceKey, newSourceMap, providerPriority, settled
 import {
   isUnisonChallengerPending,
   onUnisonChallenger,
+  restoreUnisonPin,
   setUnisonListeners,
   unisonChallenger,
 } from "@modules/lyrics/providers/unison";
@@ -207,6 +208,13 @@ async function resolvePin(videoId: string, providerParameters: ProviderParameter
   }
 
   const unison = unisonLyricIn(providerParameters.sourceMap);
+  if (stored?.unisonLyricsId && isUnisonKey(stored.key) && stored.unisonLyricsId !== unison?.lyricsId) {
+    const key = await restoreUnisonPin(providerParameters, stored.unisonLyricsId, providerPriority).catch(err => {
+      logCore(err);
+      return null;
+    });
+    if (key) return { key, saved: stored };
+  }
   const override = stored && unisonOverride(providerPriority, stored, unison);
   if (override && unison) {
     const replaced: ProviderPin = { key: override, unisonLyricsId: unison.lyricsId, richest: stored.richest };

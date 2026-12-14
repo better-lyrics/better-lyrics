@@ -7,7 +7,8 @@ import {
   UNISON_RECENTLY_VALIDATED_MS,
 } from "@/core/constants";
 import { getTransientStorage, setTransientStorage } from "@core/storage";
-import { fetchSigned } from "@/core/keyIdentity";
+import { fetchSigned, getStoredKeyId } from "@core/keyIdentity";
+import { onRankingIdentityChanged, rankingListenerVersion } from "@modules/lyrics/ranking";
 import { fetchAsListener } from "@modules/unison/session";
 import { LRCParser, parseLRC, parseTTMLContent, PlainParser, TTMLParser } from "@braccato/parsers";
 import type { LyricSourceKey, LyricSourceResult, ProviderParameters } from "./shared";
@@ -37,7 +38,7 @@ interface UnisonResponse {
   submitter?: SubmitterInfo;
   editors?: UnisonActor[];
   marks?: Mark[];
-  userVote: 1 | -1 | null;
+  userVote?: 1 | -1 | null;
 }
 
 /** What the Better Lyrics API streams for Unison; see `UnisonEventResults` in better-lyrics-cf-api. */
@@ -101,10 +102,10 @@ export async function report(lyricsId: number, reason: UnisonReportReason | stri
   }
 }
 
-export async function byId(lyricsId: number): Promise<UnisonResponse | null> {
+export async function byId(lyricsId: number, signal?: AbortSignal): Promise<UnisonResponse | null> {
   try {
     const url = new URL(UNISON_API_URL + "/" + lyricsId);
-    const response = await fetchAsListener(url.toString());
+    const response = await fetchAsListener(url.toString(), { signal });
 
     if (!response.ok) {
       return null;
@@ -119,6 +120,7 @@ export async function byId(lyricsId: number): Promise<UnisonResponse | null> {
 type UnisonLookup = { found: true; data: UnisonResponse } | { found: false };
 
 interface CachedUnison {
+  keyId: string | null;
   version: number;
   lookup: UnisonLookup;
   /** When a personal lookup last confirmed this entry; null when it only came from the shared copy. */
@@ -126,6 +128,7 @@ interface CachedUnison {
 }
 
 interface StreamState {
+  listener: number;
   /** A shared or personal answer has been written to the local copy. */
   answered: boolean;
   wake: (() => void)[];
@@ -147,7 +150,7 @@ interface UnisonListeners {
   onDetailsChanged: (unisonData: UnisonData) => void;
 }
 
-const UNISON_CACHE_VERSION = 1;
+const UNISON_CACHE_VERSION = 2;
 const UNISON_KEYS = ["unison-richsynced", "unison-wordsynced", "unison-synced", "unison-plain"] as const;
 
 const streams = new Map<string, StreamState>();
@@ -159,6 +162,10 @@ let listeners: UnisonListeners | null = null;
 
 export function setUnisonListeners(next: UnisonListeners): void {
   listeners = next;
+  onRankingIdentityChanged(() => {
+    served.clear();
+    challengers.clear();
+  });
 }
 
 /** Calls `listener` once Unison's challenger for a video is known (or known to be missing). */
@@ -189,14 +196,22 @@ async function readCached(videoId: string): Promise<CachedUnison | null> {
   if (typeof raw !== "string") return null;
   try {
     const parsed = JSON.parse(raw) as CachedUnison;
-    return parsed?.version === UNISON_CACHE_VERSION ? parsed : null;
+    if (parsed?.version !== UNISON_CACHE_VERSION) return null;
+    return parsed.keyId === (await getStoredKeyId()) ? parsed : null;
   } catch {
     return null;
   }
 }
 
-async function writeCached(videoId: string, lookup: UnisonLookup, validated: boolean): Promise<void> {
-  const entry: CachedUnison = { version: UNISON_CACHE_VERSION, lookup, validatedAt: validated ? Date.now() : null };
+async function writeCached(videoId: string, lookup: UnisonLookup, validated: boolean, listener: number): Promise<void> {
+  const keyId = await getStoredKeyId();
+  if (listener !== rankingListenerVersion()) return;
+  const entry: CachedUnison = {
+    keyId,
+    version: UNISON_CACHE_VERSION,
+    lookup,
+    validatedAt: validated ? Date.now() : null,
+  };
   const ttl = lookup.found ? LYRICS_CACHE_TTL_MS : UNISON_NEGATIVE_CACHE_TTL_MS;
   await setTransientStorage(cacheKey(videoId), JSON.stringify(entry), ttl);
 }
@@ -230,10 +245,10 @@ export async function shouldStreamUnison(videoId: string): Promise<boolean> {
   return !recentlyValidated(await readCached(videoId));
 }
 
-export function beginUnisonStream(videoId: string): void {
+export function beginUnisonStream(videoId: string, listener: number): void {
   // A 403 retry restarts the stream; keep the state it already collected.
   if (streams.has(videoId)) return;
-  streams.set(videoId, { answered: false, wake: [], personalReceived: false, shared: null });
+  streams.set(videoId, { listener, answered: false, wake: [], personalReceived: false, shared: null });
 }
 
 /** Also used when the stream's personal result is unusable; whatever was given out is then checked directly. */
@@ -277,8 +292,15 @@ function upgradeIfChanged(videoId: string, lookup: UnisonLookup): ServedUnison |
 }
 
 /** Records a fresh personal lookup, upgrading the page or refreshing vote details as needed. */
-async function applyPersonal(videoId: string, lookup: UnisonLookup): Promise<void> {
-  await writeCached(videoId, lookup, true);
+async function applyPersonal(videoId: string, lookup: UnisonLookup, listener: number): Promise<void> {
+  if (lookup.found && lookup.data.userVote === undefined) {
+    const previous = (await readCached(videoId))?.lookup ?? served.get(videoId)?.lookup;
+    if (previous?.found && previous.data.id === lookup.data.id) {
+      lookup = { found: true, data: { ...lookup.data, userVote: previous.data.userVote } };
+    }
+  }
+  await writeCached(videoId, lookup, true, listener);
+  if (listener !== rankingListenerVersion()) return;
   const given = upgradeIfChanged(videoId, lookup);
   if (!given) return;
 
@@ -292,12 +314,14 @@ async function applyPersonal(videoId: string, lookup: UnisonLookup): Promise<voi
 export async function handleUnisonStreamEvent(videoId: string, results: UnisonStreamResults): Promise<void> {
   const state = streams.get(videoId);
 
+  if (!state || state.listener !== rankingListenerVersion()) return;
   if (results.stage === "shared") {
-    if (state && results.found) state.shared = results.data;
+    if (results.found) state.shared = results.data;
     // Never replace an entry the caller's own lookup produced with the shared copy.
     if (!(await readCached(videoId))) {
       const lookup: UnisonLookup = results.found ? { found: true, data: results.data } : { found: false };
-      await writeCached(videoId, lookup, false);
+      await writeCached(videoId, lookup, false, state.listener);
+      if (state.listener !== rankingListenerVersion()) return;
       upgradeIfChanged(videoId, lookup);
     }
     markAnswered(state);
@@ -312,7 +336,7 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
   let lookup: UnisonLookup;
   if (results.found && results.unchanged) {
     // The API leaves out lyrics it already sent in the shared event.
-    const base = state?.shared;
+    const base = state.shared;
     if (!base || base.id !== results.data.id) {
       warnUnison("personal result referenced lyrics this stream never sent");
       endUnisonStream(videoId);
@@ -323,7 +347,7 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
     lookup = results.found ? { found: true, data: results.data } : { found: false };
   }
 
-  if (state) state.personalReceived = true;
+  state.personalReceived = true;
   if ("challenger" in results && results.challenger?.lyrics) challengers.set(videoId, results.challenger);
   else challengers.delete(videoId);
   if (challengers.size > UNISON_MAX_SERVED_ENTRIES) {
@@ -331,7 +355,7 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
     if (oldest !== undefined) challengers.delete(oldest);
   }
   notifyChallenger(videoId);
-  await applyPersonal(videoId, lookup);
+  await applyPersonal(videoId, lookup, state.listener);
   markAnswered(state);
 }
 
@@ -340,16 +364,20 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
  * answers (a downvote drops a pinned Unison lyric).
  */
 async function rememberVote(lyricsId: number, userVote: 1 | -1 | null): Promise<void> {
+  const listener = rankingListenerVersion();
   for (const [videoId, given] of served) {
     if (!given.lookup.found || given.lookup.data.id !== lyricsId) continue;
     given.lookup = { found: true, data: { ...given.lookup.data, userVote } };
     if (given.unisonData) given.unisonData.vote = userVote;
     const cached = await readCached(videoId);
-    if (cached?.lookup.found && cached.lookup.data.id === lyricsId) {
+    // A first vote can create the identity, leaving no entry under its key yet.
+    if (!cached) await writeCached(videoId, given.lookup, false, listener);
+    else if (cached.lookup.found && cached.lookup.data.id === lyricsId) {
       await writeCached(
         videoId,
         { found: true, data: { ...cached.lookup.data, userVote } },
-        cached.validatedAt !== null
+        cached.validatedAt !== null,
+        listener
       );
     }
   }
@@ -372,8 +400,9 @@ async function fetchDirect(videoId: string, signal: AbortSignal): Promise<Unison
 
 async function revalidate(videoId: string): Promise<void> {
   try {
+    const listener = rankingListenerVersion();
     const lookup = await fetchDirect(videoId, AbortSignal.timeout(10000));
-    if (lookup) await applyPersonal(videoId, lookup);
+    if (lookup) await applyPersonal(videoId, lookup, listener);
   } catch (err) {
     warnUnison("revalidation failed", err);
   }
@@ -448,7 +477,31 @@ export function unisonChallenger(
   videoId: string,
   durationMs: number
 ): { key: LyricSourceKey; result: LyricSourceResult } | null {
-  const data = challengers.get(videoId);
+  return parseCandidate(challengers.get(videoId), durationMs);
+}
+
+export async function restoreUnisonPin(
+  params: ProviderParameters,
+  lyricsId: number,
+  enabled: readonly LyricSourceKey[]
+): Promise<LyricSourceKey | null> {
+  const signal = AbortSignal.any([params.signal, AbortSignal.timeout(10000)]);
+  const data = await byId(lyricsId, signal);
+  if (!data || data.id !== lyricsId || data.userVote === -1 || signal.aborted) return null;
+  const candidate = parseCandidate(data, params.duration * 1000);
+  if (!candidate || !enabled.includes(candidate.key)) return null;
+  // Keep the video lookup and shared cache intact. Only this play uses the pinned variant.
+  for (const key of UNISON_KEYS) {
+    params.sourceMap[key].filled = true;
+    params.sourceMap[key].lyricSourceResult = key === candidate.key ? candidate.result : null;
+  }
+  return candidate.key;
+}
+
+function parseCandidate(
+  data: UnisonResponse | undefined,
+  durationMs: number
+): { key: LyricSourceKey; result: LyricSourceResult } | null {
   if (!data?.lyrics) return null;
   const base = {
     cacheAllowed: false,
@@ -516,10 +569,12 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
     return;
   }
 
+  const listener = rankingListenerVersion();
   const lookup = await fetchDirect(videoId, signal).catch(err => {
     warnUnison("lookup failed", err);
     return null;
   });
-  if (lookup) await writeCached(videoId, lookup, true);
+  if (lookup) await writeCached(videoId, lookup, true, listener);
+  if (listener !== rankingListenerVersion()) return;
   fill(providerParameters, lookup ?? { found: false });
 }
