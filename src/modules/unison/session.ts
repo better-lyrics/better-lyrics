@@ -2,12 +2,21 @@ import { UNISON_API_BASE_URL } from "@constants";
 import { getStoredKeyId, lyricsToken } from "@core/keyIdentity";
 import { warnUnison } from "@core/logger";
 
+const LYRICS_SESSION_WAIT_MS = 250;
+
 export async function getUnisonSession(refused?: string): Promise<string | null> {
+  // Let the background finish rotating the single-use refresh token even if this play goes public.
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await lyricsToken(refused);
+    const deadline = new Promise<null>(resolve => {
+      timer = setTimeout(() => resolve(null), LYRICS_SESSION_WAIT_MS);
+    });
+    return await Promise.race([lyricsToken(refused), deadline]);
   } catch (error) {
     warnUnison("Lyrics session unavailable", error);
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

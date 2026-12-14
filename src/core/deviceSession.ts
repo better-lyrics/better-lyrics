@@ -14,6 +14,9 @@ interface DeviceSession {
 }
 
 const SESSION_KEY = "identitySession";
+const PASSIVE_RETRY_MS = 30_000;
+let refreshPause: { deviceKeyId: string; until: number } | null = null;
+
 type Recover = (code: string) => Promise<boolean>;
 interface LoginPermission {
   recover?: Recover;
@@ -44,7 +47,11 @@ async function openSession(
   const current = stored?.deviceKeyId === device.deviceKeyId && stored.keyId === device.keyId ? stored : null;
   let response: Response | undefined;
   if (current) {
+    if (!permission.recover && refreshPause?.deviceKeyId === device.deviceKeyId && Date.now() < refreshPause.until)
+      return null;
     if (current.expiresAt * 1000 > Date.now() + 60_000 && !containsToken(current, refused)) return current;
+    // Keep failed refreshes (including timeouts) off the playback path. Writes can retry immediately.
+    refreshPause = { deviceKeyId: device.deviceKeyId, until: Date.now() + PASSIVE_RETRY_MS };
     response = await request("/auth/refresh", { refreshToken: current.refreshToken });
     if (!response.ok && response.status !== 401) return null;
   }
@@ -88,6 +95,7 @@ async function openSession(
   )
     return null;
   await chrome.storage.session.set({ [SESSION_KEY]: session });
+  if (refreshPause?.deviceKeyId === device.deviceKeyId) refreshPause = null;
   return session;
 }
 
