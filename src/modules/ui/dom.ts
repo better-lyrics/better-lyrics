@@ -575,8 +575,9 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
     cast: async value => {
       const res = await voteOnProviderEntry(entry, value);
       if (listener !== rankingListenerVersion()) return false;
-      if (res.success) rememberProviderVote(localKey, value);
-      return res.success;
+      const ok = res.success || (res.status === 409 && res.code === "ALREADY_VOTED");
+      if (ok) rememberProviderVote(localKey, value);
+      return ok;
     },
     clear: async () => {
       const res = await removeProviderEntryVote(entry);
