@@ -22,6 +22,7 @@
 		- [Base Structure](#base-structure)
 		- [Base Styling for Each Lyric](#base-styling-for-each-lyric)
 		- [Styling the Sung Line](#styling-the-sung-line)
+		- [Line Effects by Distance or Time](#line-effects-by-distance-or-time)
 		- [Styling Each Word](#styling-each-word)
 		- [Applying the Wobble Animation](#applying-the-wobble-animation)
 		- [Implementing the Swipe (Karaoke) Transition](#implementing-the-swipe-karaoke-transition)
@@ -103,7 +104,7 @@ If you're new to CSS, don't worry! This guide will walk you through the main com
 > - **No longer shows:** other paint on lines and words (`opacity`, `filter`, `transform`, `color`, shadows, backgrounds, animations and transitions, `::before`/`::after`, `:hover`). Variables stand in for the common cases: the sung line's look (`--blyrics-active-scale`, `--blyrics-active-text-shadow`, `--blyrics-line-active-bg-color`, `--blyrics-line-active-border-color`, `--blyrics-translated-active-color`, `--blyrics-romanized-active-color`), the hovered line's look (`--blyrics-line-hover-*`), the other lines while browsing (`--blyrics-line-opacity-browsing`), saturation and brightness by distance, sung-word opacity and the word lift (`--blyrics-word-past-opacity`, `--blyrics-word-rest-transform`), text shadows (`--blyrics-text-shadow`, `--blyrics-active-text-shadow`, `--blyrics-line-hover-text-shadow`), boxes behind lines (`--blyrics-line-bg-color`, `--blyrics-line-border-color`), the instrumental icon (`--blyrics-instrumental-icon`, `--blyrics-instrumental-pulse-*`, `--blyrics-instrumental-idle-opacity`) and the no-lyrics message (`--blyrics-no-lyrics-text`, `--blyrics-no-lyrics-icon`). See [the theme guide](STYLING-SKILL.md#effects).
 > - **Never set:** `.blyrics--active`, `.blyrics--animating`, `.blyrics--paused` and `[data-word-state]`. [Styling the Sung Line](#styling-the-sung-line) lists what replaces rules keyed off them.
 >
-> Fading and blurring lines around the sung one is now `--blyrics-line-opacity[-before|-after]` and `--blyrics-line-blur[-before|-after]`, lists of values for the sung line and then 1, 2, 3… lines away (see [the theme guide](STYLING-SKILL.md#effects)). Run `npx create-bl-theme@beta migrate --write` to convert an older theme. If your design needs an effect that has no variable, ask in the [Better Lyrics Discord](https://discord.gg/UsHE3d5fWF) so it can be added to the renderer.
+> To fade, blur or scale lines around the sung line, [set a list of values by line or by time](#line-effects-by-distance-or-time). To convert an older theme, preview the changes with `npx create-bl-theme@beta migrate` and apply them with `npx create-bl-theme@beta migrate --write`. See the [WebGL migration guide](https://github.com/better-lyrics/create-bl-theme/blob/next/skills/MIGRATION.md#migrating-a-theme-to-the-webgl-renderer).
 
 ## 2. Understanding the CSS Structure
 
@@ -282,9 +283,10 @@ Animation effect flags use `1`/`0` values:
 | `--blyrics-animate-highlight-glow` | `1` | Enable highlight glow |
 | `--blyrics-animate-highlight-fade` | `1` | Enable animated line-synced highlight fade and highlight fade-out; rich-sync word-timed fade-in is always instant |
 | `--blyrics-animate-scroll` | `1` | Enable the smooth scroll glide |
+| `--blyrics-animate-decoration-entry` | `1` | Slide in translations and romanizations as they arrive |
 | `--blyrics-animate-instrumental` | `1` | Enable instrumental fill travel, wave flattening, and wave oscillation |
 
-The default CSS includes a `prefers-reduced-motion: reduce` block that disables the vestibular triggers (zoom-on-active line scale, translateX word wobble, and instrumental fill / wave motion) and flattens the active/inactive scale delta to `1`. Smooth scroll remains enabled as the position indicator for synced lyrics, but the engine suppresses side-specific line-scroll differential effects so every visible line uses the shared scroll duration and easing. The karaoke swipe on richsync lyrics and the highlight glow stay on because they are a moving edge of color and a fading halo rather than movement of the text; and the line-synced highlight fade-in / highlight fade-out are opacity transitions, not motion.
+With `prefers-reduced-motion: reduce`, the default styles disable line scaling, word wobble, letter waves, instrumental motion and translation and romanization entry. Songwriter credits skip their fade. Smooth scrolling still shows the current position, with the same timing for all lines. The highlight swipe, glow and opacity fades still work.
 
 Scroll smoothing glides each line on the canvas. When the lyrics pane autoscrolls, every line that was or will be in view starts from where it was drawn and glides to its new place, each on its own duration and easing. Glides that overlap add together, so a line still moving from one scroll carries that motion into the next.
 
@@ -328,7 +330,7 @@ blyrics-line-scroll-below-duration = 750ms;
 */
 ```
 
-The distance effects (`--blyrics-line-opacity`, `--blyrics-line-blur` and the rest) move to the next sung line over the active line's glide, with its duration and easing, so a fade or blur follows the scroll.
+By default, [line effects](#line-effects-by-distance-or-time) follow the active line's glide. Give an effect a time step to follow the lyrics independently of the scroll.
 
 The DOM renderer's `translate-y` and `end-easing` settings are not read, and neither are `--blyrics-line-scroll-index`, `--blyrics-line-scroll-active-index`, `--blyrics-line-scroll-delta-px` and `--blyrics-line-scroll-distance-px`. A `translate` or `transform` a theme sets on a line does not show.
 
@@ -357,6 +359,19 @@ The DOM renderer's `translate-y` and `end-easing` settings are not read, and nei
 | `--blyrics-error-opacity`       | `0.33`        | Opacity value used for error messages                             |
 | `--blyrics-background-blur`     | `100px`       | Amount of blur applied to background elements for depth           |
 | `--blyrics-background-saturate` | `2`           | Saturation multiplier for background elements to enhance vibrancy |
+
+#### Fading the edges of the lyrics panel
+
+Set `--blyrics-fade` on `.blyrics-container` to fade both edges of the canvas. Override either edge with `--blyrics-fade-top` or `--blyrics-fade-bottom`. Each takes a length such as `40px` or a percentage of the view height. Both default to `0`.
+
+```css
+.blyrics-container {
+  --blyrics-fade: 8%;
+  --blyrics-fade-bottom: 48px;
+}
+```
+
+This fades the top 8% and the bottom 48px. If you used `mask-image` only to fade the lyrics, remove that mask so the browser doesn't have to apply a second fade to the whole view.
 
 ### Lyric Transition Properties
 
@@ -676,7 +691,7 @@ The renderer never sets `.blyrics--active`, `.blyrics--animating` or `.blyrics--
 
 | What a rule did | Use instead |
 | --------------- | ----------- |
-| Scaled the sung line up, or the others down | `--blyrics-active-scale` for the sung line, `--blyrics-scale` for the rest |
+| Scaled the sung line up, or the others down | `--blyrics-active-scale` for the sung line, `--blyrics-scale` for the rest or `--blyrics-line-scale` for a gradual change |
 | Gave the sung line a glow or shadow | `--blyrics-active-text-shadow` |
 | Put a box behind the sung line | `--blyrics-line-active-bg-color` and `--blyrics-line-active-border-color` |
 | Brightened the sung line's translation or romanization | `--blyrics-translated-active-color` and `--blyrics-romanized-active-color` |
@@ -706,7 +721,48 @@ The renderer never sets `.blyrics--active`, `.blyrics--animating` or `.blyrics--
 
 The sung box, shadow and translation colours ease in and out over the line's scale transition (`--blyrics-scale-transition-duration`), and the hovered look wins over them while the pointer is on the line. The sung box and translation colours are unset by default, which keeps the sung line as it is at rest.
 
-The distance lists count every line the last autoscroll followed as the sung line, so lines sung together all stay at full strength. They move on with autoscroll, over the sung line's glide (see [Animations](#animations)), so the lines to come follow the scroll clock, which runs `--blyrics-scroll-timing-offset` ahead of the audio. A line keeps full strength while it is still being sung, until its words end or the next line starts, whichever is later, then eases to its `-before` values, even if autoscroll followed it together with the next line. All of these are listed with their defaults in [the theme guide](STYLING-SKILL.md#effects).
+### Line Effects by Distance or Time
+
+In the scrolling view, a synced line can come into focus as its first word approaches. For example, this theme sharpens each line over the two seconds before it starts, then dims it by line once it's over.
+
+```css
+.blyrics-container {
+  --blyrics-line-effects-step: 1s;
+  --blyrics-line-blur-after: 0 2px 4px;
+  --blyrics-line-scale-after: 1 0.96 0.93;
+  --blyrics-line-opacity-before: 1 0.4;
+  --blyrics-line-opacity-before-step: none;
+}
+```
+
+Two seconds out, the line has a 4px blur. One second out it has a 2px blur. At the first word it's sharp. Seeking jumps straight to the new values and pausing holds them. The `none` override keeps the dimming tied to scrolling.
+
+Set these lists on `.blyrics-container`. A list applies to both sides unless you add `-after` for upcoming lines or `-before` for past lines. The first value is for the sung line. The renderer interpolates between entries and holds the last value beyond the list.
+
+| List | Values |
+| --- | --- |
+| `--blyrics-line-opacity` | Opacity from `0` to `1` |
+| `--blyrics-line-blur` | Blur radius in `px` or `rem` |
+| `--blyrics-line-saturate` and `--blyrics-line-brightness` | Multipliers, with `1` unchanged |
+| `--blyrics-line-scale` | Resting scale in place of `--blyrics-scale`. The sung line still grows to `--blyrics-active-scale`. With `--blyrics-animate-line-scale: 0` all lines stay at the base scale. |
+
+**Choose a step.** The default counts lines. Each step follows the active line's scroll duration and easing. Autoscroll can move ahead of the audio, but a line keeps its sung appearance through the end of its words and any gap before the next line. Overlapping vocals can therefore stay in focus together.
+
+- A positive duration such as `1s` or `500ms` counts song time. An `-after` list counts down to the line's start. A `-before` list starts counting at the later of the next line's start and 50ms after this line ends. For example, if a line ends at 5s and the next starts at 10s, the fade begins at 10s. For the last line, counting starts 50ms after it ends.
+- `lines 1s` uses whichever measure puts the line closer to being sung. For example, the next line can begin to sharpen in its final second even before the page scrolls.
+- `none` or `lines` restores line counting for a list that would otherwise use time.
+
+**Choose an easing.** Values interpolate linearly by default. Use an easing keyword, `cubic-bezier()` or `linear()` to shape each interval. On the upcoming side the effect moves toward the first value, and on the past side it moves away.
+
+The renderer checks the following scopes in order. It takes the first valid step and the first nonempty easing. An unrecognised easing resolves to `ease` and stops the search. With no easing set, the default is `linear`.
+
+| Scope | Step | Easing |
+| --- | --- | --- |
+| One side of one effect | `--blyrics-line-blur-after-step` | `--blyrics-line-blur-after-easing` |
+| Both sides of that effect | `--blyrics-line-blur-step` | `--blyrics-line-blur-easing` |
+| All lists | `--blyrics-line-effects-step` | `--blyrics-line-effects-easing` |
+
+Replace `blur` with any effect above. These effects ease off during manual scrolling. Karaoke stage mode uses its own layout and motion.
 
 ### Styling Each Word
 
@@ -1276,6 +1332,7 @@ When the lyrics name their songwriters, a `.blyrics-credits` line ("Written by A
 | `--blyrics-credits-label`           | `"Written by"`     | Text before the names. Set to the user's language by the extension. |
 | `--blyrics-credits-font-size`       | `max(0.4em, 12px)` | Font size of the credits line                  |
 | `--blyrics-credits-opacity`         | `0.2`              | Opacity while the song plays                   |
+| `--blyrics-credits-fade-duration` | `0.3s` | Time for credits to brighten in scrolling lyrics and karaoke. Set on `.blyrics-container`. Use `0s` to skip the fade. Reduced motion also skips it. |
 | `--blyrics-credits-focused-opacity` | `0.85`             | Opacity after the last line ends               |
 
 ```css
@@ -1316,6 +1373,8 @@ The `themesong.css` file ensures compatibility with the ThemeSong browser extens
 This CSS feature query detects when ThemeSong is active and adjusts the layout accordingly, including disabling the background image feature to prevent conflicts.
 
 ## 16. Translated and Romanized Lyrics
+
+Translations and romanizations slide in independently. If one arrives later, the other stays visible. To show both immediately, set `--blyrics-animate-decoration-entry: 0` on `.blyrics-container`. The default is `1`. Reduced motion always skips the slide.
 
 ```css
 .blyrics--translated,
@@ -1803,6 +1862,8 @@ The Better Lyrics extension allows you to import and export custom CSS styles fo
 Share your custom themes with the [Better Lyrics community on Discord](https://discord.gg/UsHE3d5fWF) and get featured in the extension!
 
 ## 23. Additional Resources
+
+For a compact list of [theme settings and examples](STYLING-SKILL.md#effects), see the agent guide. The [renderer reference](https://github.com/better-lyrics/braccato/blob/next/packages/core-rs/README.md#theming) explains how WebGL reads a theme.
 
 To learn more about CSS and web development:
 

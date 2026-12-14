@@ -84,6 +84,7 @@ Leave font-family overrides unset for language-aware CJK defaults. If adding a f
   --blyrics-animate-highlight-fade: 1;
   --blyrics-animate-scroll: 1;
   --blyrics-animate-instrumental: 1;
+  --blyrics-animate-decoration-entry: 1; /* translations and romanizations slide in independently */
   --blyrics-loader-transition-duration: 0.6s;
   --blyrics-loader-transition-easing: cubic-bezier(0.22, 1, 0.36, 1);
   --blyrics-scale-transition-duration: 0.166s;
@@ -168,11 +169,37 @@ Every easing variable also takes `linear()`, so spring curves can be written dir
 }
 ```
 
-- `--blyrics-line-opacity`, `--blyrics-line-blur`, `--blyrics-line-saturate` and `--blyrics-line-brightness` set both sides at once; `-before` and `-after` set one side.
+- `--blyrics-line-opacity`, `--blyrics-line-blur`, `--blyrics-line-saturate`, `--blyrics-line-brightness` and `--blyrics-line-scale` set both sides at once; `-before` and `-after` set one side.
 - The last value holds beyond the end: `1 0.5` dims every other line, and a trailing `0` hides the rest.
 - Blurs are `px` or `rem` and mean what `blur()` means. Saturations and brightnesses are numbers, `1` for unchanged, and mean what `saturate()` and `brightness()` mean: `--blyrics-line-saturate: 1 0.8` and `--blyrics-line-brightness: 1 0.6` replace `filter: saturate(80%) brightness(.6)` on the other lines.
-- Every line the last autoscroll followed (the sung line, and any sung with it) is at distance 0. A line still being sung stays at distance 0 until its words end or the next line starts, whichever is later, then leaves distance 0 even if autoscroll followed it together with the next line. When autoscroll moves on, the effects move with it over the sung line's glide, with its duration and easing (see [Scroll timing](#configuration-knobs)), and they ease off while the reader scrolls.
+- By default, every line the last autoscroll followed (the sung line, and any sung with it) is at distance 0. A line still being sung stays at distance 0 through its last word and any gap before the next line, then leaves distance 0 even if autoscroll followed it together with the next line. When autoscroll moves on, the effects move with it over the sung line's glide, with its duration and easing (see [Scroll timing](#configuration-knobs)), and they ease off while the reader scrolls.
 - They are read once from `.blyrics-container`, so per-line selectors do not scope them, but `.blyrics-container[data-sync="richsync"]` or `[data-sync="synced"]` does.
+
+#### Timing line effects
+
+For synced lyrics in the scrolling view, choose the distance between entries in each list. The first value is the sung line's look. Karaoke stage mode uses its own motion.
+
+```css
+.blyrics-container {
+  --blyrics-line-effects-step: 1s;
+  --blyrics-line-blur-after: 0 2px 4px;
+  --blyrics-line-blur-after-easing: ease-out;
+  --blyrics-line-scale-after: 1 0.96 0.93;
+  --blyrics-line-opacity-before: 1 0.4;
+  --blyrics-line-opacity-before-step: none;
+}
+```
+
+- `none` or `lines` counts lines (default). A positive time like `1s` counts down to the line's start (`-after`). For `-before`, counting starts 50ms after the line ends or when the next line starts, whichever comes later. Only the 50ms delay applies to the last line. Pausing holds the effect and seeking updates it immediately. `lines 1s` takes whichever distance is nearer.
+- The renderer takes the first valid step, checking in order from `--blyrics-line-blur-after-step` to `--blyrics-line-blur-step` to `--blyrics-line-effects-step`. Replace `blur` with `opacity`, `scale`, `brightness` or `saturate` and `after` with `before` for the other side.
+- Easing follows the same order, from `--blyrics-line-blur-after-easing` to `--blyrics-line-blur-easing` to `--blyrics-line-effects-easing`. It applies between each pair of values in playback order. Use a keyword, `cubic-bezier()` or `linear()`. The first nonempty easing wins. An unknown value gives `ease`. Leaving all three unset gives `linear`.
+- `--blyrics-line-scale` replaces `--blyrics-scale` for resting lines. A sung line grows to `--blyrics-active-scale`. With `--blyrics-animate-line-scale: 0` all lines stay at the base scale.
+
+#### Edge fades
+
+Set `--blyrics-fade` on `.blyrics-container` for both edges of the canvas. `--blyrics-fade-top` and `--blyrics-fade-bottom` override one edge. Use a length like `48px` or a percentage of the view height like `8%`. Both default to `0`. Remove a CSS mask that duplicates this fade.
+
+#### Background and hover effects
 
 `--blyrics-blur-amount` is the player bar's frost. On the player page it is skipped while
 `--blyrics-background-blur` is exactly its 100px default (a style container query in
@@ -259,6 +286,7 @@ The box covers the line's whole box, padding included, and scales, fades and blu
 }
 ```
 
+- Set `--blyrics-animate-decoration-entry: 0` on `.blyrics-container` to show new translations and romanizations immediately. Reduced motion always skips the slide.
 - At rest each takes its own `color` (by default `--blyrics-translated-color`), and while its line is sung it eases to its active colour over the line's scale transition.
 - Their `opacity` is drawn, and `display: none` drops them.
 - The active colours are read from the `.blyrics--translated` and `.blyrics--romanized` elements, so selectors scope them.
@@ -267,7 +295,7 @@ The box covers the line's whole box, padding included, and scales, fades and blu
 
 | A rule that styled | Becomes |
 |--------------------|---------|
-| the sung line's scale | `--blyrics-active-scale`, and `--blyrics-scale` for the rest |
+| the sung line's scale | `--blyrics-active-scale`, with `--blyrics-scale` or a `--blyrics-line-scale` list for the rest |
 | the sung line's glow or shadow | `--blyrics-active-text-shadow` |
 | a box behind the sung line | `--blyrics-line-active-bg-color`, `--blyrics-line-active-border-color` |
 | the sung line's translation or romanization colour | `--blyrics-translated-active-color`, `--blyrics-romanized-active-color` |
@@ -324,8 +352,11 @@ Sync credits from providers that name contributors (Spicy Lyrics) render after t
   --blyrics-credits-font-size: max(0.4em, 12px);
   --blyrics-credits-opacity: 0.2; /* during the song */
   --blyrics-credits-focused-opacity: 0.85; /* after the last line ends */
+  --blyrics-credits-fade-duration: 0.3s; /* scrolling lyrics and karaoke, 0s skips the fade */
 }
 ```
+
+Set the fade duration on `.blyrics-container`. Reduced motion skips the fade.
 
 `p.blyrics-credits` follows the last line. It is not a `div`, so `.blyrics-container > div` line rules skip it; style it through `.blyrics-credits`. Its `color` is drawn, and `.blyrics-container[data-credits-focused] .blyrics-credits { color: … }` changes it when the credits take the focus, easing with their opacity. Hide with `display: none` or the `blyrics-hide-credits` knob.
 
@@ -391,7 +422,7 @@ blyrics-line-scroll-timing-function = cubic-bezier(0.22, 1, 0.36, 1);
 */
 ```
 
-The distance effects move with the active line's glide (see [Effects](#effects)).
+Line-based effects follow the active line's glide. [Time-based effects](#timing-line-effects) follow the lyrics independently.
 
 **PiP scroll position**: knobs are shared by the panel, fullscreen and PiP. To give PiP its own position, set `--blyrics-target-scroll-pos-ratio` under `.blyrics-pip-shell`: `.blyrics-pip-shell .blyrics-container { --blyrics-target-scroll-pos-ratio: 0.37; }`. It overrides `blyrics-target-scroll-pos-ratio` wherever it resolves. Plain number, clamped to `0` to `1`, `%` not converted, non-numbers fall back to the knob. Read once per theme apply, and panel and fullscreen share one view, so a fullscreen-only selector won't switch on toggle.
 
@@ -1060,21 +1091,12 @@ The renderer sets no `[data-word-state]`, and styles on single words do not show
 | File | Purpose |
 |------|---------|
 | [`@braccato/core` styles](https://github.com/better-lyrics/braccato/tree/next/packages/core/src/styles) | Default lyric variables and layout |
-| [`ytmusic.css`](https://github.com/better-lyrics/better-lyrics/blob/master/public/css/ytmusic.css) | YouTube Music layout modifications |
+| [`ytmusic/index.css`](https://github.com/better-lyrics/better-lyrics/blob/master/public/css/ytmusic/index.css) | YouTube Music layout modifications |
 | [`themesong.css`](https://github.com/better-lyrics/better-lyrics/blob/master/public/css/themesong.css) | ThemeSong extension compatibility |
 | [`disablestylizedanimations.css`](https://github.com/better-lyrics/better-lyrics/blob/master/public/css/disablestylizedanimations.css) | Disables animations when toggled |
+| [WebGL renderer reference](https://github.com/better-lyrics/braccato/blob/next/packages/core-rs/README.md#theming) | How the renderer draws theme effects |
+| [WebGL migration guide](https://github.com/better-lyrics/create-bl-theme/blob/next/skills/MIGRATION.md#migrating-a-theme-to-the-webgl-renderer) | Which rules the CLI converts and which to adjust by hand |
 
 ## Existing Themes
 
-Reference in [`public/css/themes/`](https://github.com/better-lyrics/better-lyrics/tree/master/public/css/themes):
-
-| Theme | Style |
-|-------|-------|
-| `Default.css` | Minimal starting point |
-| `Minimal.css` | Opacity-based, no animations |
-| `Spotlight.css` | Blur effect on inactive lines |
-| `Luxurious Glass.css` | Glassmorphism, animated background |
-| `Dynamic Background.css` | Extensive YouTube Music UI customization |
-| `Apple Music.css` | Apple Music-inspired styling |
-| `Harmony Glow.css` | Glow effects |
-| `Pastel.css` | Soft pastel colors |
+Start with the bundled [Default.css](https://github.com/better-lyrics/better-lyrics/blob/master/public/css/themes/Default.css). Browse the Theme Marketplace in the extension for community themes.
