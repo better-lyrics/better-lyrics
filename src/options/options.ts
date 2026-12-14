@@ -1222,16 +1222,27 @@ function closeImportIdentityModal(): void {
 }
 
 async function importIdentityFromJson(json: string): Promise<void> {
+  let keyId: string;
   try {
-    const imported = await importIdentity(json);
-    await markIdentityBackedUp(imported.keyId);
+    keyId = (await importIdentity(json)).keyId;
+  } catch (err) {
+    if (err instanceof IdentityFileError) {
+      toast.error(t(err.reason === "corrupted" ? "options_alert_importCorrupted" : "options_alert_importInvalid"));
+    } else {
+      errorCore("Failed to import identity:", err);
+      toast.error(t("options_alert_importFailed"));
+    }
+    return;
+  }
+
+  closeImportIdentityModal();
+  try {
+    await markIdentityBackedUp(keyId);
     await Promise.all([updateIdentityDisplay(), syncBackupWarning()]);
     toast.success(t("options_alert_importSuccess"));
-    closeImportIdentityModal();
   } catch (err) {
-    if (!(err instanceof IdentityFileError)) errorCore("Failed to import identity:", err);
-    const corrupted = err instanceof IdentityFileError && err.reason === "corrupted";
-    toast.error(t(corrupted ? "options_alert_importCorrupted" : "options_alert_importInvalid"));
+    errorCore("Failed to update settings after identity import:", err);
+    toast.info(t("options_alert_importRefreshFailed"));
   }
 }
 
