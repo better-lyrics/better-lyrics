@@ -151,6 +151,9 @@ assert.deepEqual(scoreBounds(Number.NaN, Number.NaN), { lower: -1, upper: 1 }, "
     { kind: "none", reason: "cap" },
     "the daily cap still applies"
   );
+  const heldAtCap = plan(coin, { capped: true, held: { fingerprint: richer.fingerprint as string } });
+  assert.equal(mayExplore(heldAtCap), false);
+  assert.deepEqual(decideExploration(heldAtCap, top, [top, richer]), { kind: "none", reason: "cap" });
   assert.deepEqual(
     decideExploration(plan(coin, { pinned: true }), top, [top, richer]),
     { kind: "none", reason: "pinned" },

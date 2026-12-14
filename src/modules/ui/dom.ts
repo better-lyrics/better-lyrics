@@ -486,8 +486,8 @@ interface VoteTarget {
   /** Sends the vote; false when it did not go through. */
   cast: (vote: 1 | -1) => Promise<boolean>;
   clear: () => Promise<boolean>;
-  /** Reads back the server's view of the vote and score; false when that failed. */
-  sync: () => Promise<boolean>;
+  /** Refreshes the score after the write has succeeded. */
+  sync: () => Promise<void>;
   report: () => void;
   /** The vote went through. */
   onVoted: (vote: 1 | -1 | null) => void;
@@ -514,11 +514,10 @@ function unisonVoteTarget(unisonData: UnisonData, providerKey: string | null, vi
     },
     sync: async () => {
       const data = await byId(unisonData.lyricsId);
-      if (!data) return false;
+      if (!data) return;
       unisonData.effectiveScore = data.effectiveScore;
       unisonData.votes = data.voteCount;
       unisonData.vote = data.userVote;
-      return true;
     },
     report: () =>
       showReportModal({
@@ -592,11 +591,10 @@ function providerVoteTarget(entry: ProviderEntryRef): VoteTarget {
       // score yet, so only the score and count are read back. A lookup already on its way was asked
       // before the vote, so a new one is made after it.
       await fetchRanking(entry.videoId, true);
-      if (listener !== rankingListenerVersion()) return false;
+      if (listener !== rankingListenerVersion()) return;
       const ranked = fromRanking();
       state.score = ranked.score;
       state.votes = ranked.votes;
-      return true;
     },
     refresh: () => {
       const ranked = findEntry(currentRanking(entry.videoId), entry.fingerprint, entry.syncType);
@@ -848,28 +846,18 @@ function buildVoteButton(target: VoteTarget, voteValue: 1 | -1): HTMLButtonEleme
 
   btn.addEventListener("click", async e => {
     e.stopPropagation();
-    const wasActive = target.state().vote === voteValue;
-
-    if (wasActive) {
-      setOptimisticVote(target, null);
-      if (!(await target.clear())) {
-        setOptimisticVote(target, voteValue);
-        return;
-      }
-      await target.sync();
-      paintIfShown(target);
-      target.onVoted(null);
+    const previous = target.state().vote;
+    const next = previous === voteValue ? null : voteValue;
+    setOptimisticVote(target, next);
+    const saved = next === null ? await target.clear() : await target.cast(next);
+    if (!saved) {
+      setOptimisticVote(target, previous);
       return;
     }
-
-    const prevVote = target.state().vote;
-    setOptimisticVote(target, voteValue);
-    if (!(await target.cast(voteValue)) || !(await target.sync())) {
-      setOptimisticVote(target, prevVote);
-      return;
-    }
+    // A ranking refresh can replace the displayed source. Apply the vote to its pin first.
+    target.onVoted(next);
+    await target.sync();
     paintIfShown(target);
-    target.onVoted(voteValue);
   });
 
   return btn;

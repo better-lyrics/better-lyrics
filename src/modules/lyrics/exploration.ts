@@ -253,10 +253,8 @@ export function epsilonFor(top: ExploreCandidate & { confidence: Confidence }, c
  * their ε is at most the low-confidence one.
  */
 export function mayExplore(plan: ExplorationPlan): boolean {
-  if (plan.pinned || plan.held?.dismissed) return false;
-  return (
-    plan.held !== null || (!plan.capped && plan.coin < Math.max(EPSILON.low, RICHER_EPSILON.min) * plan.propensity)
-  );
+  if (plan.pinned || plan.capped || plan.held?.dismissed) return false;
+  return plan.held !== null || plan.coin < Math.max(EPSILON.low, RICHER_EPSILON.min) * plan.propensity;
 }
 
 function isEligible(plan: ExplorationPlan, top: ExploreCandidate, candidate: ExploreCandidate): boolean {
@@ -283,6 +281,7 @@ export function decideExploration(
 ): ExploreDecision {
   if (plan.pinned) return { kind: "none", reason: "pinned" };
 
+  if (plan.capped) return { kind: "none", reason: "cap" };
   const held = plan.held;
   if (held?.dismissed) return { kind: "none", reason: "dismissed" };
   if (held) {
@@ -296,7 +295,6 @@ export function decideExploration(
   // A richer candidate can be explored at a higher ε than the rest, so each is checked on its own.
   const allowed = eligible.filter(candidate => plan.coin < epsilonFor(top, candidate) * plan.propensity);
   if (allowed.length === 0) return { kind: "none", reason: "coin" };
-  if (plan.capped) return { kind: "none", reason: "cap" };
 
   const picked = weightedPick(allowed);
   if (!picked) return { kind: "none", reason: "no-challenger" };

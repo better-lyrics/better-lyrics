@@ -645,8 +645,9 @@ function noteLookupFailed(videoId: string, err: unknown): void {
   if (status !== 404 && status !== 429 && status < 500) return;
   const step = Math.min(BACKOFF_MAX_MS, BACKOFF_FIRST_MS * 2 ** backoffStep);
   backoffStep++;
-  const wait = Math.min(BACKOFF_MAX_MS, retryAfterMs ?? step);
-  backoffUntil = Date.now() + wait;
+  const wait = retryAfterMs ?? step;
+  // An overlapping failure with a shorter delay must not undo the server's Retry-After.
+  backoffUntil = Math.max(backoffUntil, Date.now() + wait);
   warnUnison(`ranking lookups paused for ${Math.round(wait / 1000)} s after a ${status}`);
 }
 
