@@ -22,7 +22,7 @@ import {
   rejectChallenger,
   switchBackFromChallenger,
 } from "@modules/lyrics/exploration";
-import { syncLevelOf } from "@modules/lyrics/providerPin";
+import { isUnisonKey, syncLevelOf } from "@modules/lyrics/providerPin";
 import type { Lyric, LyricSourceKey, LyricSourceResult } from "@modules/lyrics/providers/shared";
 import {
   type CandidateScore,
@@ -170,6 +170,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
     }
   };
 
+  const unisonEnabled = keys.some(isUnisonKey);
   const answered = new Map<string, Candidate | null>();
   /** YouTube's lyrics as reported through the yt-lyrics source, which can come before the caller's copy. */
   let reportedYoutube: string | null | undefined;
@@ -347,9 +348,9 @@ function buildSession(options: RankedSessionOptions): RankedSession {
   }
 
   const selection = createRankedSelection<string, Candidate>({
-    keys: [...keys, CHALLENGER_ID],
+    keys: unisonEnabled ? [...keys, CHALLENGER_ID] : keys,
+    explorationOnlyKey: CHALLENGER_ID,
     score: (id, candidate) => {
-      if (id === CHALLENGER_ID) return null;
       const scored = scoreOf(id, candidate);
       return scored.hidden ? null : rankedScore(id, candidate, scored);
     },
@@ -408,7 +409,7 @@ function buildSession(options: RankedSessionOptions): RankedSession {
   }
 
   function challengerPending(): boolean {
-    return !answered.has(CHALLENGER_ID) && mayExplore(plan);
+    return unisonEnabled && !answered.has(CHALLENGER_ID) && mayExplore(plan);
   }
 
   const displayedKey = (): LyricSourceKey | null => {
@@ -484,8 +485,9 @@ function buildSession(options: RankedSessionOptions): RankedSession {
         holdOverIfAwaited(key);
       }, undefined);
     },
-    offerChallenger(challenger) {
+    offerChallenger(incoming) {
       guard(() => {
+        const challenger = incoming && keys.includes(incoming.key) ? incoming : null;
         const offered = answered.get(CHALLENGER_ID);
         if (answered.has(CHALLENGER_ID) && offered?.result.fingerprint?.id === challenger?.result.fingerprint?.id) {
           return;

@@ -97,7 +97,7 @@ function setup() {
 function rankedSetup(
   bounds: Record<string, { rank: number; voted?: boolean }>,
   pick?: string,
-  extra: { tiers?: Record<string, number>; penalized?: Set<string> } = {}
+  extra: { tiers?: Record<string, number>; penalized?: Set<string>; hidden?: Set<string> } = {}
 ) {
   let clock = 0;
   let lineAt = 10_000;
@@ -106,13 +106,16 @@ function rankedSetup(
   const sync: Record<string, number> = { a: 1, b: 1, rich: 3 };
   const selection = createRankedSelection<string, number>({
     keys: Object.keys(bounds),
-    score: (key, rank) => ({
-      tier: extra.tiers?.[key] ?? 0,
-      rank,
-      prior: 0,
-      syncRank: sync[key] ?? 1,
-      penalized: extra.penalized?.has(key) ?? false,
-    }),
+    score: (key, rank) =>
+      extra.hidden?.has(key)
+        ? null
+        : {
+            tier: extra.tiers?.[key] ?? 0,
+            rank,
+            prior: 0,
+            syncRank: sync[key] ?? 1,
+            penalized: extra.penalized?.has(key) ?? false,
+          },
     upperBound: key => ({
       tier: extra.tiers?.[key] ?? 0,
       rank: bounds[key].rank,
@@ -175,6 +178,19 @@ function rankedSetup(
   assert.deepEqual(shown, ["b:1:explore"], "and rank upgrades stay off while it shows");
   selection.release();
   assert.deepEqual(shown, ["b:1:explore", "a:3:switch-back"], "until the listener switches back");
+}
+
+{
+  const hidden = new Set<string>();
+  const { selection, shown, advance } = rankedSetup({ a: { rank: 2 }, b: { rank: 1 }, slow: { rank: 3 } }, "b", {
+    hidden,
+  });
+  selection.report("b", { kind: "displayable", result: 1 });
+  selection.report("a", { kind: "displayable", result: 2 });
+  advance(1000);
+  hidden.add("b");
+  selection.rescore();
+  assert.deepEqual(shown, ["b:1:explore", "a:2:invalidated"], "a hold cannot keep hidden lyrics on screen");
 }
 
 {

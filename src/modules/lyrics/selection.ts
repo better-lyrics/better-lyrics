@@ -138,6 +138,8 @@ export type SwapCause =
 
 interface RankedSelectionOptions<K, R> {
   keys: readonly K[];
+  /** Eligible for pickFirst, excluded from ordinary ranking and swaps. */
+  explorationOnlyKey?: K;
   /** The score of a displayable result, or null when it must not be shown (hidden). */
   score: (key: K, result: R) => RankedScore | null;
   /** The best a provider that has not answered could score; `voted` when that comes from votes. */
@@ -220,6 +222,7 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
   function candidates(): { key: K; result: R; score: RankedScore }[] {
     const list: { key: K; result: R; score: RankedScore }[] = [];
     for (const key of keys) {
+      if (key === options.explorationOnlyKey) continue;
       const verdict = verdictOf(key);
       if (verdict.kind !== "displayable" || rejected.has(key)) continue;
       const scored = score(key, verdict.result);
@@ -282,12 +285,6 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
     display(key, result, cause);
   }
 
-  function isValid(key: K): boolean {
-    const verdict = verdictOf(key);
-    if (verdict.kind !== "displayable" || rejected.has(key)) return false;
-    return key === held || score(key, verdict.result) !== null;
-  }
-
   function evaluate(timerFired: boolean): void {
     if (disposed) return;
     const list = candidates();
@@ -306,7 +303,12 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
       }
       const pick = options.pickFirst?.(list.map(candidate => candidate.key)) ?? null;
       const picked = pick === null ? null : verdictOf(pick);
-      if (pick !== null && picked?.kind === "displayable" && !rejected.has(pick)) {
+      if (
+        pick !== null &&
+        picked?.kind === "displayable" &&
+        !rejected.has(pick) &&
+        score(pick, picked.result) !== null
+      ) {
         held = pick;
         show(pick, picked.result, "explore");
       } else {
@@ -320,8 +322,9 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
     // As in exploration, a mismatch is inconclusive when the top result also fails the check.
     if (held === current.key && !top?.score.penalized && options.isPenalized?.(current.key, current.result))
       held = null;
-    if (isValid(current.key)) {
-      if (currentVerdict.kind === "displayable" && currentVerdict.result !== current.result) {
+    const shownScore = currentVerdict.kind === "displayable" ? score(current.key, currentVerdict.result) : null;
+    if (currentVerdict.kind === "displayable" && shownScore && !rejected.has(current.key)) {
+      if (currentVerdict.result !== current.result) {
         show(current.key, currentVerdict.result, "changed");
         return;
       }
@@ -329,8 +332,7 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
         cancelTimer();
         return;
       }
-      const shownScore = score(current.key, current.result);
-      if (!shownScore || compareScores(top.score, shownScore) <= 0) {
+      if (compareScores(top.score, shownScore) <= 0) {
         cancelTimer();
         return;
       }
@@ -351,15 +353,16 @@ export function createRankedSelection<K, R>(options: RankedSelectionOptions<K, R
     }
 
     if (held === current.key) held = null;
+    const hidden = currentVerdict.kind === "displayable" && shownScore === null;
     if (!top) {
       cancelTimer();
-      if (keys.every(key => verdictOf(key).kind !== "pending")) {
+      if (hidden || keys.every(key => verdictOf(key).kind !== "pending")) {
         displayed = null;
         options.displayNone?.();
       }
       return;
     }
-    if (ready) show(top.key, top.result, "invalidated");
+    if (hidden || ready) show(top.key, top.result, "invalidated");
     else armTimer(top.result, wait);
   }
 
