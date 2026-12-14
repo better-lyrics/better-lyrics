@@ -1,5 +1,5 @@
 import { UNISON_API_BASE_URL } from "@constants";
-import { signHybrid, type DeviceKeyMaterial } from "./identityV2";
+import { signHybrid, type DeviceKeyMaterial } from "@core/identityV2";
 
 export type TokenKind = "accessToken" | "storeToken" | "lyricsToken";
 type Device = DeviceKeyMaterial & { keyId: string };
@@ -15,6 +15,10 @@ interface DeviceSession {
 
 const SESSION_KEY = "identitySession";
 const pending = new Map<string, Promise<DeviceSession | null>>();
+
+function containsToken(session: DeviceSession, token: string | undefined): boolean {
+  return !!token && [session.accessToken, session.storeToken, session.lyricsToken].includes(token);
+}
 
 function request(path: string, body?: object): Promise<Response> {
   return fetch(UNISON_API_BASE_URL + path, {
@@ -36,11 +40,7 @@ async function openSession(
   const current = stored?.deviceKeyId === device.deviceKeyId && stored.keyId === device.keyId ? stored : null;
   let response: Response | undefined;
   if (current) {
-    if (
-      current.expiresAt * 1000 > Date.now() + 60_000 &&
-      (!refused || ![current.accessToken, current.storeToken, current.lyricsToken].includes(refused))
-    )
-      return current;
+    if (current.expiresAt * 1000 > Date.now() + 60_000 && !containsToken(current, refused)) return current;
     response = await request("/auth/refresh", { refreshToken: current.refreshToken });
     if (!response.ok && response.status !== 401) return null;
   }
@@ -92,13 +92,20 @@ export async function deviceToken(
   recover: (code: string) => Promise<boolean>
 ): Promise<string | null> {
   const id = device.deviceKeyId;
-  let opening = pending.get(id);
-  if (!opening) {
-    opening = openSession(device, refused, recover).finally(() => pending.delete(id));
-    pending.set(id, opening);
+  function sharedSession(): Promise<DeviceSession | null> {
+    let opening = pending.get(id);
+    if (!opening) {
+      opening = openSession(device, refused, recover).finally(() => pending.delete(id));
+      pending.set(id, opening);
+    }
+    return opening;
   }
-  const session = await opening;
-  if (!session || session.keyId !== device.keyId) return null;
+
+  const joined = pending.has(id);
+  let session = await sharedSession();
+  // A lookup already in flight may have reused the token this caller just had rejected.
+  if (joined && session && containsToken(session, refused)) session = await sharedSession();
+  if (!session || session.keyId !== device.keyId || containsToken(session, refused)) return null;
   switch (kind) {
     case "lyricsToken":
       return session.lyricsToken;

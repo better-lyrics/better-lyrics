@@ -1,4 +1,4 @@
-import { deviceToken, type TokenKind } from "./deviceSession";
+import { deviceToken, type TokenKind } from "@core/deviceSession";
 import {
   THEME_STORE_API_URL,
   IDENTITY_ACTIONS,
@@ -6,7 +6,7 @@ import {
   IDENTITY_NOUNS,
   UNISON_API_BASE_URL,
 } from "@constants";
-import { getLocalStorage } from "./storage";
+import { getLocalStorage } from "@core/storage";
 import { warnCore } from "@core/logger";
 import {
   bufferToHex,

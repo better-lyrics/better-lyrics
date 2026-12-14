@@ -60,7 +60,7 @@ assert.ok(
 
 console.log("identityV2 self-check passed");
 
-const { deviceToken } = await import("./deviceSession");
+const { deviceToken } = await import("@core/deviceSession");
 const device = { ...VECTOR, keyId: VECTOR.payload.keyId };
 const cache: Record<string, unknown> = {};
 Object.defineProperty(globalThis, "chrome", {
@@ -112,7 +112,15 @@ assert.deepEqual(
   ]),
   ["write2", "read2"]
 );
-assert.equal(await deviceToken(device, "storeToken", "jwt2", denied), "jwt3");
+// The first lookup can reuse the cache. Both callers joining it after a 401 need one shared rotation.
+assert.deepEqual(
+  await Promise.all([
+    deviceToken(device, "accessToken", undefined, denied),
+    deviceToken(device, "storeToken", "jwt2", denied),
+    deviceToken(device, "lyricsToken", "read2", denied),
+  ]),
+  ["write2", "jwt3", "read3"]
+);
 assert.equal(await deviceToken(device, "lyricsToken", "read2", denied), "read3");
 assert.deepEqual(calls, ["/auth/challenge", "/auth/device", "/auth/refresh"]);
 
