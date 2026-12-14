@@ -59,3 +59,54 @@ assert.ok(
 );
 
 console.log("identityV2 self-check passed");
+
+const { deviceToken } = await import("./deviceSession");
+const device = { ...VECTOR, keyId: VECTOR.payload.keyId };
+const cache: Record<string, unknown> = {};
+Object.defineProperty(globalThis, "chrome", {
+  value: {
+    storage: {
+      session: {
+        get: async () => cache,
+        set: async (items: object) => Object.assign(cache, items),
+      },
+    },
+  },
+});
+const calls: string[] = [];
+globalThis.fetch = async (url, init) => {
+  const path = new URL(String(url)).pathname;
+  calls.push(path);
+  if (path === "/auth/challenge") return Response.json({ data: { nonce: "one-use-device-login" } });
+  const body = JSON.parse(String(init?.body));
+  if (path === "/auth/device") {
+    assert.equal(body.payload.nonce, "one-use-device-login");
+    assert.equal(body.payload.route, "POST /auth/device");
+    assert.ok(body.pqSignature && body.ecSignature);
+  } else {
+    assert.equal(path, "/auth/refresh");
+    assert.deepEqual(body, { refreshToken: "refresh2" });
+  }
+  return Response.json({
+    data: {
+      keyId: device.keyId,
+      deviceKeyId,
+      expiresAt: Date.now() / 1000 + 900,
+      accessToken: "write" + calls.length,
+      lyricsToken: "read" + calls.length,
+      storeToken: "jwt" + calls.length,
+      refreshToken: "refresh" + calls.length,
+    },
+  });
+};
+const denied = async () => assert.fail("unexpected denial");
+assert.deepEqual(
+  await Promise.all([
+    deviceToken(device, "accessToken", undefined, denied),
+    deviceToken(device, "lyricsToken", undefined, denied),
+  ]),
+  ["write2", "read2"]
+);
+assert.equal(await deviceToken(device, "storeToken", "jwt2", denied), "jwt3");
+assert.equal(await deviceToken(device, "lyricsToken", "read2", denied), "read3");
+assert.deepEqual(calls, ["/auth/challenge", "/auth/device", "/auth/refresh"]);

@@ -136,6 +136,7 @@ export async function submitRating(
       {
         registerKey: true,
         fetcher: fetchWithTimeout,
+        sessionFields: certificate ? { certificate } : { turnstileToken },
         extend: signed => {
           if (isSignedV2(signed)) return certificate ? { ratingCertificate: certificate } : { turnstileToken };
           return certificate ? { certificate } : { turnstileToken, publicKey: signed.publicKey };
