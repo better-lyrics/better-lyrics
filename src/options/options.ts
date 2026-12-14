@@ -3,6 +3,7 @@
 import {
   DOCK_CONTROL_ORDER_DEFAULT,
   DOCK_DEFAULT_POSITION,
+  RANKED_SELECTION_FLAG,
   GITHUB_REPO_URL,
   ROMANIZATION_LANGUAGES,
   type SyncType,
@@ -114,6 +115,7 @@ interface Options extends VideoQualitySettings {
   romanizationDisabledLanguages: string[];
   translationDisabledLanguages: string[];
   uiLanguage: string;
+  rankedSelection: boolean;
   isControlsDockEnabled: boolean;
   controlsDockPosition: string;
   isControlsDockAutoHideInFullscreenEnabled: boolean;
@@ -188,6 +190,7 @@ const getOptionsFromForm = (): Options => {
     romanizationDisabledLanguages: romanizationDisabledLanguages,
     translationDisabledLanguages: translationDisabledLanguages,
     uiLanguage: (document.getElementById("uiLanguage") as HTMLInputElement).value,
+    rankedSelection: (document.getElementById(RANKED_SELECTION_FLAG) as HTMLInputElement).checked,
     isControlsDockEnabled: (document.getElementById("isUnisonPinnedDockEnabled") as HTMLInputElement).checked,
     controlsDockPosition: getSelectedUnisonPosition(),
     isControlsDockAutoHideInFullscreenEnabled: (
@@ -392,6 +395,7 @@ const restoreOptions = (): void => {
     romanizationDisabledLanguages: [],
     translationDisabledLanguages: [],
     uiLanguage: "auto",
+    rankedSelection: false,
     isControlsDockEnabled: true,
     controlsDockPosition: DOCK_DEFAULT_POSITION,
     isControlsDockAutoHideInFullscreenEnabled: true,
@@ -441,6 +445,10 @@ const restoreOptions = (): void => {
 
 // Function to set options in form elements
 const setOptionsInForm = (items: Options): void => {
+  const ranked = document.getElementById(RANKED_SELECTION_FLAG) as HTMLInputElement;
+  ranked.checked = items.rankedSelection === true;
+  document.getElementById("rankedSelection-row")!.hidden =
+    !ranked.checked && !new URLSearchParams(location.search).has("experimental");
   const videoSettings = normalizeVideoQualitySettings(items);
   (document.getElementById("isHighResolutionVideoEnabled") as HTMLInputElement).checked =
     videoSettings.isHighResolutionVideoEnabled;

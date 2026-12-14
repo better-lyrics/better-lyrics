@@ -105,12 +105,14 @@ globalThis.fetch = async (url, init) => {
   });
 };
 const denied = async () => assert.fail("unexpected denial");
+assert.equal(await deviceToken(device, "lyricsToken", undefined, denied), null);
+assert.deepEqual(calls, [], "a passive read must not open a session");
 assert.deepEqual(
   await Promise.all([
-    deviceToken(device, "accessToken", undefined, denied),
     deviceToken(device, "lyricsToken", undefined, denied),
+    deviceToken(device, "accessToken", undefined, denied),
   ]),
-  ["write2", "read2"]
+  ["read2", "write2"]
 );
 // The first lookup can reuse the cache. Both callers joining it after a 401 need one shared rotation.
 assert.deepEqual(
@@ -123,6 +125,20 @@ assert.deepEqual(
 );
 assert.equal(await deviceToken(device, "lyricsToken", "read2", denied), "read3");
 assert.deepEqual(calls, ["/auth/challenge", "/auth/device", "/auth/refresh"]);
+
+// A rejected read must not trigger a refresh on every song or hold back an explicit write.
+const loginFetch = globalThis.fetch;
+let refreshAttempts = 0;
+globalThis.fetch = async () => {
+  refreshAttempts++;
+  return new Response(null, { status: 503 });
+};
+assert.equal(await deviceToken(device, "lyricsToken", "read3", denied), null);
+assert.equal(await deviceToken(device, "lyricsToken", undefined, denied), null);
+assert.equal(refreshAttempts, 1);
+await deviceToken(device, "accessToken", "write3", denied);
+assert.equal(refreshAttempts, 2);
+globalThis.fetch = loginFetch;
 
 // Both callers should finish on the same fresh login after a successful rebind.
 delete cache.identitySession;

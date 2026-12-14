@@ -14,7 +14,14 @@ interface DeviceSession {
 }
 
 const SESSION_KEY = "identitySession";
-const pending = new Map<string, Promise<DeviceSession | null>>();
+const PASSIVE_RETRY_MS = 30_000;
+let refreshPause: { deviceKeyId: string; until: number } | null = null;
+
+type Recover = (code: string) => Promise<boolean>;
+interface LoginPermission {
+  recover?: Recover;
+}
+const pending = new Map<string, { permission: LoginPermission; session: Promise<DeviceSession | null> }>();
 
 function containsToken(session: DeviceSession, token: string | undefined): boolean {
   return !!token && [session.accessToken, session.storeToken, session.lyricsToken].includes(token);
@@ -34,18 +41,25 @@ function request(path: string, body?: object): Promise<Response> {
 async function openSession(
   device: Device,
   refused: string | undefined,
-  recover: (code: string) => Promise<boolean>
+  permission: LoginPermission
 ): Promise<DeviceSession | null> {
   const stored = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] as DeviceSession | undefined;
   const current = stored?.deviceKeyId === device.deviceKeyId && stored.keyId === device.keyId ? stored : null;
   let response: Response | undefined;
   if (current) {
+    if (!permission.recover && refreshPause?.deviceKeyId === device.deviceKeyId && Date.now() < refreshPause.until)
+      return null;
     if (current.expiresAt * 1000 > Date.now() + 60_000 && !containsToken(current, refused)) return current;
+    // Keep failed refreshes (including timeouts) off the playback path. Writes can retry immediately.
+    refreshPause = { deviceKeyId: device.deviceKeyId, until: Date.now() + PASSIVE_RETRY_MS };
     response = await request("/auth/refresh", { refreshToken: current.refreshToken });
     if (!response.ok && response.status !== 401) return null;
   }
   let retried = false;
   while (!response?.ok) {
+    // A passive reader can rotate an existing session. Only a waiting write can start a login.
+    const { recover } = permission;
+    if (!recover) return null;
     const challenge = await request("/auth/challenge");
     if (!challenge.ok) return null;
     const nonce = (await challenge.json())?.data?.nonce;
@@ -81,6 +95,7 @@ async function openSession(
   )
     return null;
   await chrome.storage.session.set({ [SESSION_KEY]: session });
+  if (refreshPause?.deviceKeyId === device.deviceKeyId) refreshPause = null;
   return session;
 }
 
@@ -89,16 +104,20 @@ export async function deviceToken(
   device: Device,
   kind: TokenKind,
   refused: string | undefined,
-  recover: (code: string) => Promise<boolean>
+  recover: Recover
 ): Promise<string | null> {
   const id = device.deviceKeyId;
   function sharedSession(): Promise<DeviceSession | null> {
     let opening = pending.get(id);
     if (!opening) {
-      opening = openSession(device, refused, recover).finally(() => pending.delete(id));
+      const permission: LoginPermission = {};
+      if (kind !== "lyricsToken") permission.recover = recover;
+      opening = { permission, session: openSession(device, refused, permission).finally(() => pending.delete(id)) };
       pending.set(id, opening);
+    } else if (kind !== "lyricsToken") {
+      opening.permission.recover ??= recover;
     }
-    return opening;
+    return opening.session;
   }
 
   const joined = pending.has(id);

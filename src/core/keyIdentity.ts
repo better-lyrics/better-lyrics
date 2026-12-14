@@ -492,6 +492,14 @@ async function clearCertificate(): Promise<void> {
 
 // -- Signed Requests --------------------------
 
+/** Only this narrow bearer can leave the extension via the lyrics Worker. */
+export async function lyricsToken(refused?: string): Promise<string | null> {
+  const keyId = await getStoredKeyId();
+  if (!keyId) return null;
+  const device = boundDevice(await loadDeviceState(), keyId);
+  return device ? sessionToken(device.deviceKeyId, "lyricsToken", refused) : null;
+}
+
 async function sessionToken(deviceKeyId: string, kind: TokenKind, refused?: string): Promise<string | null> {
   if (!isDeviceOwner) return relayDeviceTask({ task: "token", deviceKeyId, kind, refused }, null);
   const identity = await getIdentity();
