@@ -1,6 +1,24 @@
-import { IDENTITY_ACTIONS, IDENTITY_ADJECTIVES, IDENTITY_NOUNS, UNISON_API_BASE_URL } from "@constants";
-import { getLocalStorage } from "./storage";
+import { deviceToken, type TokenKind } from "@core/deviceSession";
+import {
+  THEME_STORE_API_URL,
+  IDENTITY_ACTIONS,
+  IDENTITY_ADJECTIVES,
+  IDENTITY_NOUNS,
+  UNISON_API_BASE_URL,
+} from "@constants";
+import { getLocalStorage } from "@core/storage";
 import { warnCore } from "@core/logger";
+import {
+  bufferToHex,
+  bytesToBase64,
+  canonicalJson,
+  type DeviceKeyMaterial,
+  ecPublicJwkOf,
+  generateDeviceKey,
+  isDeviceKeyMaterial,
+  pqPublicKeyOf,
+  signHybrid,
+} from "@core/identityV2";
 
 // -- Types ------------------------------------
 
@@ -11,38 +29,61 @@ interface KeyIdentity {
   createdAt: number;
 }
 
-interface SignedRatingPayload {
-  themeId: string;
-  rating: number;
+type V1Fields = {
   timestamp: number;
   nonce: string;
   keyId: string;
-}
+};
 
-interface SignedRating {
-  payload: SignedRatingPayload;
+type V2Fields = V1Fields & {
+  v: 2;
+  aud: string;
+  route: string;
+  deviceKeyId: string;
+};
+
+interface SignedV1Body<T> {
+  payload: T & V1Fields;
   signature: string;
   publicKey: JsonWebKey;
 }
 
-interface SignedInstallPayload {
-  themeId: string;
-  timestamp: number;
-  nonce: string;
+interface SignedV2Body<T> {
+  payload: T & V2Fields;
+  ecSignature: string;
+  pqSignature: string;
+}
+
+type SignedBody<T = Record<string, unknown>> = SignedV1Body<T> | SignedV2Body<T>;
+
+/** Which server a signed request goes to. The Store accepts JWTs or legacy P-256 requests. */
+type IdentityServer = "unison" | "store";
+
+/** The service and route a v2 body is signed for, so it can't be replayed anywhere else. */
+interface SignedEndpoint {
+  aud: string;
+  route: string;
+}
+
+interface DeviceKeyState extends DeviceKeyMaterial {
   keyId: string;
+  bound?: boolean;
 }
 
-interface SignedInstall {
-  payload: SignedInstallPayload;
-  signature: string;
-  publicKey: JsonWebKey;
+type BoundDevice = DeviceKeyState;
+
+interface MigrationHold {
+  keyId: string;
+  failures: number;
+  retryAt: number;
+  revoked?: boolean;
 }
 
-interface SignedPayload<T = Record<string, unknown>> {
-  payload: T & { timestamp: number; nonce: string; keyId: string };
-  signature: string;
-  publicKey: JsonWebKey;
-}
+type BindOutcome =
+  | { kind: "bound" }
+  | { kind: "taken" }
+  | { kind: "transient" }
+  | { kind: "rejected"; status: number; code: string | null };
 
 interface IdentityExport {
   version: 1;
@@ -59,8 +100,15 @@ const STORAGE_KEY = "userIdentity";
 const REGISTERED_KEY = "identityRegistered";
 const CERTIFICATE_KEY = "keyCertificate";
 const DISPLAY_NAME_KEY = "identityDisplayName";
+const DEVICE_KEY = "identityDeviceV2";
+const MIGRATION_HOLD_KEY = "identityDeviceV2Hold";
 const ECDSA_PARAMS: EcKeyGenParams = { name: "ECDSA", namedCurve: "P-256" };
 const HASH_ALGORITHM = "SHA-256";
+const IDENTITY_REQUEST_TIMEOUT_MS = 15_000;
+const RETRY_BASE_MS = 60_000;
+const RETRY_MAX_MS = 6 * 60 * 60 * 1000;
+const REJECTED_RETRY_MS = 24 * 60 * 60 * 1000;
+const AUDIENCES: Record<IdentityServer, string> = { unison: "unison", store: "theme-store" };
 
 let cachedIdentity: Promise<KeyIdentity> | null = null;
 let importCount = 0;
@@ -79,6 +127,7 @@ export async function getStoredKeyId(): Promise<string | null> {
 }
 
 export function getIdentity(): Promise<KeyIdentity> {
+  watchStoredIdentity();
   if (cachedIdentity) return cachedIdentity;
   const pending: Promise<KeyIdentity> = loadOrCreateIdentity().catch(error => {
     if (cachedIdentity === pending) cachedIdentity = null;
@@ -86,6 +135,33 @@ export function getIdentity(): Promise<KeyIdentity> {
   });
   cachedIdentity = pending;
   return pending;
+}
+
+let watchingStoredIdentity = false;
+let lastWrittenKeyId: string | null = null;
+
+/**
+ * Drops this context's cached identity when another context stores a different one, as an import
+ * in the options page does. The background runs every device task, so it must sign with the
+ * identity that is in storage now, not the one it loaded at startup.
+ */
+function watchStoredIdentity(): void {
+  if (watchingStoredIdentity || typeof chrome === "undefined" || !chrome.storage?.onChanged) return;
+  watchingStoredIdentity = true;
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const change = changes[STORAGE_KEY];
+    if (area !== "local" || !change) return;
+    const keyIdOf = (value: unknown): unknown => (value as Partial<KeyIdentity> | undefined)?.keyId;
+    const storedKeyId = keyIdOf(change.newValue);
+    // This context's own write already updated the cache. The marker is used once, so a later change
+    // back to the same identity from another context still counts.
+    const isOwnWrite = storedKeyId === lastWrittenKeyId;
+    lastWrittenKeyId = null;
+    if (storedKeyId === keyIdOf(change.oldValue) || isOwnWrite) return;
+    // Counts as an import here too, so a migration or load already under way gives up its result.
+    importCount++;
+    cachedIdentity = null;
+  });
 }
 
 async function loadOrCreateIdentity(): Promise<KeyIdentity> {
@@ -108,84 +184,74 @@ async function loadOrCreateIdentity(): Promise<KeyIdentity> {
   return saved ? generated : getIdentity();
 }
 
-export async function signRating(themeId: string, rating: number): Promise<SignedRating> {
-  const identity = await getIdentity();
-
-  const payload: SignedRatingPayload = {
-    themeId,
-    rating,
-    timestamp: Date.now(),
-    nonce: crypto.randomUUID(),
-    keyId: identity.keyId,
-  };
-
-  const payloadString = canonicalJson(payload);
-  const payloadBuffer = new TextEncoder().encode(payloadString);
-
-  const privateKey = await crypto.subtle.importKey("jwk", identity.privateKey, ECDSA_PARAMS, false, ["sign"]);
-
-  const signatureBuffer = await crypto.subtle.sign({ name: "ECDSA", hash: HASH_ALGORITHM }, privateKey, payloadBuffer);
-
-  return {
-    payload,
-    signature: bufferToBase64(signatureBuffer),
-    publicKey: identity.publicKey,
-  };
-}
-
-export async function signInstall(themeId: string): Promise<SignedInstall> {
-  const identity = await getIdentity();
-
-  const payload: SignedInstallPayload = {
-    themeId,
-    timestamp: Date.now(),
-    nonce: crypto.randomUUID(),
-    keyId: identity.keyId,
-  };
-
-  const payloadString = canonicalJson(payload);
-  const payloadBuffer = new TextEncoder().encode(payloadString);
-
-  const privateKey = await crypto.subtle.importKey("jwk", identity.privateKey, ECDSA_PARAMS, false, ["sign"]);
-
-  const signatureBuffer = await crypto.subtle.sign({ name: "ECDSA", hash: HASH_ALGORITHM }, privateKey, payloadBuffer);
-
-  return {
-    payload,
-    signature: bufferToBase64(signatureBuffer),
-    publicKey: identity.publicKey,
-  };
-}
-
 interface SignPayloadOptions {
   nonce?: string;
 }
 
-export async function signPayload<T extends Record<string, unknown>>(
+/** Signs with the device key once this browser has one bound, and with the P-256 key until then. */
+async function signPayload<T extends Record<string, unknown>>(
+  data: T,
+  endpoint: SignedEndpoint
+): Promise<SignedBody<T>> {
+  const identity = await getIdentity();
+  const device = await deviceForSigning(identity);
+  return device ? signV2(data, identity.keyId, device, endpoint) : signV1(data, identity);
+}
+
+function endpointFor(server: IdentityServer, method: string, url: string): SignedEndpoint {
+  return { aud: AUDIENCES[server], route: `${method.toUpperCase()} ${new URL(url).pathname}` };
+}
+
+/** Always P-256. For partners that have not moved to v2 yet. */
+export async function signPayloadV1<T extends Record<string, unknown>>(
   data: T,
   options?: SignPayloadOptions
-): Promise<SignedPayload<T>> {
-  const identity = await getIdentity();
+): Promise<SignedV1Body<T>> {
+  return signV1(data, await getIdentity(), options?.nonce);
+}
 
+function isSignedV2<T>(signed: SignedBody<T>): signed is SignedV2Body<T> {
+  return "ecSignature" in signed;
+}
+
+async function signV1<T extends Record<string, unknown>>(
+  data: T,
+  identity: KeyIdentity,
+  nonce?: string
+): Promise<SignedV1Body<T>> {
   const payload = {
     ...data,
     timestamp: Date.now(),
-    nonce: options?.nonce ?? crypto.randomUUID(),
+    nonce: nonce ?? crypto.randomUUID(),
     keyId: identity.keyId,
   };
+  return { payload, signature: await signWithP256(payload, identity), publicKey: identity.publicKey };
+}
 
-  const payloadString = canonicalJson(payload);
-  const payloadBuffer = new TextEncoder().encode(payloadString);
-
-  const privateKey = await crypto.subtle.importKey("jwk", identity.privateKey, ECDSA_PARAMS, false, ["sign"]);
-
-  const signatureBuffer = await crypto.subtle.sign({ name: "ECDSA", hash: HASH_ALGORITHM }, privateKey, payloadBuffer);
-
-  return {
-    payload,
-    signature: bufferToBase64(signatureBuffer),
-    publicKey: identity.publicKey,
+async function signV2<T extends Record<string, unknown>>(
+  data: T,
+  keyId: string,
+  device: DeviceKeyMaterial,
+  endpoint: SignedEndpoint
+): Promise<SignedV2Body<T>> {
+  const payload = {
+    ...data,
+    v: 2 as const,
+    aud: endpoint.aud,
+    route: endpoint.route,
+    keyId,
+    deviceKeyId: device.deviceKeyId,
+    timestamp: Date.now(),
+    nonce: crypto.randomUUID(),
   };
+  return { payload, ...(await signHybrid(payload, device)) };
+}
+
+async function signWithP256(payload: object, identity: KeyIdentity): Promise<string> {
+  const payloadBuffer = new TextEncoder().encode(canonicalJson(payload));
+  const privateKey = await crypto.subtle.importKey("jwk", identity.privateKey, ECDSA_PARAMS, false, ["sign"]);
+  const signatureBuffer = await crypto.subtle.sign({ name: "ECDSA", hash: HASH_ALGORITHM }, privateKey, payloadBuffer);
+  return bytesToBase64(new Uint8Array(signatureBuffer));
 }
 
 export async function exportIdentity(): Promise<string> {
@@ -243,8 +309,14 @@ export async function importIdentity(json: string): Promise<KeyIdentity> {
 }
 
 async function commitImportedIdentity(identity: KeyIdentity, certificate: string | undefined): Promise<KeyIdentity> {
+  const previous = await loadFromStorage();
   await saveToStorage(identity);
-  await chrome.storage.local.remove(REGISTERED_KEY);
+  // Re-importing the same identity keeps this browser's device key: dropping it would bind a new one
+  // and leave the old one counting toward the identity's device cap.
+  const sameIdentity = previous?.keyId === identity.keyId;
+  await chrome.storage.local.remove(
+    sameIdentity ? [REGISTERED_KEY, MIGRATION_HOLD_KEY] : [REGISTERED_KEY, DEVICE_KEY, MIGRATION_HOLD_KEY]
+  );
   if (certificate) {
     await setCertificate(certificate);
   } else {
@@ -263,12 +335,8 @@ let lastSavedDisplayName: string | null = null;
 
 async function fetchResolvedProfile(): Promise<ResolvedProfile | null> {
   try {
-    const signed = await signPayload({});
-    const response = await fetch(`${UNISON_API_BASE_URL}/auth/nickname/me`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(signed),
-    });
+    const { keyId } = await getIdentity();
+    const response = await fetchSigned("unison", `${UNISON_API_BASE_URL}/auth/nickname/me`, {});
     if (response.ok) {
       const json = (await response.json()) as {
         success?: boolean;
@@ -276,7 +344,7 @@ async function fetchResolvedProfile(): Promise<ResolvedProfile | null> {
       };
       if (json.success && typeof json.data?.displayName === "string") {
         const avatarUrl = json.data.avatarUrl;
-        rememberDisplayName(signed.payload.keyId, json.data.displayName);
+        rememberDisplayName(keyId, json.data.displayName);
         return { displayName: json.data.displayName, avatarUrl: typeof avatarUrl === "string" ? avatarUrl : null };
       }
     }
@@ -345,12 +413,12 @@ export async function forgetDisplayName(): Promise<void> {
   await chrome.storage.local.remove(DISPLAY_NAME_KEY).catch(err => warnCore("Failed to forget the display name:", err));
 }
 
-export async function isKeyRegistered(): Promise<boolean> {
+async function isKeyRegistered(): Promise<boolean> {
   const result = await getLocalStorage<{ [REGISTERED_KEY]?: boolean }>([REGISTERED_KEY]);
   return result[REGISTERED_KEY] === true;
 }
 
-export async function markKeyRegistered(): Promise<void> {
+async function markKeyRegistered(): Promise<void> {
   await chrome.storage.local.set({ [REGISTERED_KEY]: true });
 }
 
@@ -370,6 +438,422 @@ export async function hasCertificate(): Promise<boolean> {
 
 async function clearCertificate(): Promise<void> {
   await chrome.storage.local.remove(CERTIFICATE_KEY);
+}
+
+// -- Signed Requests --------------------------
+
+async function sessionToken(deviceKeyId: string, kind: TokenKind, refused?: string): Promise<string | null> {
+  if (!isDeviceOwner) return relayDeviceTask({ task: "token", deviceKeyId, kind, refused }, null);
+  const identity = await getIdentity();
+  const device = boundDevice(await loadDeviceState(), identity.keyId);
+  if (!device || device.deviceKeyId !== deviceKeyId) return null;
+  const token = await deviceToken(device, kind, refused, async code => {
+    if (code === "DEVICE_REVOKED") await dropRevokedDevice(deviceKeyId);
+    if (code !== "DEVICE_UNKNOWN") return false;
+    const result = await migrateIdentity({ rebind: true });
+    return result?.boundDeviceKeyId === deviceKeyId;
+  });
+  if ((await getIdentity()).keyId !== identity.keyId || (await loadDeviceState())?.deviceKeyId !== deviceKeyId)
+    return null;
+  return token;
+}
+
+interface SignedFetchOptions {
+  sessionFields?: Record<string, unknown>;
+  method?: "POST" | "PUT" | "DELETE";
+  /** v1 only: send the public key until the server knows it, and remember once it does. */
+  registerKey?: boolean;
+  /** Extra top-level body fields, which may depend on the body version. */
+  extend?: (signed: SignedV1Body<Record<string, unknown>>) => Record<string, unknown>;
+  fetcher?: (url: string, init: RequestInit) => Promise<Response>;
+}
+
+interface SignedAttempt {
+  response: Response;
+  signed: SignedBody;
+  sentPublicKey: boolean;
+}
+
+interface RetryPlan {
+  publishKey?: boolean;
+}
+
+/**
+ * Signs `data`, sends it, and recovers once from the identity errors a server can answer with:
+ * a missing public key (v1) or an unknown device key.
+ * Callers read the returned response as usual.
+ */
+export async function fetchSigned(
+  server: IdentityServer,
+  url: string,
+  data: Record<string, unknown>,
+  options: SignedFetchOptions = {}
+): Promise<Response> {
+  const target = new URL(url);
+  const expected = server === "store" ? THEME_STORE_API_URL : UNISON_API_BASE_URL;
+  if (target.origin !== new URL(expected).origin) throw new Error("Unexpected authentication origin");
+  const identity = await getIdentity();
+  const device = await deviceForSigning(identity);
+  const sensitive =
+    server === "unison" && ["/identity/devices/revoke", "/links/discord/start"].includes(target.pathname);
+  if (device && !sensitive) {
+    const kind = server === "store" ? "storeToken" : "accessToken";
+    const body = JSON.stringify({ ...data, ...options.sessionFields });
+    const send = options.fetcher ?? fetch;
+    const request = (token: string) =>
+      send(url, {
+        method: options.method ?? "POST",
+        headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+        body,
+        redirect: "error",
+      });
+    const token = await sessionToken(device.deviceKeyId, kind);
+    if (!token) throw new Error("Could not open device session");
+    const response = await request(token);
+    if (response.status !== 401) return response;
+    const next = await sessionToken(device.deviceKeyId, kind, token);
+    return next && next !== token ? request(next) : response;
+  }
+  const hold = await loadHold();
+  if (!device && hold?.keyId === identity.keyId && hold.revoked) throw new Error("This device was revoked");
+  const first = await sendSigned(server, url, data, options, {});
+  const plan = await retryPlanFor(server, first, options);
+  if (!plan) return first.response;
+  return (await sendSigned(server, url, data, options, plan)).response;
+}
+
+async function sendSigned(
+  server: IdentityServer,
+  url: string,
+  data: Record<string, unknown>,
+  options: SignedFetchOptions,
+  plan: RetryPlan
+): Promise<SignedAttempt> {
+  const method = options.method ?? "POST";
+  const signed: SignedBody =
+    server === "store" ? await signPayloadV1(data) : await signPayload(data, endpointFor(server, method, url));
+  const body: Record<string, unknown> = { ...signed };
+  if (!isSignedV2(signed)) {
+    if (options.registerKey && !plan.publishKey && (await isKeyRegistered())) delete body.publicKey;
+    Object.assign(body, options.extend?.(signed));
+  }
+
+  const sentPublicKey = body.publicKey !== undefined;
+  const response = await (options.fetcher ?? fetch)(url, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (response.ok) {
+    if (options.registerKey && sentPublicKey) await markKeyRegistered();
+  }
+  return { response, signed, sentPublicKey };
+}
+
+async function retryPlanFor(
+  server: IdentityServer,
+  attempt: SignedAttempt,
+  options: SignedFetchOptions
+): Promise<RetryPlan | null> {
+  if (attempt.response.ok) return null;
+  const code = await errorCodeOf(attempt.response);
+
+  if (!isSignedV2(attempt.signed)) {
+    const missingKey = options.registerKey && !attempt.sentPublicKey && code === "PUBLIC_KEY_REQUIRED";
+    return missingKey && attempt.response.status === 400 ? { publishKey: true } : null;
+  }
+
+  switch (code) {
+    case "DEVICE_UNKNOWN":
+      await migrateIdentity({ rebind: true });
+      return {};
+    case "DEVICE_REVOKED":
+      if (server === "unison") await dropRevokedDevice(attempt.signed.payload.deviceKeyId);
+      return null;
+    default:
+      return null;
+  }
+}
+
+// -- Device Keys (v2) -------------------------
+
+type MigrationResult = { boundDeviceKeyId?: string; retryAt?: number } | null;
+let migration: Promise<MigrationResult> | null = null;
+let isDeviceOwner = false;
+
+const DEVICE_TASK_ACTION = "identityDeviceTask";
+
+type DeviceTask =
+  | { task: "migrate"; force: boolean; rebind: boolean }
+  | { task: "token"; deviceKeyId: string; kind: TokenKind; refused?: string }
+  | { task: "dropRevoked"; deviceKeyId: string };
+
+/**
+ * Makes this context the only one that creates, binds or drops the device key, and has the
+ * others ask it. Storage has no lock across contexts, so two creating a key at once would each bind
+ * one and keep only the last. Call it from the background.
+ */
+export function initDeviceKeyOwner(): void {
+  isDeviceOwner = true;
+  chrome.runtime.onMessage.addListener((request, _sender, sendResponse) => {
+    if (request?.action !== DEVICE_TASK_ACTION) return false;
+    runDeviceTask(request.task as DeviceTask).then(sendResponse, error => {
+      warnCore("Device key task failed:", error);
+      sendResponse(null);
+    });
+    return true;
+  });
+}
+
+function runDeviceTask(task: DeviceTask): Promise<unknown> {
+  switch (task.task) {
+    case "migrate":
+      return migrateIdentity({ force: task.force, rebind: task.rebind });
+    case "token":
+      return sessionToken(task.deviceKeyId, task.kind, task.refused);
+    case "dropRevoked":
+      return dropRevokedDevice(task.deviceKeyId);
+  }
+}
+
+async function relayDeviceTask<T>(task: DeviceTask, fallback: T): Promise<T> {
+  try {
+    return ((await chrome.runtime.sendMessage({ action: DEVICE_TASK_ACTION, task })) ?? fallback) as T;
+  } catch (error) {
+    warnCore("Device key task could not reach the background:", error);
+    return fallback;
+  }
+}
+
+/**
+ * Reports the key actually bound, the next retry time after a failure, or null for no change.
+ * A locally bound key alone cannot confirm that Unison accepted a rebind.
+ * `force` ignores the backoff left by earlier failures, `rebind` binds the current key again.
+ */
+function migrateIdentity(options: { force?: boolean; rebind?: boolean } = {}): Promise<MigrationResult> {
+  const force = options.force ?? false;
+  const rebind = options.rebind ?? false;
+  if (!isDeviceOwner) return relayDeviceTask({ task: "migrate", force, rebind }, null);
+  if (!migration) {
+    migration = runMigration(force, rebind)
+      .catch(error => {
+        warnCore("Device key migration failed:", error);
+        return null;
+      })
+      .finally(() => {
+        migration = null;
+      });
+  }
+  return migration;
+}
+
+/** Retry a previous binding or migrate an already registered identity. Startup alone never creates one. */
+export async function maintainIdentity(force: boolean): Promise<number | null> {
+  const keyId = await getStoredKeyId();
+  if (!keyId) return null;
+  const state = await loadDeviceState();
+  if (state?.keyId !== keyId && !(await isKeyRegistered())) return null;
+  return (await migrateIdentity({ force }))?.retryAt ?? null;
+}
+
+/** Drops a device key Unison reports as revoked and blocks signing until an identity is imported. */
+async function dropRevokedDevice(deviceKeyId: string): Promise<void> {
+  if (!isDeviceOwner) return relayDeviceTask({ task: "dropRevoked", deviceKeyId }, undefined);
+  const dropped = await queueIdentityCommit(async () => {
+    const state = await loadDeviceState();
+    if (state?.deviceKeyId !== deviceKeyId) return false;
+    await chrome.storage.local.remove(DEVICE_KEY);
+    await saveHold({ keyId: state.keyId, failures: 0, retryAt: 0, revoked: true });
+    return true;
+  });
+  if (dropped) warnCore("This browser's device key was revoked. Import the identity to sign in again.");
+}
+
+/** The machine-readable code of an error response, from `code`, a string `error`, or `error.code`. */
+async function errorCodeOf(response: Response): Promise<string | null> {
+  const body: unknown = await response
+    .clone()
+    .json()
+    .catch(() => null);
+  if (!body || typeof body !== "object") return null;
+  const { code, error } = body as { code?: unknown; error?: unknown };
+  if (typeof code === "string") return code;
+  if (typeof error === "string") return error;
+  if (error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string") {
+    return (error as { code: string }).code;
+  }
+  return null;
+}
+
+async function deviceForSigning(identity: KeyIdentity): Promise<BoundDevice | null> {
+  const device = boundDevice(await loadDeviceState(), identity.keyId);
+  if (device) return device;
+  await migrateIdentity();
+  return boundDevice(await loadDeviceState(), identity.keyId);
+}
+
+async function runMigration(force: boolean, rebind: boolean): Promise<MigrationResult> {
+  const identity = await getIdentity();
+  const importsAtStart = importCount;
+  const state = await loadDeviceState();
+  if (!rebind && boundDevice(state, identity.keyId)) return null;
+
+  const hold = await loadHold();
+  if (hold?.keyId === identity.keyId) {
+    if (hold.revoked) return null;
+    if (!force && Date.now() < hold.retryAt) return { retryAt: hold.retryAt };
+  }
+
+  let device = state?.keyId === identity.keyId ? state : await storeNewDevice(identity.keyId, null);
+  if (!device) return null;
+  let outcome = await bindDevice(identity, device);
+  if (outcome.kind === "taken") {
+    device = await storeNewDevice(identity.keyId, device.deviceKeyId);
+    if (!device) return null;
+    outcome = await bindDevice(identity, device);
+  }
+  if (importCount !== importsAtStart) return null;
+
+  if (outcome.kind === "bound") {
+    await markDeviceBound(identity.keyId, device.deviceKeyId);
+    await chrome.storage.local.remove(MIGRATION_HOLD_KEY);
+    return { boundDeviceKeyId: device.deviceKeyId };
+  }
+
+  const failures = (hold?.keyId === identity.keyId ? hold.failures : 0) + 1;
+  const delay =
+    outcome.kind === "transient" ? Math.min(RETRY_BASE_MS * 4 ** (failures - 1), RETRY_MAX_MS) : REJECTED_RETRY_MS;
+  const retryAt = Date.now() + delay;
+  await saveHold({ keyId: identity.keyId, failures, retryAt });
+  if (outcome.kind === "rejected" && outcome.status !== 404) {
+    warnCore(`Device key binding refused (${outcome.code ?? outcome.status}). Staying on the original key for now.`);
+  }
+  return { retryAt };
+}
+
+/** Stores a fresh device key unless another context already stored one for this identity. */
+async function storeNewDevice(keyId: string, replacing: string | null): Promise<DeviceKeyState | null> {
+  const generated = await generateDeviceKey();
+  return queueIdentityCommit(async () => {
+    if ((await loadFromStorage())?.keyId !== keyId) return null;
+    const current = await loadDeviceState();
+    if (current?.keyId === keyId && current.deviceKeyId !== replacing) return current;
+    const state: DeviceKeyState = { ...generated, keyId, bound: false };
+    await saveDeviceState(state);
+    return state;
+  });
+}
+
+async function markDeviceBound(keyId: string, deviceKeyId: string): Promise<void> {
+  await queueIdentityCommit(async () => {
+    const state = await loadDeviceState();
+    if (state?.keyId !== keyId || state.deviceKeyId !== deviceKeyId) return;
+    await saveDeviceState({ ...state, bound: true });
+  });
+}
+
+async function bindDevice(identity: KeyIdentity, device: DeviceKeyMaterial): Promise<BindOutcome> {
+  const { x, y, crv, kty } = identity.publicKey;
+  const payload = {
+    action: "bind",
+    v: 2,
+    aud: AUDIENCES.unison,
+    route: "POST /identity/bind",
+    keyId: identity.keyId,
+    deviceKeyId: device.deviceKeyId,
+    kind: "device",
+    label: deviceLabel(),
+    ecPublicKey: ecPublicJwkOf(device.ecPrivateJwk),
+    pqPublicKey: pqPublicKeyOf(device.pqSeed),
+    via: "p256",
+    timestamp: Date.now(),
+    nonce: crypto.randomUUID(),
+  };
+  const body = {
+    payload,
+    ...(await signHybrid(payload, device)),
+    voucher: { signature: await signWithP256(payload, identity), publicKey: { kty, crv, x, y } },
+  };
+
+  let response: Response;
+  try {
+    response = await postIdentity("/identity/bind", body);
+  } catch (error) {
+    warnCore("Device key binding could not reach Unison:", error);
+    return { kind: "transient" };
+  }
+  if (response.status >= 500) return { kind: "transient" };
+  if (!response.ok) {
+    const code = await errorCodeOf(response);
+    return code === "DEVICE_KEY_TAKEN" ? { kind: "taken" } : { kind: "rejected", status: response.status, code };
+  }
+  const result = await response.json().catch(() => null);
+  if (result?.data?.kind !== "device" || result.data.deviceKeyId !== device.deviceKeyId) {
+    return { kind: "rejected", status: response.status, code: null };
+  }
+  return { kind: "bound" };
+}
+
+function postIdentity(path: string, body: object): Promise<Response> {
+  return fetch(`${UNISON_API_BASE_URL}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(IDENTITY_REQUEST_TIMEOUT_MS),
+  });
+}
+
+/** A coarse "Browser on OS" label for the Devices list. Nothing more specific than the UA family. */
+function deviceLabel(): string {
+  const ua = navigator.userAgent;
+  let browser = "Chrome";
+  if (ua.includes("Firefox/")) browser = "Firefox";
+  else if (ua.includes("Edg/")) browser = "Edge";
+  else if (ua.includes("OPR/")) browser = "Opera";
+  else if ("brave" in navigator) browser = "Brave";
+
+  let os: string | null = null;
+  if (ua.includes("Windows")) os = "Windows";
+  else if (ua.includes("CrOS")) os = "ChromeOS";
+  else if (ua.includes("Android")) os = "Android";
+  else if (/iPhone|iPad/.test(ua)) os = "iOS";
+  else if (ua.includes("Mac OS X")) os = "macOS";
+  else if (ua.includes("Linux")) os = "Linux";
+  return os ? `${browser} on ${os}` : browser;
+}
+
+function boundDevice(state: DeviceKeyState | null, keyId: string): BoundDevice | null {
+  return state?.keyId === keyId && state.bound ? state : null;
+}
+
+async function loadDeviceState(): Promise<DeviceKeyState | null> {
+  const result = await getLocalStorage<{ [DEVICE_KEY]?: unknown }>([DEVICE_KEY]);
+  const stored = result[DEVICE_KEY];
+  if (!isDeviceKeyMaterial(stored)) return null;
+  const candidate = stored as unknown as Record<string, unknown>;
+  if (typeof candidate.keyId !== "string") return null;
+  return {
+    deviceKeyId: stored.deviceKeyId,
+    ecPrivateJwk: stored.ecPrivateJwk,
+    pqSeed: stored.pqSeed,
+    keyId: candidate.keyId,
+    bound: candidate.bound === true,
+  };
+}
+
+async function saveDeviceState(state: DeviceKeyState): Promise<void> {
+  await chrome.storage.local.set({ [DEVICE_KEY]: state });
+}
+
+async function loadHold(): Promise<MigrationHold | null> {
+  const result = await getLocalStorage<{ [MIGRATION_HOLD_KEY]?: MigrationHold }>([MIGRATION_HOLD_KEY]);
+  const hold = result[MIGRATION_HOLD_KEY];
+  if (!hold || typeof hold.keyId !== "string" || typeof hold.failures !== "number") return null;
+  return hold;
+}
+
+async function saveHold(hold: MigrationHold): Promise<void> {
+  await chrome.storage.local.set({ [MIGRATION_HOLD_KEY]: hold });
 }
 
 // -- Private Helpers --------------------------
@@ -424,6 +908,7 @@ async function loadFromStorage(): Promise<KeyIdentity | null> {
 }
 
 async function saveToStorage(identity: KeyIdentity): Promise<void> {
+  lastWrittenKeyId = identity.keyId;
   await chrome.storage.local.set({ [STORAGE_KEY]: identity });
 }
 
@@ -468,34 +953,4 @@ function isValidIdentityExport(obj: unknown): obj is IdentityExport {
     isValidPublicJwk(candidate.publicKey) &&
     isValidPrivateJwk(candidate.privateKey)
   );
-}
-
-function canonicalJson(obj: unknown): string {
-  if (obj === null || typeof obj !== "object") {
-    return JSON.stringify(obj);
-  }
-  if (Array.isArray(obj)) {
-    return `[${obj.map(canonicalJson).join(",")}]`;
-  }
-  const record = obj as Record<string, unknown>;
-  const sorted = Object.keys(record)
-    .filter(k => record[k] !== undefined)
-    .sort();
-  return `{${sorted.map(k => `${JSON.stringify(k)}:${canonicalJson(record[k])}`).join(",")}}`;
-}
-
-function bufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = "";
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary);
-}
-
-function bufferToHex(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  return Array.from(bytes)
-    .map(b => b.toString(16).padStart(2, "0"))
-    .join("");
 }
