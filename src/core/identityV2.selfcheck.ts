@@ -74,15 +74,20 @@ Object.defineProperty(globalThis, "chrome", {
   },
 });
 const calls: string[] = [];
+let unknownDeviceResponses = 0;
 globalThis.fetch = async (url, init) => {
   const path = new URL(String(url)).pathname;
   calls.push(path);
-  if (path === "/auth/challenge") return Response.json({ data: { nonce: "one-use-device-login" } });
+  if (path === "/auth/challenge") return Response.json({ data: { nonce: "challenge-" + calls.length } });
   const body = JSON.parse(String(init?.body));
   if (path === "/auth/device") {
-    assert.equal(body.payload.nonce, "one-use-device-login");
+    assert.equal(body.payload.nonce, "challenge-" + (calls.length - 1));
     assert.equal(body.payload.route, "POST /auth/device");
     assert.ok(body.pqSignature && body.ecSignature);
+    if (unknownDeviceResponses > 0) {
+      unknownDeviceResponses--;
+      return Response.json({ code: "DEVICE_UNKNOWN" }, { status: 401 });
+    }
   } else {
     assert.equal(path, "/auth/refresh");
     assert.deepEqual(body, { refreshToken: "refresh2" });
@@ -110,3 +115,27 @@ assert.deepEqual(
 assert.equal(await deviceToken(device, "storeToken", "jwt2", denied), "jwt3");
 assert.equal(await deviceToken(device, "lyricsToken", "read2", denied), "read3");
 assert.deepEqual(calls, ["/auth/challenge", "/auth/device", "/auth/refresh"]);
+
+// Both callers should finish on the same fresh login after a successful rebind.
+delete cache.identitySession;
+calls.length = 0;
+unknownDeviceResponses = 1;
+let rebinds = 0;
+const rebind = async (code: string) => {
+  assert.equal(code, "DEVICE_UNKNOWN");
+  rebinds++;
+  return true;
+};
+assert.deepEqual(
+  await Promise.all([
+    deviceToken(device, "accessToken", undefined, rebind),
+    deviceToken(device, "storeToken", undefined, rebind),
+  ]),
+  ["write4", "jwt4"]
+);
+assert.equal(rebinds, 1);
+
+delete cache.identitySession;
+unknownDeviceResponses = 2;
+assert.equal(await deviceToken(device, "accessToken", undefined, rebind), null);
+assert.equal(rebinds, 2, "a second denial must not trigger another rebind");

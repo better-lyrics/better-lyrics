@@ -456,7 +456,9 @@ async function sessionToken(deviceKeyId: string, kind: TokenKind, refused?: stri
   if (!device || device.deviceKeyId !== deviceKeyId) return null;
   const token = await deviceToken(device, kind, refused, async code => {
     if (code === "DEVICE_REVOKED") await dropRevokedDevice(deviceKeyId);
-    if (code === "DEVICE_UNKNOWN") await migrateIdentity({ rebind: true });
+    if (code !== "DEVICE_UNKNOWN") return false;
+    const result = await migrateIdentity({ rebind: true });
+    return result?.boundDeviceKeyId === deviceKeyId;
   });
   if ((await getIdentity()).keyId !== identity.keyId || (await loadDeviceState())?.deviceKeyId !== deviceKeyId)
     return null;
@@ -604,7 +606,8 @@ async function retryPlanFor(
 
 // -- Device Keys (v2) -------------------------
 
-let migration: Promise<number | null> | null = null;
+type MigrationResult = { boundDeviceKeyId?: string; retryAt?: number } | null;
+let migration: Promise<MigrationResult> | null = null;
 let renewal: Promise<RenewalResult> | null = null;
 let isDeviceOwner = false;
 
@@ -656,11 +659,11 @@ async function relayDeviceTask<T>(task: DeviceTask, fallback: T): Promise<T> {
 }
 
 /**
- * Binds a device key to the P-256 identity if this browser has none yet. Resolves to when the
- * next attempt is due after a failed one, or null when there is nothing to retry.
+ * Reports the key actually bound, the next retry time after a failure, or null for no change.
+ * A locally bound key alone cannot confirm that Unison accepted a rebind.
  * `force` ignores the backoff left by earlier failures, `rebind` binds the current key again.
  */
-function migrateIdentity(options: { force?: boolean; rebind?: boolean } = {}): Promise<number | null> {
+function migrateIdentity(options: { force?: boolean; rebind?: boolean } = {}): Promise<MigrationResult> {
   const force = options.force ?? false;
   const rebind = options.rebind ?? false;
   if (!isDeviceOwner) return relayDeviceTask({ task: "migrate", force, rebind }, null);
@@ -679,11 +682,11 @@ function migrateIdentity(options: { force?: boolean; rebind?: boolean } = {}): P
 
 /** Startup upkeep: migrate if needed, then renew a certificate past 60 of its 90 days. */
 export async function maintainIdentity(force: boolean): Promise<number | null> {
-  const retryAt = await migrateIdentity({ force });
+  const result = await migrateIdentity({ force });
   const { keyId } = await getIdentity();
   const device = boundDevice(await loadDeviceState(), keyId);
   if (device?.certificate && Date.now() - device.certificate.cert.issuedAt > RENEW_AFTER_MS) await renewCertificate();
-  return retryAt;
+  return result?.retryAt ?? null;
 }
 
 /**
@@ -765,7 +768,7 @@ async function deviceForSigning(identity: KeyIdentity): Promise<BoundDevice | nu
   return boundDevice(await loadDeviceState(), identity.keyId);
 }
 
-async function runMigration(force: boolean, rebind: boolean): Promise<number | null> {
+async function runMigration(force: boolean, rebind: boolean): Promise<MigrationResult> {
   const identity = await getIdentity();
   const importsAtStart = importCount;
   const state = await loadDeviceState();
@@ -774,7 +777,7 @@ async function runMigration(force: boolean, rebind: boolean): Promise<number | n
   const hold = await loadHold();
   if (hold?.keyId === identity.keyId) {
     if (hold.revoked) return null;
-    if (!force && Date.now() < hold.retryAt) return hold.retryAt;
+    if (!force && Date.now() < hold.retryAt) return { retryAt: hold.retryAt };
   }
 
   let device = state?.keyId === identity.keyId ? state : await storeNewDevice(identity.keyId, null);
@@ -790,7 +793,7 @@ async function runMigration(force: boolean, rebind: boolean): Promise<number | n
   if (outcome.kind === "bound") {
     await storeCertificate(identity.keyId, device.deviceKeyId, outcome.certificate);
     await chrome.storage.local.remove(MIGRATION_HOLD_KEY);
-    return null;
+    return { boundDeviceKeyId: device.deviceKeyId };
   }
 
   const failures = (hold?.keyId === identity.keyId ? hold.failures : 0) + 1;
@@ -801,7 +804,7 @@ async function runMigration(force: boolean, rebind: boolean): Promise<number | n
   if (outcome.kind === "rejected" && outcome.status !== 404) {
     warnCore(`Device key binding refused (${outcome.code ?? outcome.status}). Staying on the original key for now.`);
   }
-  return retryAt;
+  return { retryAt };
 }
 
 /** Stores a fresh device key unless another context already stored one for this identity. */

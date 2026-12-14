@@ -30,7 +30,7 @@ function request(path: string, body?: object): Promise<Response> {
 async function openSession(
   device: Device,
   refused: string | undefined,
-  onDenied: (code: string) => Promise<void>
+  recover: (code: string) => Promise<boolean>
 ): Promise<DeviceSession | null> {
   const stored = (await chrome.storage.session.get(SESSION_KEY))[SESSION_KEY] as DeviceSession | undefined;
   const current = stored?.deviceKeyId === device.deviceKeyId && stored.keyId === device.keyId ? stored : null;
@@ -44,7 +44,8 @@ async function openSession(
     response = await request("/auth/refresh", { refreshToken: current.refreshToken });
     if (!response.ok && response.status !== 401) return null;
   }
-  if (!response?.ok) {
+  let retried = false;
+  while (!response?.ok) {
     const challenge = await request("/auth/challenge");
     if (!challenge.ok) return null;
     const nonce = (await challenge.json())?.data?.nonce;
@@ -61,8 +62,11 @@ async function openSession(
     response = await request("/auth/device", { payload, ...(await signHybrid(payload, device)) });
     if (!response.ok) {
       const error = await response.json().catch(() => null);
-      if (typeof error?.code === "string") await onDenied(error.code);
-      return null;
+      const code = error?.code;
+      if (typeof code !== "string" || (retried && code === "DEVICE_UNKNOWN")) return null;
+      // Retry with a fresh challenge inside the shared login, before any caller sends its action.
+      if (!(await recover(code)) || retried) return null;
+      retried = true;
     }
   }
   const session: DeviceSession | undefined = (await response.json())?.data;
@@ -85,12 +89,12 @@ export async function deviceToken(
   device: Device,
   kind: TokenKind,
   refused: string | undefined,
-  onDenied: (code: string) => Promise<void>
+  recover: (code: string) => Promise<boolean>
 ): Promise<string | null> {
   const id = device.deviceKeyId;
   let opening = pending.get(id);
   if (!opening) {
-    opening = openSession(device, refused, onDenied).finally(() => pending.delete(id));
+    opening = openSession(device, refused, recover).finally(() => pending.delete(id));
     pending.set(id, opening);
   }
   const session = await opening;
