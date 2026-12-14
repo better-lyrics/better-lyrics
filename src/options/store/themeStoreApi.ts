@@ -1,5 +1,5 @@
 import { THEME_STORE_API_URL } from "@constants";
-import { fetchSigned, getCertificate, isSignedV2, setCertificate } from "@core/keyIdentity";
+import { fetchSigned, getCertificate, setCertificate } from "@core/keyIdentity";
 import { fetchWithTimeout } from "./themeStoreService";
 import type { AllThemeStats, ApiResult, RatingResult, ResolvedBuild } from "./types";
 import { logStore, warnStore } from "@core/logger";
@@ -137,10 +137,7 @@ export async function submitRating(
         registerKey: true,
         fetcher: fetchWithTimeout,
         sessionFields: certificate ? { certificate } : { turnstileToken },
-        extend: signed => {
-          if (isSignedV2(signed)) return certificate ? { ratingCertificate: certificate } : { turnstileToken };
-          return certificate ? { certificate } : { turnstileToken, publicKey: signed.publicKey };
-        },
+        extend: signed => (certificate ? { certificate } : { turnstileToken, publicKey: signed.publicKey }),
       }
     );
 
@@ -152,7 +149,7 @@ export async function submitRating(
 
     const data = await response.json();
 
-    const ratingCertificate = data.ratingCertificate ?? data.certificate;
+    const ratingCertificate = data.certificate;
     if (ratingCertificate && typeof ratingCertificate === "string") {
       await setCertificate(ratingCertificate);
       logStore("Certificate received and stored");

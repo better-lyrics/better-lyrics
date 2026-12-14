@@ -9,20 +9,6 @@ interface EcPublicJwk {
   y: string;
 }
 
-export interface DeviceCertificate {
-  cert: {
-    v: 2;
-    keyId: string;
-    deviceKeyId: string;
-    p256BoundAt: number | null;
-    issuedAt: number;
-    notAfter: number;
-    [key: string]: unknown;
-  };
-  ecSignature: string;
-  pqSignature: string;
-}
-
 export interface DeviceKeyMaterial {
   deviceKeyId: string;
   ecPrivateJwk: JsonWebKey;
@@ -86,24 +72,6 @@ export function isDeviceKeyMaterial(value: unknown): value is DeviceKeyMaterial 
     typeof jwk.d === "string"
   );
 }
-
-export function isDeviceCertificate(value: unknown): value is DeviceCertificate {
-  if (!value || typeof value !== "object") return false;
-  const { cert, ecSignature, pqSignature } = value as Record<string, unknown>;
-  if (!cert || typeof cert !== "object") return false;
-  if (typeof ecSignature !== "string" || typeof pqSignature !== "string") return false;
-  const body = cert as Record<string, unknown>;
-  return (
-    body.v === 2 &&
-    typeof body.keyId === "string" &&
-    typeof body.deviceKeyId === "string" &&
-    (body.p256BoundAt === null || Number.isSafeInteger(body.p256BoundAt)) &&
-    Number.isSafeInteger(body.issuedAt) &&
-    Number.isSafeInteger(body.notAfter)
-  );
-}
-
-// -- Signing ----------------------------------
 
 /** P-384 (IEEE P1363 `r || s`) and ML-DSA-65 over the same canonical bytes. */
 export async function signHybrid(payload: object, device: DeviceKeyMaterial): Promise<HybridSignature> {
