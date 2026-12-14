@@ -1098,9 +1098,8 @@ export async function getDeviceKeyStatus(): Promise<DeviceKeyStatus> {
   const hold = await loadHold();
   if (hold?.keyId !== keyId) return { state: "pending" };
   if (hold.revoked) return { state: "revoked" };
-  // A missing route means Unison hasn't shipped device keys yet: nothing for the user to act on.
-  if (hold.code && hold.code !== "HTTP_404") return { state: "refused", code: hold.code };
-  return { state: "pending" };
+  if (!hold.code || hold.code === "HTTP_404" || hold.code === "DEVICE_AUTH_UNAVAILABLE") return { state: "pending" };
+  return { state: "refused", code: hold.code };
 }
 
 /** Calls `listener` whenever this browser's identity, device key or migration hold changes. */
