@@ -1,4 +1,4 @@
-import { t } from "@core/i18n";
+import { t, uiLocale } from "@core/i18n";
 import {
   type DeviceKeyStatus,
   type DeviceList,
@@ -139,8 +139,11 @@ function sortDevices(devices: IdentityDevice[], current: string | null): Identit
 }
 
 function deviceName(device: IdentityDevice): string {
-  if (device.label) return device.label;
-  return device.kind === "export" ? t("options_devices_exportKey") : t("options_devices_unnamed");
+  if (device.kind !== "export") return device.label || t("options_devices_unnamed");
+  // Older builds persisted the generated English name. Preserve custom labels from other clients.
+  if (device.label && !/^Identity file, \d{4}-\d{2}-\d{2}$/.test(device.label)) return device.label;
+  const date = new Date(device.boundAt).toLocaleDateString(uiLocale(), { dateStyle: "medium" });
+  return t("options_devices_exportFile", date);
 }
 
 function deviceRow(device: IdentityDevice, current: string | null, canRevoke: boolean): HTMLLIElement {
@@ -156,7 +159,7 @@ function deviceRow(device: IdentityDevice, current: string | null, canRevoke: bo
   name.textContent = deviceName(device);
   label.append(name);
   if (device.deviceKeyId === current) label.append(badge(t("options_devices_thisBrowser"), "ui-badge--accent"));
-  if (device.kind === "export" && device.label) label.append(badge(t("options_devices_exportKey"), "ui-badge--muted"));
+  if (device.kind === "export") label.append(badge(t("options_devices_exportKey"), "ui-badge--muted"));
 
   const sub = document.createElement("span");
   sub.className = "ui-row__sub";

@@ -525,7 +525,17 @@
   },
   "options_devices_exportKey": {
     "message": "Export key",
-    "description": "Badge and fallback name for an export key in the Devices list"
+    "description": "Badge for an export key in the Devices list"
+  },
+  "options_devices_exportFile": {
+    "message": "Identity file, $DATE$",
+    "description": "Name of an exported identity in the Devices list. $DATE$ is the localized date the key was created.",
+    "placeholders": {
+      "date": {
+        "content": "$1",
+        "example": "Dec 14, 2026"
+      }
+    }
   },
   "options_devices_unnamed": {
     "message": "Unnamed browser",

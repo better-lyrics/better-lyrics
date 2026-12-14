@@ -912,7 +912,6 @@ async function bindExportKey(
     keyId,
     deviceKeyId: exportKey.deviceKeyId,
     kind: "export",
-    label: `Identity file, ${new Date().toISOString().slice(0, 10)}`,
     ecPublicKey: ecPublicJwkOf(exportKey.ecPrivateJwk),
     pqPublicKey: pqPublicKeyOf(exportKey.pqSeed),
     via: "device",
