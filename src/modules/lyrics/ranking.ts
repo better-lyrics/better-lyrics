@@ -481,12 +481,16 @@ function carriesUserVotes(payload: RankingPayload): boolean {
   return payload.entries.length === 0 || payload.entries.some(entry => entry.userVote !== undefined);
 }
 
-function isNewer(incoming: RankingPayload, personal: boolean, current: HeldRanking | undefined): boolean {
+function isNewer(
+  incoming: RankingPayload,
+  personalRequestedAt: number | null,
+  current: HeldRanking | undefined
+): boolean {
   if (!current) return true;
+  // A late stream can predate a vote even when its version is higher. A newer personal lookup
+  // can also carry a lower version after a counter reset.
+  if (personalRequestedAt !== null) return !current.keyId || personalRequestedAt >= current.requestedAt;
   if (incoming.version > current.payload.version) return true;
-  // A live personal answer is authoritative, even at an equal or lower version: it carries this
-  // listener's votes, and a reset counter must not pin an old copy. A stale copy gives way too.
-  if (personal) return true;
   return incoming.version < current.payload.version && Date.now() - current.savedAt >= RANKING_FRESH_MS;
 }
 
@@ -521,7 +525,7 @@ async function applyRanking(
   await loadRanking(videoId);
   if (listener !== listenerVersion) return;
   const current = usableRanking(videoId);
-  if (!isNewer(payload, !!keyId, current)) return;
+  if (!isNewer(payload, keyId ? requestedAt : null, current)) return;
   const entry: HeldRanking = {
     payload: keyId ? payload : withKnownVotes(payload, current?.payload),
     keyId: keyId ?? current?.keyId ?? null,
