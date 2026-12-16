@@ -195,7 +195,17 @@ These custom properties allow for easy customization of colors, sizes, and other
 | `--blyrics-footer-font-weight`     | `400`                                                                                                                                                                | Font weight of footer                                                    |
 | `--noto-sans-universal`²           | Omitted                                                                                                                                                              | A family of NotoSans fonts covering a large majority of langauges used.  |
 
-¹To add a custom web-font, use `@import`. It must be placed at the very top of your theme.
+¹Declare a web font with `@font-face` or put an `@import` at the very top of the theme. For example, to load a variable font on demand, put this at the start of the theme.
+
+```css
+@import url("https://fonts.googleapis.com/css2?family=Roboto:wght@100..900&display=swap");
+
+.blyrics-container {
+  --blyrics-font-family: "Roboto", Satoshi, sans-serif;
+}
+```
+
+The native renderer accepts Google Fonts and Fontshare. For direct files, use an absolute HTTPS URL at `fonts.gstatic.com` or `cdn.fontshare.com` as the first source of an upright `@font-face`. Use one literal primary family throughout the panel. The loader selects matching weights and Unicode ranges and shares requests between views. Other providers, mixed family overrides, pending downloads and failures use browser layout. Include a fallback family for offline playback.
 
 ²The extension resolves this fallback at each lyric and translation's `lang` boundary, selecting the appropriate Japanese, Korean, Simplified Chinese, Taiwan, or Hong Kong Noto subset. Keep the default font overrides unset to use this behavior. When adding a custom family with the Noto fallback, declare it at these boundaries rather than at `:root`, where CSS would resolve the fallback before the text language is known:
 
@@ -1429,6 +1439,30 @@ While their line is sung, each can ease to a colour of its own over the line's s
 
 If romanization is timed, it can contain the same `.blyrics-line-main`, `.blyrics-word-group`, and `.blyrics--word` structure as the primary lyric line, but background parts are not split into a separate `.blyrics-background-line` inside romanization.
 
+### Word pulses and distance-based typography
+
+[Material Pulse](public/css/themes/MaterialPulse.css) is a complete lyrics-only example. It loads the Google Sans Flex Rounded Latin face on demand with Satoshi as a fallback. With a compatible renderer, these properties work on `.blyrics-container` in native and browser layouts.
+
+| Property | Effect |
+| --- | --- |
+| `--blyrics-font-weight-stages` | `3`–`17` cached weights (default `3`) or `exact` to disable blending and rasterize the requested weight directly |
+| `--blyrics-line-weight` | Font weights by distance from the sung line, e.g. `500 440 300 210` |
+| `--blyrics-line-scale-x` | Width factors by distance, e.g. `1 0.96 0.78 0.72` |
+| `--blyrics-word-pulse-scope` | `word` (default) or `letter` to follow shaped letters through each timed part |
+| `--blyrics-word-pulse-weight` | Weight added to each timed word, clamped to a final weight of 100–900 |
+| `--blyrics-word-pulse-width` | Fractional expansion of non-joining parts, e.g. `0.05` for 5% |
+| `--blyrics-word-pulse-start` | Fraction of the word to wait before swelling, default `0%` |
+| `--blyrics-word-pulse-attack` | Rise time, default `85ms`. Short letters get the full rise time and can overlap. |
+| `--blyrics-word-pulse-attack-easing` | CSS timing function for the rise, default `ease-out` |
+| `--blyrics-word-pulse-hold` | Time at peak after both the cue and rise finish, default `0ms` |
+| `--blyrics-word-pulse-settle` | Time to return to rest after the hold, default `600ms` |
+| `--blyrics-word-pulse-settle-easing` | CSS timing function for the return to rest, default quadratic ease-out |
+| `--blyrics-backing-color` | Separate color for backing vocals |
+
+Material Pulse uses `--blyrics-font-weight-stages: exact` on `.blyrics-container`. It draws each requested weight directly without blending. Native layout rasterizes the glyphs on WebGL2 by default. Exact mode redraws a line when its weights change and can be expensive on browser layout. For lower playback cost, use cached samples. For example, with a resting weight of 500, `9` caches weights 100 through 900 in steps of 100 and blends the nearest two. More samples reduce double edges and use more texture memory. Use a variable font with a weight axis.
+
+Both line lists support the same side, step and easing controls as line opacity. Letter pulses move neighbours in visual order and fit each row to its available width without changing line breaks. Joining scripts keep their connections. Reduced motion disables the pulse and the two typography lists.
+
 ## 17. Instrumental Breaks
 
 Better Lyrics detects instrumental breaks (intros, outros, and mid-song gaps) and displays an animated music note icon. Instrumental breaks are always visible and styled like regular lyrics lines, inheriting `data-agent` from surrounding lines for proper alignment.
@@ -1508,6 +1542,8 @@ To customize instrumental breaks:
   --blyrics-instrumental-idle-opacity: 0.3;
 }
 ```
+
+Set `--blyrics-instrumental-icon: ring` on the container for a clockwise wave that follows playback, including seeks. The ring uses `--blyrics-ring-wave-duration` (700ms per lobe), `--blyrics-ring-lobes` (9) and `--blyrics-ring-amplitude` (0.8 in a 24-unit square). The wave flattens on pause and near the end. Reduced motion leaves a smooth progress arc.
 
 `fill` rules on the DOM renderer's `.blyrics--instrumental-bg` and `.blyrics--instrumental-fill` paths, and `::before` / `::after` icons on instrumental lines, do not show. A theme that hid the DOM renderer's icon with `display: none` to draw its own still gets the note; set `--blyrics-instrumental-icon` to the text it drew instead, or `--blyrics-instrumental-idle-opacity: 0` to keep the icon hidden until its break plays.
 

@@ -60,6 +60,10 @@ A colour variable set to something that is not a colour counts as unset, so it f
 
 ### Typography
 
+Use a top-level Google Fonts or Fontshare `@import` or a direct HTTPS `@font-face` from their font CDNs for on-demand native loading. Set one literal primary family in `--blyrics-font-family` with a fallback. For a traveling weight and width effect, see Material Pulse and its `--blyrics-word-pulse-scope: letter`, fractional width, attack, hold and settle settings.
+
+Material Pulse uses `--blyrics-font-weight-stages: exact` on `.blyrics-container` to render animated weights without blending. Set an integer from 3 through 17 to blend cached samples at lower playback cost. The default is 3.
+
 Leave font-family overrides unset for language-aware CJK defaults. If adding a font, declare `--blyrics-font-family: "My Font", var(--noto-sans-universal), sans-serif` on `.blyrics--line, .blyrics--translated, .blyrics--romanized` so the fallback resolves in each element's language.
 
 ```css
@@ -308,7 +312,7 @@ The box covers the line's whole box, padding included, and scales, fades and blu
 
 ```css
 .blyrics-container {
-  --blyrics-instrumental-icon: dots;         /* note (default), dots, or a string such as "♫" */
+  --blyrics-instrumental-icon: dots;         /* note (default), ring, dots, or a string such as "♫" */
   --blyrics-instrumental-pulse-scale: 1.05;  /* swells to this and back while the instrumental plays; default 1 */
   --blyrics-instrumental-pulse-duration: 1.5s; /* one swell; default */
   --blyrics-instrumental-pulse-opacity: 0.6;   /* the icon's opacity at the swell, breathing with it; default 1 (none) */
@@ -994,7 +998,7 @@ ytmusic-player-page::before {
 
 ### 13. Instrumental Customization
 
-The renderer draws the icon in the lyric colours: unfilled in `--blyrics-lyric-inactive-color`, filling with `--blyrics-lyric-active-color`. Scope those to `.blyrics--instrumental` to colour it differently. `--blyrics-animate-instrumental: 0` stops its motion. `--blyrics-instrumental-icon` swaps the note for Apple Music's dots or a string, `--blyrics-instrumental-pulse-scale` and `--blyrics-instrumental-pulse-opacity` make it swell and breathe, and `--blyrics-instrumental-idle-opacity` dims or hides it until its break plays (see [Instrumental and no lyrics](#instrumental-and-no-lyrics)). A `.blyrics--instrumental-icon` rule sizes it, but `display: none` there does not hide it.
+The renderer draws the icon in the lyric colours: unfilled in `--blyrics-lyric-inactive-color`, filling with `--blyrics-lyric-active-color`. Scope those to `.blyrics--instrumental` to colour it differently. `--blyrics-animate-instrumental: 0` stops its motion. `--blyrics-instrumental-icon` swaps the note for a playback-synced wave ring, dots or a string, `--blyrics-instrumental-pulse-scale` and `--blyrics-instrumental-pulse-opacity` make it swell and breathe, and `--blyrics-instrumental-idle-opacity` dims or hides it until its break plays (see [Instrumental and no lyrics](#instrumental-and-no-lyrics)). A `.blyrics--instrumental-icon` rule sizes it, but `display: none` there does not hide it.
 
 ```css
 .blyrics--instrumental {

@@ -24,6 +24,12 @@ const themes: Theme[] = [
     path: "Default.css",
   },
   {
+    name: "Material Pulse",
+    author: "BetterLyrics",
+    path: "MaterialPulse.css",
+    link: "https://github.com/adidotzip/Material3",
+  },
+  {
     name: "Spotlight",
     author: "BetterLyrics",
     link: "https://twitter.com/boidushya",

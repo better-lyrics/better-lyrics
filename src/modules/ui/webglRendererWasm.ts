@@ -49,6 +49,12 @@ export function prepareLyricFonts(): void {
   const onError = (error: unknown) => logCore("Using browser font layout", error);
   void enableNativeText({
     wasm: asset("native/lyrics.wasm"),
+    // Use the same font providers as our browser stylesheets. Themes
+    // cannot grant network access to additional origins.
+    themeFonts: {
+      fontOrigins: ["https://fonts.gstatic.com", "https://cdn.fontshare.com"],
+      stylesheetOrigins: ["https://fonts.googleapis.com", "https://api.fontshare.com"],
+    },
     fonts: [
       { url: asset("fonts/Satoshi-Variable.woff2") },
       subset("arabic", /\p{Script=Arabic}/u),
