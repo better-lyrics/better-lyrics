@@ -1,0 +1,481 @@
+use crate::{
+    diagnostic::{error, unknown, Issue, Result},
+    expression,
+    motion::{number, time, Motion, FRAME},
+    parser::{Block, Field},
+    schema::{fields, Output, ROOT},
+    scope::Scope,
+};
+use std::collections::BTreeMap;
+
+const LINE_EFFECTS: &[&str] = &[
+    "opacity",
+    "blur",
+    "scale",
+    "scale-x",
+    "font-weight",
+    "saturate",
+    "brightness",
+];
+const CONTAINER: &str = ".blyrics-container";
+const INSTRUMENTAL: &str = ".blyrics-container > [data-instrumental]";
+
+#[derive(Default)]
+struct Style {
+    declarations: BTreeMap<&'static str, Vec<String>>,
+    comments: String,
+    motion: Motion,
+}
+impl Style {
+    fn css(&mut self, selector: &'static str, key: &str, value: &str) {
+        self.declarations
+            .entry(selector)
+            .or_default()
+            .push(format!("  {key}: {value};"));
+    }
+    fn put(&mut self, key: &str, value: &str) {
+        self.css(CONTAINER, &format!("--blyrics-{key}"), value)
+    }
+    fn setting(&mut self, scope: &Scope, key: &str, value: &str, f: &Field) -> Result<()> {
+        if value.contains([';', '$']) || value.contains("*/") || value.contains("/*") {
+            return Err(f.invalid("Use a literal setting value."));
+        }
+        let mut v = value.to_owned();
+        if key.starts_with("line-scroll-") {
+            if key.ends_with("-duration") {
+                if !time(value).is_some_and(|v| v >= 0.)
+                    && !(value.starts_with("calc(") && value.ends_with(')'))
+                {
+                    return Err(f.invalid("Use a duration in ms or s, or calc(…)."));
+                }
+                v = value
+                    .replace(
+                        "abs(line.distance)",
+                        "var(--blyrics-line-scroll-abs-relative-index)",
+                    )
+                    .replace("line.distance", "var(--blyrics-line-scroll-relative-index)");
+            }
+        } else if matches!(
+            key,
+            "letter-wave"
+                | "disable-richsync"
+                | "hide-credits"
+                | "hide-instrumental-only"
+                | "passive-scroll-enabled"
+        ) {
+            if !matches!(value, "true" | "false") && !(key == "letter-wave" && value == "long") {
+                return Err(f.invalid("Expected true or false."));
+            }
+        } else if !number(value)
+            .is_some_and(|n| n >= 0. && (key != "target-scroll-pos-ratio" || n <= 1.))
+        {
+            return Err(f.invalid(if key == "target-scroll-pos-ratio" {
+                "Use a ratio from 0 to 1."
+            } else {
+                "Expected a non-negative number."
+            }));
+        }
+        if scope.scoped() && key == "target-scroll-pos-ratio" {
+            self.put(key, &v);
+            return Ok(());
+        }
+        if scope.scoped() {
+            // The host activates the key in place, preserving order with global
+            // declarations and user overrides. Keep calc() intact until scroll layout.
+            self.comments += &format!("/* @lyrics-if {}; {key} = {v}; */\n", scope.conditions());
+        } else {
+            self.comments += &format!("/* blyrics-{key} = {v}; */\n");
+        }
+        Ok(())
+    }
+    fn variable(&mut self, key: &str, block: &Block, f: &Field) -> Result<()> {
+        let mut value = f.value.as_str();
+        if key.starts_with("animate-") {
+            value = match value {
+                "true" => "1",
+                "false" => "0",
+                _ => return Err(f.invalid("Expected true or false.")),
+            };
+        }
+        match key {
+            "font-weight-stages"
+                if value != "exact"
+                    && !value.parse::<u8>().is_ok_and(|n| (3..=17).contains(&n)) =>
+            {
+                return Err(f.invalid("Use exact or 3–17 weight stages."))
+            }
+            "word-pulse-scope" if !matches!(value, "word" | "letter") => {
+                return Err(f.invalid("Choose word or letter."))
+            }
+            "word-pulse-weight" => {
+                f.number(-800., 800.)?;
+            }
+            "word-pulse-width" => {
+                f.number(-0.25, 0.25)?;
+            }
+            "expression-strength" => {
+                f.number(0., 2.)?;
+            }
+            "word-pulse-attack"
+            | "word-pulse-settle"
+            | "word-pulse-hold"
+            | "ring-wave-duration"
+            | "highlight-glow-min-duration"
+                if !time(value).is_some_and(|n| n >= 0.) =>
+            {
+                return Err(f.invalid("Use a time in ms or s."))
+            }
+            _ if key.ends_with("color") && value.contains("gradient(") => {
+                return Err(f.invalid("Use a solid lyric color. Text gradients are unavailable."))
+            }
+            "glow-color" if block.field("opacity").is_some() => return Ok(()),
+            _ => (),
+        }
+        self.put(key, value);
+        Ok(())
+    }
+
+    fn focus(&mut self, root: &Block, path: &str, f: &Field) -> Result<()> {
+        let name = f.name.as_str();
+        let side = if path.ends_with(" before") {
+            "-before"
+        } else if path.ends_with(" after") {
+            "-after"
+        } else {
+            ""
+        };
+        let key = |name: &str| {
+            format!(
+                "line-{}",
+                if name == "font-weight" {
+                    "weight"
+                } else {
+                    name
+                }
+            )
+        };
+        let resting = root.child("line").and_then(|b| b.value(name));
+        let active = root.child("line:active").and_then(|b| b.value(name));
+        let value = f.value.as_str();
+        if matches!(name, "step" | "easing") {
+            if side.is_empty() {
+                self.put(&format!("line-effects-{name}"), value)
+            } else {
+                for effect in LINE_EFFECTS {
+                    self.put(&format!("{}{side}-{name}", key(effect)), value)
+                }
+            }
+        } else if value.contains("line.distance") {
+            if path != "line" || active.is_some() {
+                return Err(
+                    f.invalid("Use line.distance on line without a separate active override.")
+                );
+            }
+            for (side, sign) in [("before", -1.), ("after", 1.)] {
+                let xs: Vec<_> = (0..=32).map(|i| sign * i as f64).collect();
+                let mut steps = expression::sample(f, "line.distance", &xs)?;
+                while steps.len() > 1 && steps.last() == steps.get(steps.len() - 2) {
+                    steps.pop();
+                }
+                self.put(&format!("{}-{side}", key(name)), &steps.join(" "));
+            }
+        } else if path.starts_with("line focus") {
+            if resting.is_some_and(|v| v.contains("line.distance")) {
+                return Err(f.invalid("Choose a focus list or a line.distance formula."));
+            }
+            for v in value.split_whitespace() {
+                let v = if name == "blur" {
+                    v.strip_suffix("px")
+                        .or_else(|| v.strip_suffix("rem"))
+                        .unwrap_or(v)
+                } else {
+                    v
+                };
+                if number(v).is_none() {
+                    return Err(
+                        f.invalid("Use space-separated numbers. Blur also accepts px and rem.")
+                    );
+                }
+            }
+            self.put(&format!("{}{side}", key(name)), value);
+        } else {
+            if resting.is_some_and(|v| v.contains("line.")) {
+                return Err(f.invalid("Choose a formula or an active override."));
+            }
+            let scalar = if name == "blur" {
+                value
+                    .strip_suffix("px")
+                    .or_else(|| value.strip_suffix("rem"))
+                    .unwrap_or(value)
+            } else {
+                value
+            };
+            if number(scalar).is_none() && !value.starts_with('$') && !value.starts_with("var(") {
+                return Err(f.invalid(
+                    "Use a single value, a line.distance formula or a list inside focus.",
+                ));
+            }
+            if name == "font-weight" {
+                if path == "line" {
+                    self.put("font-weight", value)
+                }
+                if active.is_none() {
+                    return Ok(());
+                }
+            }
+            let fallback = match name {
+                "blur" => "0",
+                "font-weight" => "var(--blyrics-font-weight)",
+                _ => "1",
+            };
+            if path == "line" || resting.is_none() {
+                self.put(
+                    &key(name),
+                    &format!(
+                        "{} {}",
+                        active.unwrap_or(fallback),
+                        resting.unwrap_or(fallback)
+                    ),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    fn field(
+        &mut self,
+        root: &Block,
+        scope: &Scope,
+        path: &str,
+        block: &Block,
+        f: &Field,
+    ) -> Result<()> {
+        let name = f.name.as_str();
+        let v = f.value.as_str();
+        let spec = fields(path);
+        let Some((_, output)) = spec.iter().find(|(n, _)| *n == name) else {
+            return Err(unknown(
+                &f.span,
+                &format!("{path} property"),
+                name,
+                spec.iter().map(|x| x.0),
+            ));
+        };
+        if matches!(path, "line" | "word" | "syllable" | "letter")
+            && FRAME.contains(&name)
+            && (path != "line" || v.contains("line.progress"))
+        {
+            return self.motion.formula(path, f);
+        }
+        if path == "line" && LINE_EFFECTS.contains(&name) && v.contains("line.distance") {
+            return self.focus(root, path, f);
+        }
+        match output {
+            Output::Css(selector) => self.css(
+                selector,
+                if name == "align" { "text-align" } else { name },
+                v,
+            ),
+            Output::Setting(key) => self.setting(scope, key, v, f)?,
+            Output::Variable(key) => self.variable(key, block, f)?,
+            Output::Nested => {
+                return Err(f.invalid(format!("Write {name} {{ … }} as a nested section.")))
+            }
+            Output::Special => match (path, name) {
+                (_, "animation" | "animation-timeline") => (),
+                ("instrumental", "font-size") => {
+                    self.css(INSTRUMENTAL, "--blyrics-font-size", v);
+                    self.css(INSTRUMENTAL, "font-size", "var(--blyrics-font-size)");
+                }
+                ("instrumental", "gap") => self.css(INSTRUMENTAL, "--blyrics-padding", v),
+                ("instrumental", "color") => {
+                    self.css(INSTRUMENTAL, "--blyrics-lyric-inactive-color", v)
+                }
+                ("line", "transition") => {
+                    let (t, easing) = v.split_once(char::is_whitespace).unwrap_or((v, ""));
+                    if !time(t).is_some_and(|n| n >= 0.) {
+                        return Err(f.invalid("Use a duration followed by an optional easing."));
+                    }
+                    self.put("scale-transition-duration", t);
+                    if !easing.is_empty() {
+                        self.put("line-enter-easing", easing);
+                        self.put("line-exit-easing", easing);
+                    }
+                }
+                ("word glow", "opacity") => {
+                    let color = block
+                        .value("color")
+                        .ok_or_else(|| f.invalid("Set a glow color alongside opacity."))?;
+                    self.put(
+                        "glow-color",
+                        &format!(
+                            "color-mix(in srgb, {color} {}%, transparent)",
+                            f.number(0., 1.)? * 100.
+                        ),
+                    );
+                }
+                ("word highlight", "direction") => {
+                    if v != "auto" {
+                        return Err(f.invalid("Use auto to follow the text direction."));
+                    }
+                }
+                ("word highlight", "progress") => {
+                    if v != "word.progress"
+                        || block.field("lead").is_some()
+                        || block.field("duration").is_some()
+                    {
+                        return Err(f.invalid("Choose word.progress or custom lead and duration."));
+                    }
+                    self.setting(scope, "swipe-lead-ratio", "0", f)?;
+                    self.setting(scope, "swipe-duration-ratio", "1", f)?;
+                }
+                ("word highlight", "feather") => {
+                    if block.field("end-to").is_some() {
+                        return Err(f.invalid("Choose either feather or end-to."));
+                    }
+                    let edge = number(block.value("start-to").unwrap_or("1"))
+                        .ok_or_else(|| f.invalid("Use a numeric start-to with feather."))?;
+                    self.put("highlight-swipe-start-to", &edge.to_string());
+                    self.put(
+                        "highlight-swipe-end-to",
+                        &(edge + f.number(0., 1.)?).to_string(),
+                    );
+                }
+                _ if LINE_EFFECTS.contains(&name) || matches!(name, "step" | "easing") => {
+                    self.focus(root, path, f)?
+                }
+                _ => return Err(f.invalid("Expected a progress formula.")),
+            },
+        }
+        Ok(())
+    }
+    fn finish(self, scope: &Scope) -> String {
+        let mut style = self;
+        for (target, clips) in std::mem::take(&mut style.motion.clips) {
+            let value = if clips.is_empty() {
+                String::from("initial")
+            } else {
+                clips.join(", ")
+            };
+            style.put(&format!("{target}-animation"), &value);
+        }
+        let mut out = style.comments;
+        for (selector, fields) in style.declarations {
+            out += &format!(
+                "{} {{\n{}\n}}\n",
+                scope.selector(selector),
+                fields.join("\n")
+            );
+        }
+        out + &style.motion.rules
+    }
+}
+
+#[derive(Default)]
+pub struct Compiler {
+    pub issues: Vec<Issue>,
+    serial: usize,
+}
+impl Compiler {
+    fn report(&mut self, issue: Issue) {
+        if self.issues.len() < 24 {
+            self.issues.push(issue)
+        }
+    }
+    fn visit(&mut self, style: &mut Style, root: &Block, scope: &Scope, path: &str, block: &Block) {
+        if matches!(path, "line" | "word" | "syllable" | "letter") {
+            if let Err(e) = style.motion.bind(path, block) {
+                self.report(e)
+            }
+        }
+        for f in &block.fields {
+            if let Err(e) = style.field(root, scope, path, block, f) {
+                self.report(e)
+            }
+        }
+        for child in &block.children {
+            let nested = fields(path)
+                .iter()
+                .filter(|(_, o)| matches!(o, Output::Nested))
+                .map(|(n, _)| *n);
+            if nested.clone().any(|s| s == child.name) {
+                self.visit(style, root, scope, &format!("{path} {}", child.name), child);
+            } else {
+                self.report(unknown(
+                    &child.span,
+                    &format!("{path} section"),
+                    &child.name,
+                    nested,
+                ))
+            }
+        }
+    }
+    pub fn block(&mut self, root: &Block, scope: &Scope, parent: Option<&Motion>) -> String {
+        if self.serial >= 256 {
+            self.report(error(&root.span, "LY005", "Too many conditional sections"));
+            return String::new();
+        }
+        let mut style = Style::default();
+        style.motion.index = self.serial;
+        if let Some(parent) = parent {
+            style.motion.names.clone_from(&parent.names);
+        }
+        self.serial += 1;
+        if let Some(f) = root.fields.first() {
+            self.report(
+                error(&f.span, "LY001", "Put properties inside a lyrics section")
+                    .help("Try line { … } or word { … }."),
+            )
+        }
+        for child in root
+            .children
+            .iter()
+            .filter(|c| c.name.starts_with("@keyframes"))
+        {
+            if let Err(e) = style.motion.define(child) {
+                self.report(e)
+            }
+        }
+        let mut sections = BTreeMap::new();
+        let mut variants = String::new();
+        for child in &root.children {
+            if self.issues.len() >= 24 {
+                break;
+            }
+            let name = child.name.as_str();
+            if name.starts_with("@keyframes") {
+                continue;
+            }
+            if name.split_whitespace().next() == Some("when") {
+                match scope.with(name, &child.span) {
+                    Ok(next) => variants += &self.block(child, &next, Some(&style.motion)),
+                    Err(e) => self.report(e),
+                }
+                continue;
+            }
+            if !ROOT.contains(&name) {
+                self.report(unknown(
+                    &child.span,
+                    "lyrics section",
+                    name,
+                    ROOT.iter().copied(),
+                ));
+                continue;
+            }
+            if let Some(first) = sections.insert(name, &child.span) {
+                self.report(
+                    error(&child.span, "LY004", format!("Duplicate section “{name}”"))
+                        .previous(first),
+                );
+                continue;
+            }
+            let path = match name {
+                "word:active" => "word",
+                "cluster" => "letter",
+                _ => name,
+            };
+            self.visit(&mut style, root, scope, path, child);
+        }
+        style.finish(scope) + &variants
+    }
+}

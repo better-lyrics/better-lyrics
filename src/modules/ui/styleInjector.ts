@@ -7,6 +7,7 @@ import {
   getSyncStorage,
   loadChunkedStyles,
 } from "@core/storage";
+import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
 import { mainView } from "./mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
@@ -30,16 +31,27 @@ function withLetterWaveSetting(css: string): string {
   }
 }
 
+// A cold compiler load can finish after the user has picked another theme.
+let revision = 0;
+
+export async function applyThemeSource(source: string): Promise<void> {
+  const current = ++revision;
+  const css = await compileRicsToStyles(source);
+  if (current === revision) applyCustomStyles(css);
+}
+
 /**
  * Hands a compiled theme to the side panel's view, which parses the `blyrics-*` config out of it,
  * applies the stylesheet to this document and reports whether the lines have to be built again.
  * Everything before this point is the extension's: where the theme was stored, whether it was
  * compressed, and compiling the RICS source it is written in.
  */
-export function applyCustomStyles(css: string): void {
+function applyCustomStyles(css: string | null): void {
+  if (css === null) return;
   const themeCss = withLetterWaveSetting(css);
   const needsLyricReload = mainView.setTheme(themeCss);
   applyKaraokeTheme(themeCss);
+  refreshInstrumentalFilter({ css: themeCss });
   publishSecondaryViews();
 
   if (needsLyricReload) {
@@ -86,9 +98,9 @@ export async function getAndApplyCustomStyles(): Promise<void> {
       if (compressed || isCompressed(css)) {
         css = decompressStyles(css);
       }
-      applyCustomStyles(compileRicsToStyles(css));
+      await applyThemeSource(css);
     } else {
-      applyCustomStyles("");
+      await applyThemeSource("");
     }
   } catch (error) {
     logError(error);
@@ -100,7 +112,7 @@ export async function getAndApplyCustomStyles(): Promise<void> {
         if (syncCompressedData.cssCompressed || isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
         return;
       }
 
@@ -110,7 +122,7 @@ export async function getAndApplyCustomStyles(): Promise<void> {
         if (localData.cssCompressed || isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
         return;
       }
 
@@ -120,7 +132,7 @@ export async function getAndApplyCustomStyles(): Promise<void> {
         if (syncData.cssCompressed || isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
       }
     } catch (fallbackError) {
       logError(fallbackError);
@@ -139,7 +151,7 @@ async function handleStoreThemeChange(key: string, change: { oldValue?: any; new
   if (change.oldValue?.css === theme.css && change.oldValue?.version === theme.version) return;
 
   logCore("Store theme updated:", theme.title || themeId);
-  applyCustomStyles(compileRicsToStyles(theme.css));
+  await applyThemeSource(theme.css);
 }
 
 export function subscribeToCustomStyles(): void {
@@ -155,7 +167,7 @@ export function subscribeToCustomStyles(): void {
         if (isCompressed(css)) {
           css = decompressStyles(css);
         }
-        applyCustomStyles(compileRicsToStyles(css));
+        await applyThemeSource(css);
       } else {
         // Emptied, or moved to chunks: whatever is stored now is the theme, nothing included, so a
         // setting the last theme declared does not outlive it.

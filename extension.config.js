@@ -32,6 +32,7 @@ const scriptFonts = [
 ];
 const nativeAssets = () => {
   const assets = [["native/browser.wasm", require.resolve("@braccato/core/wasm")]];
+  assets.push(["native/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")]);
   if (!nativeText) return assets;
   assets.push(["native/lyrics.wasm", require.resolve("@braccato/core/native/wasm")]);
   for (const [license, subsets] of scriptFonts) {
@@ -48,7 +49,8 @@ const nativeAssets = () => {
 const rendererStylesOutputDir = "css/blyrics";
 const extensionStylesDir = join(projectRoot, "public", "css", "blyrics");
 const bundledThemesDir = join(projectRoot, "public", "css", "themes");
-const bundledThemes = () => readdirSync(bundledThemesDir).filter(name => name.endsWith(".css"));
+const bundledThemes = () =>
+  readdirSync(bundledThemesDir).filter(name => name.endsWith(".css") || name.endsWith(".rics"));
 
 // Asserted flat because the emit is flat and css/blyrics/index.css imports by bare name. A subpath
 // pattern matches across a slash, so the package may legally nest a stylesheet; this reads one level,
@@ -197,7 +199,7 @@ const config = {
     rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
     // Both entry points receive packaged assets explicitly. Avoid a second
     // copy through wasm-bindgen's default module URL.
-    rspackConfig.module.rules.push({ test: /braccato_core_rs\.js$/, parser: { url: false } });
+    rspackConfig.module.rules.push({ test: /(?:braccato_core_rs|lyrics_theme)\.js$/, parser: { url: false } });
 
     if (!isDevelopment) {
       console.log(

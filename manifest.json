@@ -53,6 +53,7 @@
         "css/disablestylizedanimations.css",
         "css/themesong.css",
         "css/themes/*.css",
+        "css/themes/*.rics",
         "images/icons/shaders.png",
         "fonts/Satoshi-Variable.woff2",
         "native/*.woff2",

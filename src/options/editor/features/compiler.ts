@@ -1,122 +1,68 @@
-import { truncateSource } from "@utils";
-import { compileWithDetails, type CompileError as RicsError, type CompileWarning as RicsWarning } from "rics";
-import { errorEditor } from "@core/logger";
+import { type CompletionContext } from "@codemirror/autocomplete";
+import { type Diagnostic, linter } from "@codemirror/lint";
+import { toDiagnostics } from "codemirror-lang-rics";
+import { compileTheme, completeTheme, prepareTheme } from "@core/lyricsTheme/compile";
 
-const COMPILE_TIMEOUT = 3000;
-const MAX_ITERATIONS = 10000;
-const HARD_TIMEOUT = 5000;
+let previous: { source: string; result: ReturnType<typeof compileTheme> } | undefined;
 
-function suppressConsoleDuringCompile<T>(fn: () => T): T {
-  const original = { log: console.log, warn: console.warn, error: console.error };
-  console.log = console.warn = console.error = () => {};
-  try {
-    return fn();
-  } finally {
-    Object.assign(console, original);
-  }
+export async function compileEditorTheme(source: string) {
+  if (previous?.source === source) return previous.result;
+  await prepareTheme(source);
+  const result = compileTheme(source);
+  previous = { source, result };
+  return result;
 }
 
-interface DiagnosticLocation {
-  line?: number;
-  column?: number;
-}
-
-interface CompileDiagnostic {
-  message: string;
-  location?: DiagnosticLocation;
-}
-
-interface CompilationState {
-  sourceCode: string;
-  compiledCSS: string;
-  errors: CompileDiagnostic[];
-  warnings: CompileDiagnostic[];
-  isValid: boolean;
-}
-
-class RicsCompilerService {
-  private lastCompilationState: CompilationState | null = null;
-
-  compile(sourceCode: string): CompilationState {
+export const themeLinter = linter(
+  async view => {
+    const doc = view.state.doc;
     try {
-      const startTime = performance.now();
-      const result = suppressConsoleDuringCompile(() =>
-        compileWithDetails(sourceCode, {
-          timeout: COMPILE_TIMEOUT,
-          maxIterations: MAX_ITERATIONS,
-        })
+      const result = await compileEditorTheme(doc.toString());
+      const diagnostics: Diagnostic[] = toDiagnostics(
+        [...result.errors.filter(e => !e.report), ...result.warnings],
+        doc
       );
-      const elapsed = performance.now() - startTime;
-
-      if (elapsed > HARD_TIMEOUT) {
-        console.error(
-          `[rics] Compilation took too long: ${elapsed.toFixed(0)}ms\nSource:\n${truncateSource(sourceCode)}`
-        );
-        return this.createErrorState(sourceCode, `Compilation timeout: took ${elapsed.toFixed(0)}ms`);
+      for (const { message, report } of result.errors) {
+        if (!report) continue;
+        const { from, to, code, replacement, related } = report;
+        const source = "lyrics " + code;
+        diagnostics.push({
+          from,
+          to,
+          message,
+          source,
+          severity: "error",
+          actions: replacement
+            ? [
+                {
+                  name: replacement,
+                  apply(editor, start, end) {
+                    editor.dispatch({ changes: { from: start, to: end, insert: replacement } });
+                  },
+                },
+              ]
+            : undefined,
+        });
+        for (const label of related) diagnostics.push({ ...label, source, severity: "info" });
       }
-
-      const state: CompilationState = {
-        sourceCode,
-        compiledCSS: result.css,
-        errors: this.mapErrors(result.errors),
-        warnings: this.mapWarnings(result.warnings),
-        isValid: result.errors.length === 0,
-      };
-
-      this.lastCompilationState = state;
-      return state;
+      return diagnostics;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      errorEditor(`Compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
-      return this.createErrorState(sourceCode, message);
+      return [{ from: 0, to: doc.line(1).to, severity: "error", source: "lyrics", message: String(error) }];
     }
-  }
+  },
+  { delay: 150 }
+);
 
-  private createErrorState(sourceCode: string, errorMessage: string): CompilationState {
-    const state: CompilationState = {
-      sourceCode,
-      compiledCSS: sourceCode,
-      errors: [{ message: errorMessage }],
-      warnings: [],
-      isValid: false,
-    };
-    this.lastCompilationState = state;
-    return state;
-  }
-
-  private mapErrors(errors: RicsError[]): CompileDiagnostic[] {
-    return errors.map(error => ({
-      message: error.message,
-      location: error.start ? { line: error.start.line, column: error.start.column } : undefined,
-    }));
-  }
-
-  private mapWarnings(warnings: RicsWarning[]): CompileDiagnostic[] {
-    return warnings.map(warning => ({
-      message: warning.message,
-      location: warning.start ? { line: warning.start.line, column: warning.start.column } : undefined,
-    }));
-  }
-
-  getCompiledCSS(sourceCode: string): string {
-    if (this.lastCompilationState?.sourceCode === sourceCode && this.lastCompilationState.isValid) {
-      return this.lastCompilationState.compiledCSS;
-    }
-
-    const state = this.compile(sourceCode);
-    return state.isValid ? state.compiledCSS : sourceCode;
-  }
-
-  getLastCompilationState(): CompilationState | null {
-    return this.lastCompilationState;
-  }
-
-  isValidRics(sourceCode: string): boolean {
-    if (this.lastCompilationState?.sourceCode === sourceCode) {
-      return this.lastCompilationState.isValid;
-    }
-    return this.compile(sourceCode).isValid;
-  }
+export async function themeCompletions(context: CompletionContext) {
+  const token = context.matchBefore(/[@a-z:-]*/);
+  if (!token || (!token.text && !context.explicit)) return null;
+  if (token.text.startsWith("@") && "@lyrics".startsWith(token.text))
+    return { from: token.from, options: [{ label: "@lyrics", type: "keyword" }] };
+  const source = context.state.sliceDoc(0, context.pos);
+  if (!source.includes("@lyrics")) return null;
+  await prepareTheme(source);
+  if (context.aborted) return null;
+  const names = completeTheme(source, token.text);
+  if (!names.length) return null;
+  return { from: token.from, options: names.map(label => ({ label, type: "property" })) };
 }
-
-export const ricsCompiler = new RicsCompilerService();

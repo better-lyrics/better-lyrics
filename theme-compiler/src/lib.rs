@@ -1,0 +1,222 @@
+mod compile;
+mod diagnostic;
+mod expression;
+mod motion;
+mod parser;
+mod schema;
+mod scope;
+
+use diagnostic::{error, Message};
+use serde::Serialize;
+
+#[derive(Serialize, Default)]
+pub struct Compiled {
+    pub blocks: Vec<Replacement>,
+    pub errors: Vec<Message>,
+}
+#[derive(Serialize)]
+pub struct Replacement {
+    pub from: usize,
+    pub to: usize,
+    pub css: String,
+}
+
+pub fn compile(source: &str) -> Compiled {
+    let mut out = Compiled::default();
+    let mut compiler = compile::Compiler::default();
+    let mut last = 0;
+    let mut units = 0;
+    let mut bytes = 0;
+    match parser::parse(source, false) {
+        Ok(doc) => {
+            for block in doc.blocks {
+                let css = compiler.block(&block, &scope::Scope::default(), None);
+                bytes += css.len();
+                if bytes > 1_048_576 {
+                    compiler.issues.push(error(
+                        &block.span,
+                        "LY005",
+                        "Compiled theme exceeds 1 MiB",
+                    ));
+                    break;
+                }
+                let from = units + source[last..block.span.start].encode_utf16().count();
+                let to = from + source[block.span.start..block.end].encode_utf16().count();
+                out.blocks.push(Replacement { from, to, css });
+                last = block.end;
+                units = to;
+            }
+        }
+        Err(e) => compiler.issues.push(e),
+    }
+    out.errors = compiler.issues.iter().map(|e| e.message(source)).collect();
+    out
+}
+
+pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
+    let Ok(doc) = parser::parse(source, true) else {
+        return vec![];
+    };
+    if !doc.cursor.is_empty() && doc.pending.starts_with("when ") {
+        return scope::CONDITIONS.to_vec();
+    }
+    if doc.cursor.is_empty() || doc.pending != token {
+        return vec![];
+    }
+    let path: Vec<_> = doc
+        .cursor
+        .iter()
+        .skip(1)
+        .filter(|v| !v.starts_with("when "))
+        .map(|s| match s.as_str() {
+            "word:active" => "word",
+            "cluster" => "letter",
+            s => s,
+        })
+        .collect();
+    if path.is_empty() {
+        let mut names = schema::ROOT.to_vec();
+        names.push("when");
+        return names;
+    }
+    if path[0].starts_with("@keyframes ") {
+        return if path.len() == 1 {
+            vec!["from", "to"]
+        } else {
+            motion::FRAME.to_vec()
+        };
+    }
+    schema::fields(&path.join(" "))
+        .iter()
+        .map(|(name, _)| *name)
+        .collect()
+}
+
+#[cfg(target_arch = "wasm32")]
+mod wasm {
+    use wasm_bindgen::prelude::*;
+    #[wasm_bindgen]
+    pub fn compile_lyrics(source: &str) -> Result<JsValue, JsValue> {
+        Ok(serde_wasm_bindgen::to_value(&super::compile(source))?)
+    }
+    #[wasm_bindgen]
+    pub fn complete_lyrics(source: &str, token: &str) -> Result<JsValue, JsValue> {
+        Ok(serde_wasm_bindgen::to_value(&super::completions(
+            source, token,
+        ))?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_theme_compiles() {
+        let result = compile(include_str!("../../public/css/themes/MaterialPulse.rics"));
+        assert!(result.errors.is_empty());
+        assert!(result.blocks[0]
+            .css
+            .contains("--blyrics-font-weight-stages: exact;"));
+    }
+
+    #[test]
+    fn nested_states_match_combined_conditions() {
+        let nested = compile(
+            "@lyrics { when fullscreen { when paused and synced { line { scale: 1; } } } }",
+        );
+        let combined =
+            compile("@lyrics { when synced and paused and fullscreen { line { scale: 1; } } }");
+        assert!(nested.errors.is_empty() && combined.errors.is_empty());
+        assert_eq!(nested.blocks[0].css, combined.blocks[0].css);
+        assert!(!compile("@lyrics { when playing and paused { } }")
+            .errors
+            .is_empty());
+        assert!(!compile("@lyrics { when none { when richsync {} } }")
+            .errors
+            .is_empty());
+    }
+
+    #[test]
+    fn playback_settings_inherit_all_enclosing_conditions() {
+        let result = compile(
+            "@lyrics {
+                when synced {
+                    when fullscreen and playing {
+                        panel { hide-credits: true; }
+                        scroll { target: 0.4; above { duration: 350ms; easing: ease-out; } }
+                        word { highlight { lead: 0.3; } }
+                    }
+                }
+            }",
+        );
+        assert!(result.errors.is_empty());
+        let css = &result.blocks[0].css;
+        assert_eq!(
+            css.matches("/* @lyrics-if synced playing fullscreen; ")
+                .count(),
+            4
+        );
+        assert!(css.contains("--blyrics-target-scroll-pos-ratio: 0.4;"));
+        assert!(!css.contains("/* blyrics-"));
+    }
+
+    #[test]
+    fn scoped_animation_names_are_distinct() {
+        let result = compile(
+            "@lyrics {
+          @keyframes pop { 50% { scale: 1.2; } } word { animation: pop; }
+          when paused { @keyframes pop { 50% { scale: 1.1; } } word { animation: pop; } }
+        }",
+        );
+        assert!(result.errors.is_empty());
+        let css = &result.blocks[0].css;
+        assert!(css.contains("--blyrics-word-animation: bl-0-pop;"));
+        assert!(css.contains("--blyrics-word-animation: bl-1-pop;"));
+    }
+
+    #[test]
+    fn conditional_bindings_can_inherit_and_disable_clips() {
+        let result = compile(
+            "@lyrics {
+          @keyframes pop { 50% { scale: 1.12; } }
+          when richsync { word { animation: pop; } }
+          when paused { word { animation: none; } }
+        }",
+        );
+        assert!(result.errors.is_empty());
+        let css = &result.blocks[0].css;
+        assert!(css.contains("--blyrics-word-animation: bl-0-pop;"));
+        assert!(css.contains("--blyrics-word-animation: initial;"));
+    }
+
+    #[test]
+    fn incomplete_syntax_keeps_completion_context() {
+        assert!(
+            completions("@lyrics { when playing { word { pulse { sco", "sco").contains(&"scope")
+        );
+        assert!(completions("@lyrics { when richsync and pl", "pl").contains(&"playing"));
+        assert!(completions("@lyrics { /* paused", "paused").is_empty());
+    }
+
+    #[test]
+    fn declaration_boundaries_ignore_strings_and_functions() {
+        assert!(compile(r#"@lyrics { line:active { color: red; } credits { label: "Lyrics: "; } panel { background: url(https://example.invalid/test); } }"#).errors.is_empty());
+        assert_eq!(
+            compile("@lyrics { line { color: red font-size: 2rem; } }")
+                .errors
+                .len(),
+            1
+        );
+    }
+
+    #[test]
+    fn expressions_are_bounded() {
+        let deep = "(".repeat(200);
+        let close = ")".repeat(200);
+        let result = compile(&format!(
+            "@lyrics {{ word {{ scale: {deep}word.progress{close}; }} }}"
+        ));
+        assert_eq!(result.errors.len(), 1);
+    }
+}

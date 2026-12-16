@@ -4,7 +4,7 @@ import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, loadChunkedSty
 import { setActiveStoreTheme } from "@/options/store/themeStoreManager";
 import type { InstalledStoreTheme } from "@/options/store/types";
 import { editorStateManager } from "../core/state";
-import { ricsCompiler } from "./compiler";
+import { compileEditorTheme } from "./compiler";
 import { setThemeName, showThemeName, themeSourceToEditorSource } from "./themes";
 import { t } from "@core/i18n";
 import { errorEditor, logEditor, warnEditor } from "@core/logger";
@@ -103,9 +103,13 @@ export function showSyncError(error: unknown, save: number): void {
 export async function broadcastRICSToTabs(ricsSource: string, strategy: "local" | "sync" | "chunked"): Promise<void> {
   logEditor(`Broadcasting RICS to tabs, source length: ${ricsSource.length}, strategy: ${strategy}`);
 
-  if (!ricsCompiler.isValidRics(ricsSource)) {
-    const state = ricsCompiler.getLastCompilationState();
-    warnEditor("RICS validation failed, broadcasting anyway:", state?.errors);
+  const { errors, lyrics } = await compileEditorTheme(ricsSource);
+  if (errors.length) {
+    if (lyrics) {
+      warnEditor("Keeping the last valid lyrics theme", errors);
+      return;
+    }
+    warnEditor("RICS validation failed, broadcasting anyway:", errors);
   }
 
   try {

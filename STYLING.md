@@ -1,5 +1,7 @@
 # Better Lyrics CSS Documentation for Beginners
 
+Try [the lyrics theme language](#writing-a-lyrics-theme) for panel styling, motion and scroll timing.
+
 ## Table of Contents
 
 - [Better Lyrics CSS Documentation for Beginners](#better-lyrics-css-documentation-for-beginners)
@@ -85,6 +87,183 @@
 		- [Karaoke Stage in the Window](#karaoke-stage-in-the-window)
 		- [Ad Intermission](#ad-intermission)
 		- [Window Controls](#window-controls)
+
+## Writing a lyrics theme
+
+Open the theme editor and type `@lyrics`. The editor suggests sections and properties as you type. Start with this example or open [Material Pulse](public/css/themes/MaterialPulse.rics) for a complete theme.
+
+```css
+$accent: #ff9094;
+
+@lyrics {
+  line {
+    font-family: Satoshi, sans-serif;
+    font-size: 3rem;
+    font-weight: 500;
+    gap: 0.42em;
+    scale: 0.94;
+    transition: 450ms ease-out;
+    opacity: clamp(1 - abs(line.distance) * 0.18, 0.2, 1);
+    blur: min(abs(line.distance) * 2px, 12px);
+  }
+
+  line:active { color: $accent; scale: 1; }
+  line:rtl { align: right; }
+
+  word {
+    wobble: false;
+    scale: 1 + sin(word.progress * pi) * 0.08;
+    highlight { progress: word.progress; direction: auto; feather: 0.15; }
+    glow { color: $accent; radius: 18px; opacity: 0.8; }
+  }
+
+  translation { font-size: 0.65em; opacity: 0.7; }
+}
+```
+
+Save or share the source as `style.rics`. Keep RICS variables, ordinary CSS, `@import` and `@font-face` outside the block. Use RICS variables for reusable CSS values such as colors. Use literal values in timing settings, lists, keyframes and expressions. The extension compiles each top-level `@lyrics` block in place. Legacy CSS and RICS continue to work, including alongside a block. The editor preserves the source and reports errors at the declaration. An invalid block leaves the running player's last valid style in place.
+
+### Sections
+
+| Section | What to put there |
+| --- | --- |
+| `panel` | Background, padding, border, border-radius, box-sizing, edge `fade`, `expression-strength` (0–2), `hide-credits` |
+| `scroll` | `target` as a fraction of the panel height, `offset`, `duration`, `easing`. Nest `active`, `above` and `below` for individual durations and easings. |
+| `line` | Font, `font-weight-stages` (3–17 or `exact`), letter-spacing, line-height, gap, align, inactive color, scale, scale transition, fade-in and fade-out |
+| `line:active`, `line:rtl`, `line:hover` | Sung color and scale, RTL alignment and spacing, hover color, background, blur, opacity and scale |
+| `word` or `word:active` | Solid `fill` for the sung color, `wobble`, `letter-wave` (true, false or long) and nested `highlight`, `glow`, `pulse` |
+| `backing`, `translation`, `romanization` | Color. Translations and romanizations also accept active-color, opacity, font-size and font-weight. Romanization accepts background. |
+| `instrumental` | Icon, idle-opacity, font-size, gap and nested `ring` with wave-duration, lobes and amplitude |
+| `credits` | Color, label, font-size, opacity, focused-opacity, fade-duration |
+
+For precise control over line distance, replace the opacity and blur formulas with lists. The first value is the sung line. The final value applies to all remaining lines. Side-specific lists replace the shared list for that side. `line.distance` is negative above the sung line. The scroll example delays each successive line by another 55 ms up to four lines away.
+
+```css
+@lyrics {
+  line {
+    focus {
+      opacity: 1 0.9 0.73 0.48 0.25;
+      before { opacity: 1 0.78 0.45 0.21; }
+      blur: 0 0 0 0.4px 1px;
+      font-weight: 500 470 270 190;
+      scale-x: 1 1 0.79 0.74;
+      easing: ease-in-out;
+    }
+  }
+  scroll {
+    target: 0.42;
+    active { duration: 980ms; easing: ease-out; }
+    below { duration: calc(1020ms + min(abs(line.distance), 4) * 55ms); }
+  }
+  word {
+    pulse {
+      scope: letter;
+      weight: 400;
+      width: 0.125;
+      attack: 180ms;
+      attack-easing: ease-in-out;
+      hold: 140ms;
+      settle: 680ms;
+      settle-easing: ease-in-out;
+    }
+  }
+}
+```
+
+A pulse adds weight and expands the word by a fraction of its width, moving nearby glyphs while preserving line breaks. For details see [Word pulses and distance-based typography](#word-pulses-and-distance-based-typography).
+
+### Sync, playback and fullscreen states
+
+Inside `@lyrics`, put overrides in a `when` block. Base sections apply first. Every matching block adds its declarations, with later blocks winning for the same property. Nest conditions or join them with `and`. For example, this puts the lyrics higher in fullscreen, animates rich sync words, and softens the current line on pause.
+
+```css
+@lyrics {
+  line { font-size: 3rem; }
+  line:active { color: #fff; }
+
+  when richsync and playing {
+    word {
+      letter-wave: long;
+      highlight { lead: 0; duration: 1; }
+      pulse { scope: letter; weight: 300; width: 0.08; }
+    }
+  }
+  when synced { line { transition: 400ms ease-out; } }
+  when none {
+    panel { passive-scroll-enabled: false; }
+    line { align: center; }
+  }
+
+  when fullscreen {
+    line { font-size: 4rem; }
+    scroll {
+      target: 0.32;
+      below { duration: calc(800ms + abs(line.distance) * 20ms); easing: ease-out; }
+    }
+  }
+  when paused { line:active { color: #bbb; } }
+  when fullscreen and paused {
+    panel { hide-credits: true; }
+    line:active { color: #ddd; }
+  }
+}
+```
+
+- Use `richsync` for word timings, `synced` for line timings and `none` for unsynced lyrics. The other pairs are `playing` / `paused` and `fullscreen` / `windowed`.
+- All settings can vary by scope. When a condition stops matching, the next matching value or the default takes over. An explicit letter-wave preference in the extension still wins.
+- Sync conditions use the original timing. For example, `when richsync { panel { disable-richsync: true; } }` stays active while the renderer uses line timing. The extension checks `hide-instrumental-only` against each provider’s timing and respects manual picks.
+- Define keyframes in the current or an enclosing scope. Clip lists replace the previous list for that target. Use `animation: none` to clear it.
+- Each view selects compiled styles on state changes. Fullscreen includes the YouTube Music fullscreen player and browser fullscreen.
+
+Standalone hosts using exported CSS should preserve the `@lyrics-if` comments. Call [`resolveSettings`](src/core/lyricsTheme/state.ts) with the stylesheet and `{ sync, playing, fullscreen }` when state changes, then pass the result to the renderer. Set `data-lyrics-source-sync` to the original sync type on the lyrics container, toggle `data-lyrics-playing` and refresh layout. Provider filtering belongs to the host.
+
+### Editor diagnostics
+
+The Rust compiler returns underlined ranges, error codes and hints. A typo like `font-wieght` offers a clickable `font-weight` correction. Duplicate declarations point back to the original declaration. The command-line compiler prints the same diagnostics with the source line. Rust reads the lyrics syntax and compiles its motion tracks, then the existing RICS compiler processes the stylesheet and reusable CSS values.
+
+### Keyframes and expressions
+
+Define named keyframes inside the same `@lyrics` block as their bindings. Each target has its own clock. Use `line`, `word`, `syllable` or `letter` (alias `cluster`). A letter follows its timed part and can use a stagger. Joining scripts preserve their connections.
+
+```css
+@lyrics {
+  @keyframes bounce {
+    0%, 100% { translate-y: 0; scale: 1; }
+    12% { translate-y: -0.15em; scale: 1.12; easing: ease-out; }
+    30% { translate-y: -0.04em; scale: 1.04; }
+    55% { translate-y: -0.08em; scale: 1.08; }
+    80% { translate-y: 0; scale: 0.98; }
+  }
+  @keyframes glint {
+    50% { glow: 1.35; opacity: 0.9; }
+  }
+  word {
+    animation: bounce, glint;
+    animation-timeline: word;
+  }
+  letter { animation: glint 320ms 0ms stagger(22ms) 2 alternate; }
+  syllable {
+    font-weight: 500 + expression.intensity * 400;
+    scale-x: 1 + expression.stretch * 0.35;
+  }
+}
+```
+
+- An animation follows the target by default. An optional duration and delay use ms or s. Repeats range from 1 to 256. Up to 16 clips per target and 256 stops per clip are supported. Per-stop easing applies to the following segment.
+- Animate `translate-x`, `translate-y` (px or em), `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity` or `glow` (a multiplier). Keyframes also accept `transform: translateY(-0.1em) scale(1.05)`.
+- Each formula has one input, such as `word.progress`, `syllable.progress` or a cue. Timed parts can read `expression.intensity`, `expression.emphasis` and `expression.stretch` from annotated lyrics. A missing cue leaves its animation at rest. For a named clip, use e.g. `animation-timeline: expression.intensity` without extra timing arguments.
+- Arithmetic supports parentheses, `pi`, `abs`, `sin`, `cos`, two-argument `min` and `max`, and `clamp(value, low, high)`. Use matching units for addition. The compiler samples motion formulas at 33 evenly spaced points and line effects at integer distances up to 32 on each side. The renderer interpolates these samples at playback time. Use explicit stops for sharper changes. Reduced motion disables custom clips and pulses.
+- Text gradients, arbitrary JavaScript, live viewport or playback signals and formulas combining several clocks are unsupported.
+
+### Compiling outside the editor
+
+From the extension checkout, run the following command to produce CSS for a compatible Braccato host. Omit the filename to read standard input. Errors go to standard error and return a nonzero exit code.
+
+```sh
+npm run --silent theme:compile -- public/css/themes/MaterialPulse.rics > style.css
+```
+
+Keep comments in the generated output. They carry settings for the existing renderer. Older builds can ignore features they lack. The rest of this guide documents the CSS interface used by compiled themes.
 
 ## 1. Introduction to CSS and Better Lyrics
 
@@ -473,9 +652,9 @@ The scroll gate and `blyrics-queue-scroll-ms` have been removed; the old queue k
 
 #### Scoping the scroll position to one view
 
-Knobs are global, so the side panel, fullscreen and the Picture-in-Picture window all read the same values. If you want the Picture-in-Picture window to scroll differently, set `--blyrics-target-scroll-pos-ratio` on its `.blyrics-container` instead. Wherever that variable resolves, it wins over the `blyrics-target-scroll-pos-ratio` knob. Use a plain number from `0` to `1`: values outside that range get clamped, units like `%` aren't converted, and anything that isn't a number falls back to the knob.
+Use `when fullscreen { scroll { target: 0.32; } }` inside `@lyrics` to move the lyrics when the player enters fullscreen. Leaving fullscreen restores the windowed position.
 
-The variable is read once, when the theme is applied. The side panel and fullscreen share one view, so a selector that only matches in fullscreen won't take effect when you toggle it. The Picture-in-Picture window has its own view, which is why scoping to it works.
+A plain comment sets the default for all views. To give Picture-in-Picture its own position, set `--blyrics-target-scroll-pos-ratio` on its `.blyrics-container`. The renderer reads this variable during layout and gives it precedence over the `blyrics-target-scroll-pos-ratio` comment. Use a number between `0` and `1`. The renderer clamps values outside this range and falls back to the comment for nonnumeric values, including percentages.
 
 This keeps lyrics centered everywhere except the Picture-in-Picture window:
 
@@ -1441,7 +1620,7 @@ If romanization is timed, it can contain the same `.blyrics-line-main`, `.blyric
 
 ### Word pulses and distance-based typography
 
-[Material Pulse](public/css/themes/MaterialPulse.css) is a complete lyrics-only example. It loads the Google Sans Flex Rounded Latin face on demand with Satoshi as a fallback. With a compatible renderer, these properties work on `.blyrics-container` in native and browser layouts.
+[Material Pulse](public/css/themes/MaterialPulse.rics) is a complete lyrics-only example. It loads the Google Sans Flex Rounded Latin face on demand with Satoshi as a fallback. With a compatible renderer, these properties work on `.blyrics-container` in native and browser layouts.
 
 | Property | Effect |
 | --- | --- |

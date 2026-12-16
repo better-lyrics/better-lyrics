@@ -18,6 +18,7 @@
     "tooling/**/*.ts"
   ],
   "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts"],
+  "ignoreBinaries": ["wasm-pack"],
   "ignoreDependencies": [
     "@codemirror/language",
     "@typescript/lib-dom"

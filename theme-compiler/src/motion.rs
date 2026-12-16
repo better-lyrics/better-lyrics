@@ -1,0 +1,289 @@
+use crate::{
+    diagnostic::{error, unknown, Result},
+    expression,
+    parser::{Block, Field},
+};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const FRAME: &[&str] = &[
+    "translate-x",
+    "translate-y",
+    "scale",
+    "scale-x",
+    "scale-y",
+    "font-weight",
+    "opacity",
+    "glow",
+    "transform",
+    "easing",
+];
+const CUES: [&str; 3] = [
+    "expression.intensity",
+    "expression.emphasis",
+    "expression.stretch",
+];
+
+pub fn number(s: &str) -> Option<f64> {
+    s.parse::<f64>().ok().filter(|n| n.is_finite())
+}
+pub fn time(s: &str) -> Option<f64> {
+    s.strip_suffix("ms")
+        .or_else(|| s.strip_suffix('s'))
+        .and_then(number)
+}
+fn valid_transform(s: &str) -> bool {
+    let Some((name, v)) = s.strip_suffix(')').and_then(|v| v.split_once('(')) else {
+        return false;
+    };
+    match name {
+        "translateX" | "translateY" => {
+            v == "0"
+                || v.strip_suffix("px")
+                    .or_else(|| v.strip_suffix("em"))
+                    .and_then(number)
+                    .is_some()
+        }
+        "scale" | "scaleX" | "scaleY" => number(v).is_some(),
+        _ => false,
+    }
+}
+
+fn frame<'a>(fields: impl Iterator<Item = (&'a Field, &'a str)>) -> Result<String> {
+    let mut out = String::new();
+    let mut motion = Vec::new();
+    for (field, v) in fields {
+        let name = field.name.as_str();
+        let function = match name {
+            "translate-x" => "translateX",
+            "translate-y" => "translateY",
+            "scale-x" => "scaleX",
+            "scale-y" => "scaleY",
+            "scale" => "scale",
+            "opacity" | "font-weight" | "glow" => {
+                if !number(v).is_some_and(|n| match name {
+                    "font-weight" => (1.0..=1000.).contains(&n),
+                    "opacity" => (0.0..=1.).contains(&n),
+                    _ => (0.0..=4.).contains(&n),
+                }) {
+                    return Err(field.invalid("Use weight 1–1000, opacity 0–1 or glow 0–4."));
+                }
+                let key = if name == "glow" {
+                    "--blyrics-glow-multiplier"
+                } else {
+                    name
+                };
+                out += &format!("{key}: {v}; ");
+                continue;
+            }
+            "easing" => {
+                out += &format!("animation-timing-function: {v}; ");
+                continue;
+            }
+            "transform" => {
+                if !v.split_whitespace().all(valid_transform) {
+                    return Err(field.invalid(
+                        "Use translateX/Y in px or em and numeric scale, scaleX or scaleY.",
+                    ));
+                }
+                motion.push(v.to_owned());
+                continue;
+            }
+            _ => {
+                return Err(unknown(
+                    &field.span,
+                    "keyframe property",
+                    name,
+                    FRAME.iter().copied(),
+                ))
+            }
+        };
+        let transform = format!("{function}({v})");
+        if !valid_transform(&transform) {
+            return Err(field.invalid("Use px or em for translations and a number for scale."));
+        }
+        motion.push(transform);
+    }
+    if !motion.is_empty() {
+        out += &format!("transform: {}; ", motion.join(" "));
+    }
+    Ok(format!("{{ {out}}}"))
+}
+
+#[derive(Default)]
+pub struct Motion {
+    pub rules: String,
+    pub clips: BTreeMap<String, Vec<String>>,
+    pub names: BTreeMap<String, usize>,
+    pub index: usize,
+}
+
+impl Motion {
+    pub fn define(&mut self, block: &Block) -> Result<()> {
+        let name = block
+            .name
+            .strip_prefix("@keyframes")
+            .unwrap_or_default()
+            .trim();
+        if name.is_empty()
+            || name.len() > 128
+            || !block.name.starts_with("@keyframes ")
+            || !name.bytes().enumerate().all(|(i, c)| {
+                c.is_ascii_alphabetic() || c == b'_' || (i > 0 && (c.is_ascii_digit() || c == b'-'))
+            })
+        {
+            return Err(error(
+                &block.span,
+                "LY007",
+                "Expected @keyframes followed by a name",
+            ));
+        }
+        if self.names.len() >= 256 {
+            return Err(error(&block.span, "LY005", "Too many named animations"));
+        }
+        if self.names.insert(name.into(), self.index) == Some(self.index) {
+            return Err(error(&block.span, "LY004", "Duplicate keyframe name"));
+        }
+        if !block.fields.is_empty() || !(1..=256).contains(&block.children.len()) {
+            return Err(error(
+                &block.span,
+                "LY007",
+                "Use 1 to 256 stops inside @keyframes",
+            ));
+        }
+        let mut rules = format!("@keyframes bl-{}-{name} {{\n", self.index);
+        for stop in &block.children {
+            let valid = |s: &str| {
+                matches!(s, "from" | "to")
+                    || s.strip_suffix('%')
+                        .and_then(number)
+                        .is_some_and(|n| (0.0..=100.).contains(&n))
+            };
+            if !stop.children.is_empty()
+                || stop.fields.is_empty()
+                || stop
+                    .name
+                    .split(',')
+                    .enumerate()
+                    .any(|(i, s)| i >= 64 || !valid(s.trim()))
+            {
+                return Err(error(&stop.span, "LY007", "Invalid keyframe stop")
+                    .help("Use from, to or 0% through 100% and at least one property."));
+            }
+            let css = frame(stop.fields.iter().map(|f| (f, f.value.as_str())))?;
+            rules += &format!("{} {css}\n", stop.name);
+        }
+        self.rules += &rules;
+        self.rules += "}\n";
+        Ok(())
+    }
+
+    pub fn bind(&mut self, target: &str, block: &Block) -> Result<()> {
+        let timeline = block.field("animation-timeline");
+        let animation = block.field("animation");
+        let mut suffix = String::new();
+        if let Some(f) = timeline {
+            if animation.is_none() {
+                return Err(f.invalid("Add animation in the same section."));
+            }
+            if target != "line" && CUES.contains(&f.value.as_str()) {
+                suffix = format!(" expression({})", &f.value["expression.".len()..]);
+            } else if f.value != target && !(target == "letter" && f.value == "cluster") {
+                return Err(f.invalid(format!("Use the {target} timeline for this section.")));
+            }
+        }
+        let Some(f) = animation else { return Ok(()) };
+        let clips = self.clips.entry(target.into()).or_default();
+        if f.value == "none" {
+            clips.clear();
+            return Ok(());
+        }
+        for spec in f.value.split(',') {
+            if clips.len() >= 16 {
+                return Err(f.invalid("Use at most 16 animations on this target."));
+            }
+            let mut args = spec.split_whitespace();
+            let name = args
+                .next()
+                .ok_or_else(|| f.invalid("Expected a keyframe name."))?;
+            let Some(index) = self.names.get(name) else {
+                let start = f.at.start + f.value.find(spec).unwrap_or_default() + spec.len()
+                    - spec.trim_start().len();
+                return Err(unknown(
+                    &(start..start + name.len()),
+                    "keyframes",
+                    name,
+                    self.names.keys().map(String::as_str),
+                )
+                .help("Declare @keyframes in the same @lyrics block."));
+            };
+            let mut times = 0;
+            let mut seen = BTreeSet::new();
+            for arg in args {
+                if !suffix.is_empty() {
+                    return Err(f.invalid("A cue supplies its own timing."));
+                }
+                let kind = if let Some(t) = time(arg) {
+                    times += 1;
+                    if times > 2 || (times == 1 && t <= 0.) {
+                        return Err(f.invalid("Use a positive duration and optional delay."));
+                    }
+                    continue;
+                } else if arg == "alternate" {
+                    "alternate"
+                } else if arg
+                    .strip_prefix("stagger(")
+                    .and_then(|s| s.strip_suffix(')'))
+                    .and_then(time)
+                    .is_some()
+                {
+                    "stagger"
+                } else if arg.parse::<u16>().is_ok_and(|v| (1..=256).contains(&v)) {
+                    "repeat"
+                } else {
+                    return Err(f.invalid(format!("Unknown animation option “{arg}”.")));
+                };
+                if !seen.insert(kind) {
+                    return Err(f.invalid(format!("Duplicate {kind}.")));
+                }
+            }
+            clips.push(format!("bl-{index}-{}{suffix}", spec.trim()));
+        }
+        Ok(())
+    }
+
+    pub fn formula(&mut self, target: &str, f: &Field) -> Result<()> {
+        let progress = format!("{target}.progress");
+        let input = if f.value.contains(&progress) {
+            &progress
+        } else if target == "letter" && f.value.contains("cluster.progress") {
+            "cluster.progress"
+        } else if let Some(cue) = CUES
+            .iter()
+            .find(|c| target != "line" && f.value.contains(**c))
+        {
+            cue
+        } else {
+            return Err(f.invalid(format!("Expected {target}.progress or a supported cue.")));
+        };
+        let samples: Vec<_> = (0..=32).map(|i| i as f64 / 32.).collect();
+        let values = expression::sample(f, input, &samples)?;
+        let clips = self.clips.entry(target.into()).or_default();
+        if clips.len() >= 16 {
+            return Err(f.invalid("Use at most 16 animations on this target."));
+        }
+        let name = format!("bl-curve-{}-{target}-{}", self.index, clips.len());
+        let mut rules = format!("@keyframes {name} {{\n");
+        for (x, v) in samples.iter().zip(values) {
+            let css = frame(std::iter::once((f, v.as_str())))?;
+            rules += &format!("{}% {css}\n", x * 100.);
+        }
+        self.rules += &rules;
+        self.rules += "}\n";
+        clips.push(if let Some(channel) = input.strip_prefix("expression.") {
+            format!("{name} expression({channel})")
+        } else {
+            name
+        });
+        Ok(())
+    }
+}

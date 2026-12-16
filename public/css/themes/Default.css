@@ -1,14 +1,18 @@
-:root {
-    /* Add variables from: https://github.com/better-lyrics/better-lyrics/blob/master/STYLING.md#colors
-    to customize them.
+/* Start with @lyrics in the RICS editor. Uncomment this example to try it.
 
-    For instance, if you'd like to change the color of the text you'd add:
-    --blyrics-ui-text-color: green;
+@lyrics {
+  line {
+    font-weight: 600;
+    opacity: clamp(1 - abs(line.distance) * 0.18, 0.2, 1);
+  }
 
-    Or to change the scroll timing offsets you'd do:
+  line:active { color: #ff9094; }
 
-    --blyrics-scroll-timing-offset: 0.6s;
-
-    The docs have all the variables you can change and what their defaults are!
-    */
+  word {
+    scale: 1 + sin(word.progress * pi) * 0.08;
+  }
 }
+
+See Material Pulse for a complete theme, or read the guide at
+https://github.com/better-lyrics/better-lyrics/blob/master/STYLING.md
+*/

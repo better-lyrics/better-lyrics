@@ -8,7 +8,7 @@ import {
   LYRICS_DISABLED_ATTR,
 } from "@constants";
 import { AppState, refreshCurrentSong, reloadLyrics } from "@core/appState";
-import { compileRicsToStyles, getStorage } from "@core/storage";
+import { getStorage } from "@core/storage";
 import { configureLogging, logContent } from "@core/logger";
 import { syncKaraoke } from "@modules/karaoke/karaokeView";
 import { loadKaraokeSettings } from "@modules/karaoke/settings";
@@ -19,7 +19,7 @@ import { applyGlobalOffsets } from "@modules/ui/lyricsDock/offset";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { isPlayerFullscreened, onFullscreenChange } from "@modules/ui/observer";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
-import { applyCustomStyles, getAndApplyCustomStyles } from "@modules/ui/styleInjector";
+import { applyThemeSource, getAndApplyCustomStyles } from "@modules/ui/styleInjector";
 
 let hasInitializedMessageListener = false;
 
@@ -233,10 +233,7 @@ export function listenForPopupMessages(): void {
       logContent("Processing applyStyles, RICS length:", request.ricsSource?.length);
       if (request.ricsSource) {
         logContent("Compiling RICS and applying styles");
-        const compiledCSS = compileRicsToStyles(request.ricsSource);
-        applyCustomStyles(compiledCSS);
-        mainView.relayout();
-        logContent("Styles applied successfully");
+        void applyThemeSource(request.ricsSource).then(() => mainView.relayout());
       } else {
         logContent("Loading styles from storage");
         getAndApplyCustomStyles().then(() => {

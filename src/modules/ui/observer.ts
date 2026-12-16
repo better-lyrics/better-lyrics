@@ -11,7 +11,8 @@ import {
 import { AppState, handleModifications, type PlayerDetails, reloadLyrics } from "@core/appState";
 import { syncKaraoke, tickKaraoke } from "@modules/karaoke/karaokeView";
 import { isKaraokeActive } from "@modules/karaoke/state";
-import { preFetchLyrics } from "@modules/lyrics/lyrics";
+import { refreshThemeFullscreen } from "@modules/ui/lyricsRenderer";
+import { preFetchLyrics, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import {
   getArtworkMetadata,
   getPrefetchSong,
@@ -141,6 +142,11 @@ type FullscreenCallback = () => void;
 const fullscreenEnterCallbacks: FullscreenCallback[] = [];
 const fullscreenExitCallbacks: FullscreenCallback[] = [];
 
+function refreshFullscreenThemes() {
+  refreshThemeFullscreen();
+  refreshInstrumentalFilter();
+}
+
 function ensureFullscreenObserver(): void {
   if (fullscreenObserver) return;
 
@@ -161,10 +167,11 @@ function ensureFullscreenObserver(): void {
       fullscreenExitCallbacks.forEach(cb => cb());
     }
 
+    refreshFullscreenThemes();
     wasFullscreen = isFullscreen;
   });
 
-  fullscreenObserver.observe(appLayout, { attributes: true, attributeFilter: ["player-fullscreened"] });
+  fullscreenObserver.observe(appLayout, { attributes: true, attributeFilter: ["player-fullscreened", "blyrics-dfs"] });
 }
 
 export function onFullscreenChange(onEnter: FullscreenCallback, onExit: FullscreenCallback): void {
@@ -371,6 +378,7 @@ export function initializeLyrics(prepareRenderer: () => void): void {
   }
   hasInitializedLyrics = true;
 
+  document.addEventListener("fullscreenchange", refreshFullscreenThemes);
   document.addEventListener("visibilitychange", () => {
     mainView.noteVisibilityChange();
     if (document.visibilityState === "visible") {
@@ -383,6 +391,7 @@ export function initializeLyrics(prepareRenderer: () => void): void {
   // @ts-ignore
   document.addEventListener("blyrics-send-player-time", (event: CustomEvent<PlayerDetails>) => {
     const detail = event.detail;
+    if (latestPlayerPlaying !== detail.playing) refreshInstrumentalFilter({ isPlaying: detail.playing });
     latestPlayerPlaying = detail.playing;
     latestPlayerTime = detail.currentTime;
     latestPlayerSnapshotTime = detail.browserTime;

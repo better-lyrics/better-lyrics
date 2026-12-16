@@ -1,0 +1,103 @@
+import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
+import { default as init, compile_lyrics, complete_lyrics } from "../../../theme-compiler/pkg/lyrics_theme.js";
+
+interface Report {
+  code: string;
+  from: number;
+  to: number;
+  message: string;
+  help: string[];
+  replacement?: string;
+  related: { from: number; to: number; message: string }[];
+}
+
+interface Lowered {
+  blocks: { from: number; to: number; css: string }[];
+  errors: Report[];
+}
+
+let ready: Promise<unknown> | undefined;
+export async function prepareTheme(source: string) {
+  if (!source.includes("@lyrics")) return;
+  ready ??= init({ module_or_path: chrome.runtime.getURL("native/theme.wasm") }).catch(error => {
+    ready = undefined;
+    throw error;
+  });
+  await ready;
+}
+
+export function completeTheme(source: string, token: string): string[] {
+  return complete_lyrics(source, token);
+}
+
+interface Result {
+  lyrics?: boolean;
+  css: string;
+  errors: (CompileError & { report?: Report })[];
+  warnings: CompileWarning[];
+}
+
+export function compileTheme(source: string): Result {
+  const options = { timeout: 3000, maxIterations: 10000 };
+  try {
+    if (!source.includes("@lyrics")) return compileWithDetails(source, options);
+    if (source.length > defaultConfig.maxInputSize) throw new Error("Theme exceeds the RICS size limit");
+    let output = "";
+    let last = 0;
+    const replacements = [];
+    const { blocks, errors }: Lowered = compile_lyrics(source);
+    if (errors.length)
+      return {
+        css: "",
+        lyrics: true,
+        warnings: [],
+        errors: errors.map(report => ({
+          type: "error",
+          code: ErrorCode.SYNTAX_ERROR,
+          report,
+          message: [report.message, ...report.help].join(" "),
+          start: location(source, report.from),
+          end: location(source, report.to),
+        })),
+      };
+    for (const { from, to, css } of blocks) {
+      output += source.slice(last, from);
+      const start = output.length;
+      output += css;
+      replacements.push({ start, end: output.length, sourceStart: from, sourceEnd: to });
+      last = to;
+    }
+    const result = compileWithDetails(output + source.slice(last), options);
+    if (!replacements.length) return result;
+    for (const diagnostic of [...result.errors, ...result.warnings]) {
+      for (const loc of [diagnostic.start, diagnostic.end]) {
+        if (!loc) continue;
+        const replacement = replacements.findLast(r => r.start <= loc.offset);
+        if (replacement)
+          Object.assign(
+            loc,
+            location(
+              source,
+              loc.offset < replacement.end
+                ? replacement.sourceStart
+                : loc.offset - replacement.end + replacement.sourceEnd
+            )
+          );
+      }
+    }
+    return { ...result, lyrics: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      lyrics: source.includes("@lyrics"),
+      css: "",
+      warnings: [],
+      errors: [{ type: "error", code: ErrorCode.SYNTAX_ERROR, message, start: location(source, 0) }],
+    };
+  }
+}
+
+function location(source: string, offset: number) {
+  const lines = source.slice(0, offset).split("\n");
+  return { offset, line: lines.length, column: lines[lines.length - 1].length };
+}

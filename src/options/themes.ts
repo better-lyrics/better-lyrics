@@ -26,7 +26,7 @@ const themes: Theme[] = [
   {
     name: "Material Pulse",
     author: "BetterLyrics",
-    path: "MaterialPulse.css",
+    path: "MaterialPulse.rics",
     link: "https://github.com/adidotzip/Material3",
   },
   {

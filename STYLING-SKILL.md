@@ -2,6 +2,10 @@
 
 Essential reference for creating custom themes. For deep dives, see [STYLING.md](https://github.com/better-lyrics/better-lyrics/blob/master/STYLING.md).
 
+## Writing lyrics themes
+
+Use a top-level `@lyrics` block in `style.rics` for new panel themes. See [the language guide](STYLING.md#writing-a-lyrics-theme) and [Material Pulse](public/css/themes/MaterialPulse.rics). Keep font imports and unrelated CSS outside the block. Inside it, use `line`, `line:active`, `word`, `syllable`, `letter` and named keyframes. Use `when richsync`, `when paused` and `when fullscreen` for scoped styles and settings, including scroll timing, letter-wave and panel behavior. Combine conditions with `and`. Sync conditions match the original timing even when a rule disables rich sync. Validate with `npm run --silent theme:compile -- style.rics`. The compiler generates the custom properties and comment settings described below. The limitations on ordinary CSS animation apply to the CSS interface.
+
 ## Rendering: lyrics are drawn on a canvas
 
 Better Lyrics draws lyrics with braccato's WebGL renderer (`@braccato/core` 2). The lines are still in the page, laid out by the browser but invisible, and a canvas draws them. That decides what a theme can do:
@@ -428,7 +432,7 @@ blyrics-line-scroll-timing-function = cubic-bezier(0.22, 1, 0.36, 1);
 
 Line-based effects follow the active line's glide. [Time-based effects](#timing-line-effects) follow the lyrics independently.
 
-**PiP scroll position**: knobs are shared by the panel, fullscreen and PiP. To give PiP its own position, set `--blyrics-target-scroll-pos-ratio` under `.blyrics-pip-shell`: `.blyrics-pip-shell .blyrics-container { --blyrics-target-scroll-pos-ratio: 0.37; }`. It overrides `blyrics-target-scroll-pos-ratio` wherever it resolves. Plain number, clamped to `0` to `1`, `%` not converted, non-numbers fall back to the knob. Read once per theme apply, and panel and fullscreen share one view, so a fullscreen-only selector won't switch on toggle.
+**PiP scroll position**. Plain comments supply defaults for all views. Use `when fullscreen { scroll { target: 0.32; } }` inside `@lyrics` for a live fullscreen override. To give PiP its own position, use `.blyrics-pip-shell .blyrics-container { --blyrics-target-scroll-pos-ratio: 0.37; }`. The variable overrides the comment during layout. Use a number from `0` to `1`.
 
 **PiP scroll timing**: PiP defaults `--blyrics-scroll-timing-offset` to `0s` (at zero specificity), so a line moves only once the next one starts. A `:root` value doesn't reach it; override under `.blyrics-pip-shell .blyrics-container`.
 

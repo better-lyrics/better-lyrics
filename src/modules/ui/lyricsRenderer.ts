@@ -14,6 +14,7 @@ import {
   resumeAllAutoscroll as resumeRendererAutoscroll,
   snapshotCanvas,
 } from "@braccato/core";
+import { fullscreen, resolveSettings, sourceSync, type ThemeState } from "@core/lyricsTheme/state";
 import { parseThemeConfig, setThemeSettings } from "@braccato/core/themeSettings";
 import {
   ERROR_CLASS,
@@ -134,6 +135,12 @@ function createUnavailableView(doc: Document, defaultMount?: HTMLElement): Lyric
   };
 }
 
+const fullscreenViews = new Set<() => void>();
+
+export function refreshThemeFullscreen() {
+  for (const update of fullscreenViews) update();
+}
+
 // -- The view --------------------------
 
 /**
@@ -146,7 +153,53 @@ function createUnavailableView(doc: Document, defaultMount?: HTMLElement): Lyric
  */
 export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer {
   let active: LyricsRenderer | null = null;
-  let themeCss: string | null = null;
+  let themeCss = "";
+  let applied: string | null = null;
+  let scoped = false;
+  let scopesPlayback = false;
+  let scopesSync = false;
+  const state: ThemeState = { sync: "none", playing: false, fullscreen: false };
+
+  function updateSettings() {
+    const css = scoped ? resolveSettings(themeCss, state) : themeCss;
+    if (applied === css) return false;
+    const changed = active?.setTheme(css) ?? false;
+    applied = css;
+    return changed;
+  }
+
+  function updateAttributes() {
+    const container = active?.container;
+    if (!container) return;
+    let changed = false;
+    const playing = scopesPlayback && state.playing;
+    if (container.hasAttribute("data-lyrics-playing") !== playing) {
+      container.toggleAttribute("data-lyrics-playing", playing);
+      changed = true;
+    }
+    const sync = scopesSync ? state.sync : undefined;
+    if (container.dataset.lyricsSourceSync !== sync) {
+      if (sync === undefined) delete container.dataset.lyricsSourceSync;
+      else container.dataset.lyricsSourceSync = sync;
+      changed = true;
+    }
+    if (changed) active?.relayout();
+  }
+
+  function playback(playing: boolean) {
+    if (state.playing === playing) return;
+    state.playing = playing;
+    if (scoped) updateSettings();
+    if (scopesPlayback) updateAttributes();
+  }
+
+  function refreshFullscreen() {
+    const next = fullscreen(options.document);
+    if (next === state.fullscreen) return;
+    state.fullscreen = next;
+    if (scoped) updateSettings();
+    active?.relayout();
+  }
 
   function current(): LyricsRenderer {
     if (active !== null) return active;
@@ -156,14 +209,20 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
       logCore(RENDERER_UNAVAILABLE_LOG);
       active = createUnavailableView(options.document, options.mount);
     }
-    if (themeCss !== null) active.setTheme(themeCss);
+    if (applied !== null) active.setTheme(applied);
     return active;
   }
 
   return {
     setLyrics(lyrics, lyricsOptions) {
+      state.sync = sourceSync(lyrics);
       try {
+        if (scoped) {
+          state.fullscreen = fullscreen(options.document);
+          updateSettings();
+        }
         current().setLyrics(lyrics, lyricsOptions);
+        if (scopesPlayback || scopesSync) updateAttributes();
       } catch (error) {
         // The renderer could not make its context after all; anything else is a bug.
         if (!String(error).toLowerCase().includes("webgl2")) throw error;
@@ -175,23 +234,43 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
     },
     setTheme(css) {
       themeCss = css;
-      // The settings registry is this extension's, and the renderer reads its own copy of the
-      // comments, so it is filled here.
-      const settingsChanged = setThemeSettings(parseThemeConfig(css));
-      const rendererChanged = active?.setTheme(css) ?? false;
-      return settingsChanged || rendererChanged;
+      scoped = css.includes("/* @lyrics-if ");
+      scopesPlayback = css.includes("[data-lyrics-playing]");
+      scopesSync = css.includes("[data-lyrics-source-sync");
+      if (scoped || css.includes("[player-fullscreened]")) {
+        state.fullscreen = fullscreen(options.document);
+        fullscreenViews.add(refreshFullscreen);
+      } else {
+        fullscreenViews.delete(refreshFullscreen);
+      }
+      updateAttributes();
+      const changed = updateSettings();
+      return setThemeSettings(parseThemeConfig(css)) || changed;
     },
     setLanguage: language => active?.setLanguage(language),
-    tick: (currentTimeS, tickOptions) => active?.tick(currentTimeS, tickOptions) ?? "lyrics-missing",
+    tick(currentTimeS, tickOptions) {
+      playback(tickOptions.isPlaying);
+      return active?.tick(currentTimeS, tickOptions) ?? "lyrics-missing";
+    },
     relayout: measureLines => active?.relayout(measureLines),
-    clear: () => active?.clear(),
-    destroy: () => active?.destroy(),
+    clear() {
+      state.sync = "none";
+      active?.clear();
+    },
+    destroy() {
+      fullscreenViews.delete(refreshFullscreen);
+      active?.destroy();
+    },
     noteUserScroll: () => active?.noteUserScroll(),
     noteVisibilityChange: () => active?.noteVisibilityChange(),
     resumeAutoscroll: () => active?.resumeAutoscroll(),
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
-    retickFromPlaybackClock: buildOptions => active?.retickFromPlaybackClock(buildOptions) ?? "lyrics-missing",
+    retickFromPlaybackClock: buildOptions =>
+      active?.retickFromPlaybackClock((time, playing) => {
+        playback(playing);
+        return buildOptions(time, playing);
+      }) ?? "lyrics-missing",
     get container() {
       return active?.container ?? null;
     },

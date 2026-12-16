@@ -36,8 +36,18 @@ jobs:
           npm install
           npm install --no-save @biomejs/cli-linux-x64@2.0.4 @rspack/binding-linux-x64-gnu@1.5.8
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack@0.15.1
+
       - name: Run Typescript
         run: npm run typecheck
+
+      - name: Test lyrics compiler
+        run: npm run theme:test
 
       - name: Run self-checks
         run: npm run selfcheck

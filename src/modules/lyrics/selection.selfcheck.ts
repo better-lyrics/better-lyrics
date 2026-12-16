@@ -92,4 +92,27 @@ function setup() {
   assert.deepEqual(shown, [], "nothing shows after the song is left");
 }
 
+{
+  const shown: string[] = [];
+  let hide = false;
+  const selection = createSelection<string, string>({
+    order: ["a", "b"],
+    display: (_, result) => shown.push(result),
+    displayNone: () => shown.push("none"),
+    isVisible: (_, result) => !hide || result !== "instrumental",
+  });
+  selection.report("a", { kind: "displayable", result: "instrumental" });
+  selection.report("b", { kind: "displayable", result: "lyrics" });
+  hide = true;
+  selection.refreshVisibility();
+  selection.report("b", { kind: "rejected" });
+  hide = false;
+  selection.refreshVisibility();
+  assert.deepEqual(
+    shown,
+    ["instrumental", "lyrics", "none", "instrumental"],
+    "theme visibility preserves provider verdicts"
+  );
+}
+
 console.log("selection self-check passed");
