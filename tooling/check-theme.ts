@@ -50,7 +50,34 @@ assert.equal(compileTheme(typo).errors[0].start?.offset, typo.indexOf("leter-wav
 const after = source + ".another {";
 assert.equal(compileTheme(after).errors[0].start?.offset, after.lastIndexOf("{"));
 assert.match(compileTheme("@lyrics { word { scale: 1 / word.progress; } }").errors[0].message, /out of range/);
-assert.match(compileTheme("@lyrics { word { scale: 1 + line.progress; } }").errors[0].message, /word\.progress/);
+const mixed = compileTheme(`
+@lyrics {
+  line { focus {
+    font-weight: 500 - abs(line.distance) * 80 + line.progress * expression.intensity * 200;
+    before { blur: 2px * abs(line.distance) * (1 - line.progress); }
+  } }
+  word { scale: 1 + line.progress * sin(word.progress * pi); }
+  when fullscreen {
+    letter { translate-y: -0.1em * word.progress * letter.progress * expression.stretch; }
+  }
+}`);
+assert.deepEqual(mixed.errors, []);
+assert.ok(
+  mixed.css.includes(
+    "--blyrics-line-weight: formula(font-weight number 500 line.distance abs 80 mul sub line.progress expression.intensity mul 200 mul add)"
+  )
+);
+assert.ok(
+  mixed.css.includes("--blyrics-line-blur-before: formula(blur px 2 line.distance abs mul 1 line.progress sub mul)")
+);
+assert.ok(
+  mixed.css.includes("--blyrics-word-animation: formula(scale number 1 line.progress word.progress pi mul sin mul add)")
+);
+assert.ok(
+  mixed.css.includes(
+    "--blyrics-letter-animation: formula(translate-y em 0.1 neg word.progress mul letter.progress mul expression.stretch mul)"
+  )
+);
 assert.match(compileTheme("@lyrics { word { scale: word.progress + 1px; } }").errors[0].message, /units/);
 assert.match(compileTheme("@lyrics { word { animation: missing; } }").errors[0].message, /missing/);
 

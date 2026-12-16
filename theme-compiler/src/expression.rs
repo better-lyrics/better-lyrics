@@ -2,6 +2,41 @@ use crate::diagnostic::{error, Issue, Result};
 use crate::parser::Field;
 use winnow::{ascii::float, token::take_while, Parser};
 
+pub const CUES: [&str; 3] = [
+    "expression.intensity",
+    "expression.emphasis",
+    "expression.stretch",
+];
+
+pub fn inputs(target: &str) -> impl Iterator<Item = &'static str> + '_ {
+    [
+        "line.distance",
+        "line.progress",
+        "word.progress",
+        "syllable.progress",
+        "letter.progress",
+        "cluster.progress",
+    ]
+    .into_iter()
+    .filter(move |input| match *input {
+        "word.progress" => target != "line",
+        "syllable.progress" => matches!(target, "syllable" | "letter"),
+        "letter.progress" | "cluster.progress" => target == "letter",
+        _ => true,
+    })
+    .chain(CUES)
+}
+
+// Single-axis formulas stay on the existing sampled curves. For independent
+// inputs, emit bounded postfix instructions instead of a multidimensional grid.
+pub fn needs_program(value: &str, axis: &str) -> bool {
+    value
+        .split(|c: char| !c.is_ascii_alphabetic() && c != '.')
+        .any(|name| name != axis && name.contains('.') && !name.starts_with('.'))
+}
+
+// In program mode a constant has one value and a dynamic operand has
+// none. This keeps constant arithmetic available for compile-time diagnostics.
 struct Term {
     values: Vec<f64>,
     unit: &'static str,
@@ -10,7 +45,9 @@ struct Term {
 struct Formula<'a> {
     field: &'a Field,
     rest: &'a str,
-    input: &'a str,
+    target: &'a str,
+    axis: Option<&'a str>,
+    code: Vec<String>,
     samples: &'a [f64],
     terms: usize,
 }
@@ -19,10 +56,13 @@ impl Formula<'_> {
     fn problem(&self, msg: impl std::fmt::Display) -> Issue {
         let start = self.field.at.end - self.rest.len();
         let len = self.rest.chars().next().map_or(0, char::len_utf8);
-        error(&(start..start + len), "LY006", msg).help(format!(
-            "This formula uses {}. Use one input per property.",
-            self.input
-        ))
+        error(&(start..start + len), "LY006", msg)
+    }
+
+    fn emit(&mut self, token: &str) {
+        if self.axis.is_none() {
+            self.code.push(token.to_owned());
+        }
     }
     fn eat(&mut self, s: &str) -> bool {
         self.rest = self.rest.trim_start();
@@ -47,6 +87,10 @@ impl Formula<'_> {
             if lhs.unit != rhs.unit {
                 return Err(self.problem("Use matching units for addition and subtraction"));
             }
+            if rhs.values.is_empty() {
+                lhs.values.clear();
+            }
+            self.emit(if sign > 0. { "add" } else { "sub" });
             for (a, b) in lhs.values.iter_mut().zip(rhs.values) {
                 *a += sign * b;
             }
@@ -70,6 +114,13 @@ impl Formula<'_> {
                 }
                 lhs.unit = rhs.unit;
             }
+            if divide && self.axis.is_none() && rhs.values.first() == Some(&0.) {
+                return Err(self.problem("Division by zero"));
+            }
+            if rhs.values.is_empty() {
+                lhs.values.clear();
+            }
+            self.emit(if divide { "div" } else { "mul" });
             for (a, b) in lhs.values.iter_mut().zip(rhs.values) {
                 *a = if divide { *a / b } else { *a * b };
             }
@@ -83,6 +134,7 @@ impl Formula<'_> {
         }
         if self.eat("-") {
             let mut arg = self.primary()?;
+            self.emit("neg");
             for v in &mut arg.values {
                 *v = -*v;
             }
@@ -95,7 +147,17 @@ impl Formula<'_> {
             }
             return Ok(arg);
         }
-        if let Ok(n) = float::<_, f64, ()>(&mut self.rest) {
+        // Keep the e in an em unit out of the exponent parser. A failed
+        // numeric parse must also leave the input untouched for identifiers.
+        let prefix = self.rest.split_once("em").map_or(self.rest, |(v, _)| v);
+        if let Ok((tail, n)) = float::<_, f64, ()>.parse_peek(prefix) {
+            self.rest = &self.rest[prefix.len() - tail.len()..];
+            if !n.is_finite() || n.abs() > f32::MAX as f64 || (n != 0. && n as f32 == 0.) {
+                return Err(self.problem("Number out of range"));
+            }
+            if self.axis.is_none() {
+                self.code.push((n as f32).to_string());
+            }
             let unit = if self.eat("px") {
                 "px"
             } else if self.eat("em") {
@@ -104,22 +166,26 @@ impl Formula<'_> {
                 ""
             };
             return Ok(Term {
-                values: vec![n; self.samples.len()],
+                values: vec![n; self.samples.len().max(1)],
                 unit,
             });
         }
         let ident = take_while::<_, _, ()>(1.., |ch: char| ch.is_ascii_alphabetic() || ch == '.')
             .parse_next(&mut self.rest)
             .map_err(|_| self.problem("Expected a number, function or input"))?;
-        if ident == self.input {
+        if self.axis == Some(ident)
+            || (self.axis.is_none() && inputs(self.target).any(|name| name == ident))
+        {
+            self.emit(ident);
             return Ok(Term {
                 values: self.samples.into(),
                 unit: "",
             });
         }
         if ident == "pi" {
+            self.emit("pi");
             return Ok(Term {
-                values: vec![std::f64::consts::PI; self.samples.len()],
+                values: vec![std::f64::consts::PI; self.samples.len().max(1)],
                 unit: "",
             });
         }
@@ -134,7 +200,10 @@ impl Formula<'_> {
                     "LY006",
                     format!("Unknown input or function “{ident}”"),
                 )
-                .help(format!("Use {} for this track.", self.input)));
+                .help(format!(
+                    "Available inputs are {}.",
+                    inputs(self.target).collect::<Vec<_>>().join(", ")
+                )));
             }
         };
         if !self.eat("(") {
@@ -145,6 +214,7 @@ impl Formula<'_> {
             if ident != "abs" && !arg.unit.is_empty() {
                 return Err(self.problem("Angles must be unitless"));
             }
+            self.emit(ident);
             for v in &mut arg.values {
                 *v = match ident {
                     "sin" => v.sin(),
@@ -161,6 +231,14 @@ impl Formula<'_> {
             if other.unit != arg.unit {
                 return Err(self.problem("Use matching units for function arguments"));
             }
+            if other.values.is_empty() {
+                arg.values.clear();
+            }
+            self.emit(if ident == "min" || pos == 2 {
+                "min"
+            } else {
+                "max"
+            });
             for (a, b) in arg.values.iter_mut().zip(other.values) {
                 *a = if ident == "min" || pos == 2 {
                     a.min(b)
@@ -176,14 +254,21 @@ impl Formula<'_> {
     }
 }
 
-pub fn sample(field: &Field, input: &str, samples: &[f64]) -> Result<Vec<String>> {
+fn parse(
+    field: &Field,
+    target: &str,
+    axis: Option<&str>,
+    samples: &[f64],
+) -> Result<(Term, Vec<String>)> {
     if field.value.len() > 1024 {
         return Err(field.invalid("Formula exceeds 1024 bytes."));
     }
     let mut formula = Formula {
         field,
         rest: &field.value,
-        input,
+        target,
+        axis,
+        code: Vec::new(),
         samples,
         terms: 0,
     };
@@ -201,6 +286,26 @@ pub fn sample(field: &Field, input: &str, samples: &[f64]) -> Result<Vec<String>
             "Use px or em for translations, px for blur and unitless factors elsewhere.",
         ));
     }
+    Ok((term, formula.code))
+}
+
+pub fn program(field: &Field, target: &str) -> Result<String> {
+    let (term, code) = parse(field, target, None, &[])?;
+    let unit = if term.unit.is_empty() {
+        "number"
+    } else {
+        term.unit
+    };
+    Ok(format!("formula({} {unit} {})", field.name, code.join(" ")))
+}
+
+pub fn sample(field: &Field, input: &str, samples: &[f64]) -> Result<Vec<String>> {
+    let (term, _) = parse(
+        field,
+        input.split('.').next().unwrap(),
+        Some(input),
+        samples,
+    )?;
     term.values
         .into_iter()
         .zip(samples)

@@ -6,6 +6,8 @@ Essential reference for creating custom themes. For deep dives, see [STYLING.md]
 
 Use a top-level `@lyrics` block in `style.rics` for new panel themes. See [the language guide](STYLING.md#writing-a-lyrics-theme) and [Material Pulse](public/css/themes/MaterialPulse.rics). Keep font imports and unrelated CSS outside the block. Inside it, use `line`, `line:active`, `word`, `syllable`, `letter` and named keyframes. Use `when richsync`, `when paused` and `when fullscreen` for scoped styles and settings, including scroll timing, letter-wave and panel behavior. Combine conditions with `and`. Sync conditions match the original timing even when a rule disables rich sync. Validate with `npm run --silent theme:compile -- style.rics`. The compiler generates the custom properties and comment settings described below. The limitations on ordinary CSS animation apply to the CSS interface.
 
+For [multi-input formulas](STYLING.md#combining-inputs), combine `line.distance`, `line.progress`, the target’s progress, parent progress and `expression.intensity`, `expression.emphasis` or `expression.stretch`. Missing cues contribute zero in mixed formulas. For example, `word { scale-x: 1 + sin(word.progress * pi) * line.progress * 0.15; }`. Inside `line { focus { … } }` use a formula or list for each effect. Keep durations and scroll timing separate.
+
 ## Rendering: lyrics are drawn on a canvas
 
 Better Lyrics draws lyrics with braccato's WebGL renderer (`@braccato/core` 2). The lines are still in the page, laid out by the browser but invisible, and a canvas draws them. That decides what a theme can do:

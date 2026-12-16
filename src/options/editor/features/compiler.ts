@@ -54,7 +54,7 @@ export const themeLinter = linter(
 );
 
 export async function themeCompletions(context: CompletionContext) {
-  const token = context.matchBefore(/[@a-z:-]*/);
+  const token = context.matchBefore(/[@a-z.:-]*/);
   if (!token || (!token.text && !context.explicit)) return null;
   if (token.text.startsWith("@") && "@lyrics".startsWith(token.text))
     return { from: token.from, options: [{ label: "@lyrics", type: "keyword" }] };
@@ -64,5 +64,7 @@ export async function themeCompletions(context: CompletionContext) {
   if (context.aborted) return null;
   const names = completeTheme(source, token.text);
   if (!names.length) return null;
-  return { from: token.from, options: names.map(label => ({ label, type: "property" })) };
+  const inputs = names[0].includes(".");
+  const from = inputs ? token.from + token.text.lastIndexOf(":") + 1 : token.from;
+  return { from, options: names.map(label => ({ label, type: inputs ? "variable" : "property" })) };
 }

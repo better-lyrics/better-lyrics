@@ -60,7 +60,7 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
     if !doc.cursor.is_empty() && doc.pending.starts_with("when ") {
         return scope::CONDITIONS.to_vec();
     }
-    if doc.cursor.is_empty() || doc.pending != token {
+    if doc.cursor.is_empty() {
         return vec![];
     }
     let path: Vec<_> = doc
@@ -74,6 +74,27 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
             s => s,
         })
         .collect();
+    if doc.pending != token {
+        if let Some((key, _)) = doc.pending.split_once(':') {
+            let key = key.trim();
+            let section = path.join(" ");
+            if let Some(target) = path.first() {
+                let can_animate = (path.len() == 1
+                    && matches!(*target, "line" | "word" | "syllable" | "letter")
+                    && motion::FRAME.contains(&key))
+                    || ((*target == "line" && (path.len() == 1 || path.get(1) == Some(&"focus")))
+                        && compile::LINE_EFFECTS.contains(&key));
+                if can_animate
+                    && schema::fields(&section)
+                        .iter()
+                        .any(|(name, _)| *name == key)
+                {
+                    return expression::inputs(target).collect();
+                }
+            }
+        }
+        return vec![];
+    }
     if path.is_empty() {
         let mut names = schema::ROOT.to_vec();
         names.push("when");
@@ -208,6 +229,31 @@ mod tests {
                 .len(),
             1
         );
+    }
+
+    #[test]
+    fn mixed_inputs_validate_scope_units_and_constant_divisors() {
+        assert!(completions(
+            "@lyrics { syllable { scale: sin(word.progress * pi) * line.",
+            "line."
+        )
+        .contains(&"line.progress"));
+        assert!(
+            !completions("@lyrics { line { focus { blur: 2px * ", "").contains(&"word.progress")
+        );
+        for source in [
+            "word { scale: word.progress + syllable.progress; }",
+            "line { focus { opacity: line.distance + word.progress; } }",
+            "letter { translate-x: 2px * word.progress + 1em * letter.progress; }",
+            "word { scale: word.progress * line.progress / (2 - 2); }",
+        ] {
+            assert!(
+                !compile(&format!("@lyrics {{ {source} }}"))
+                    .errors
+                    .is_empty(),
+                "{source}"
+            );
+        }
     }
 
     #[test]

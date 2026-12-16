@@ -8,7 +8,7 @@ use crate::{
 };
 use std::collections::BTreeMap;
 
-const LINE_EFFECTS: &[&str] = &[
+pub(crate) const LINE_EFFECTS: &[&str] = &[
     "opacity",
     "blur",
     "scale",
@@ -165,11 +165,26 @@ impl Style {
                     self.put(&format!("{}{side}-{name}", key(effect)), value)
                 }
             }
-        } else if value.contains("line.distance") {
-            if path != "line" || active.is_some() {
-                return Err(
-                    f.invalid("Use line.distance on line without a separate active override.")
+        } else if expression::needs_program(value, "") {
+            if path == "line:active" || active.is_some() {
+                return Err(f.invalid("Use a formula without a separate active override."));
+            }
+            if path.starts_with("line focus") {
+                if resting.is_some_and(|v| v.contains("line.distance")) {
+                    return Err(f.invalid("Choose a focus block or a line.distance formula."));
+                }
+                self.put(
+                    &format!("{}{side}", key(name)),
+                    &expression::program(f, "line")?,
                 );
+                return Ok(());
+            }
+            if expression::needs_program(value, "line.distance") {
+                let program = expression::program(f, "line")?;
+                for side in ["before", "after"] {
+                    self.put(&format!("{}-{side}", key(name)), &program);
+                }
+                return Ok(());
             }
             for (side, sign) in [("before", -1.), ("after", 1.)] {
                 let xs: Vec<_> = (0..=32).map(|i| sign * i as f64).collect();
@@ -261,14 +276,14 @@ impl Style {
                 spec.iter().map(|x| x.0),
             ));
         };
-        if matches!(path, "line" | "word" | "syllable" | "letter")
-            && FRAME.contains(&name)
-            && (path != "line" || v.contains("line.progress"))
-        {
-            return self.motion.formula(path, f);
-        }
         if path == "line" && LINE_EFFECTS.contains(&name) && v.contains("line.distance") {
             return self.focus(root, path, f);
+        }
+        if matches!(path, "line" | "word" | "syllable" | "letter")
+            && FRAME.contains(&name)
+            && (path != "line" || expression::needs_program(v, ""))
+        {
+            return self.motion.formula(path, f);
         }
         match output {
             Output::Css(selector) => self.css(

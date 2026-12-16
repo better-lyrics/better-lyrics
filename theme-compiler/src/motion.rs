@@ -17,11 +17,7 @@ pub const FRAME: &[&str] = &[
     "transform",
     "easing",
 ];
-const CUES: [&str; 3] = [
-    "expression.intensity",
-    "expression.emphasis",
-    "expression.stretch",
-];
+use expression::CUES;
 
 pub fn number(s: &str) -> Option<f64> {
     s.parse::<f64>().ok().filter(|n| n.is_finite())
@@ -253,24 +249,28 @@ impl Motion {
 
     pub fn formula(&mut self, target: &str, f: &Field) -> Result<()> {
         let progress = format!("{target}.progress");
-        let input = if f.value.contains(&progress) {
-            &progress
+        let axis = if f.value.contains(&progress) {
+            Some(progress.as_str())
         } else if target == "letter" && f.value.contains("cluster.progress") {
-            "cluster.progress"
-        } else if let Some(cue) = CUES
-            .iter()
-            .find(|c| target != "line" && f.value.contains(**c))
-        {
-            cue
+            Some("cluster.progress")
         } else {
-            return Err(f.invalid(format!("Expected {target}.progress or a supported cue.")));
+            CUES.iter()
+                .copied()
+                .find(|c| target != "line" && f.value.contains(c))
         };
-        let samples: Vec<_> = (0..=32).map(|i| i as f64 / 32.).collect();
-        let values = expression::sample(f, input, &samples)?;
         let clips = self.clips.entry(target.into()).or_default();
         if clips.len() >= 16 {
             return Err(f.invalid("Use at most 16 animations on this target."));
         }
+        let Some(input) = axis.filter(|a| !expression::needs_program(&f.value, a)) else {
+            if !expression::inputs(target).any(|name| f.value.contains(name)) {
+                return Err(f.invalid(format!("Expected {target}.progress or a supported input.")));
+            }
+            clips.push(expression::program(f, target)?);
+            return Ok(());
+        };
+        let samples: Vec<_> = (0..=32).map(|i| i as f64 / 32.).collect();
+        let values = expression::sample(f, input, &samples)?;
         let name = format!("bl-curve-{}-{target}-{}", self.index, clips.len());
         let mut rules = format!("@keyframes {name} {{\n");
         for (x, v) in samples.iter().zip(values) {

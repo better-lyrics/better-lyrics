@@ -251,9 +251,45 @@ Define named keyframes inside the same `@lyrics` block as their bindings. Each t
 
 - An animation follows the target by default. An optional duration and delay use ms or s. Repeats range from 1 to 256. Up to 16 clips per target and 256 stops per clip are supported. Per-stop easing applies to the following segment.
 - Animate `translate-x`, `translate-y` (px or em), `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity` or `glow` (a multiplier). Keyframes also accept `transform: translateY(-0.1em) scale(1.05)`.
-- Each formula has one input, such as `word.progress`, `syllable.progress` or a cue. Timed parts can read `expression.intensity`, `expression.emphasis` and `expression.stretch` from annotated lyrics. A missing cue leaves its animation at rest. For a named clip, use e.g. `animation-timeline: expression.intensity` without extra timing arguments.
-- Arithmetic supports parentheses, `pi`, `abs`, `sin`, `cos`, two-argument `min` and `max`, and `clamp(value, low, high)`. Use matching units for addition. The compiler samples motion formulas at 33 evenly spaced points and line effects at integer distances up to 32 on each side. The renderer interpolates these samples at playback time. Use explicit stops for sharper changes. Reduced motion disables custom clips and pulses.
-- Text gradients, arbitrary JavaScript, live viewport or playback signals and formulas combining several clocks are unsupported.
+- Arithmetic supports parentheses, `pi`, `abs`, `sin`, `cos`, two-argument `min` and `max`, and `clamp(value, low, high)`. Use matching units for addition and subtraction.
+- For a named clip, use e.g. `animation-timeline: expression.intensity` without extra timing arguments. A missing cue leaves a cue-only clip at rest. Reduced motion disables custom clips, dynamic formulas and pulses.
+
+### Combining inputs
+
+A formula can combine its own progress with the progress of larger units, distance from the sung line and several expression cues. For example, this makes a line heavier as it progresses, with an extra boost on intense syllables. Each word stretches most at its midpoint and later words stretch further.
+
+```css
+@lyrics {
+  line {
+    focus {
+      font-weight: clamp(440 - abs(line.distance) * 80
+        + line.progress * (60 + 180 * expression.intensity), 190, 800);
+      blur: min(abs(line.distance) * 0.4px * (1 - line.progress), 1px);
+      easing: ease-in-out;
+      before { opacity: 1 0.78 0.45 0.21; }
+    }
+  }
+  word {
+    scale-x: 1 + sin(word.progress * pi) * (0.05 + 0.1 * line.progress);
+  }
+  syllable {
+    translate-y: -0.1em * sin(syllable.progress * pi) * expression.emphasis;
+  }
+}
+```
+
+| Target | Available timing inputs |
+| --- | --- |
+| `line`, `focus`, `before`, `after` | `line.distance`, `line.progress` |
+| `word` | All line inputs and `word.progress` |
+| `syllable` | All word inputs and `syllable.progress` |
+| `letter` | All syllable inputs and `letter.progress` (alias `cluster.progress`). Letters share their timed part’s clock. |
+
+All targets can also read `expression.intensity`, `expression.emphasis` and `expression.stretch`. Progress and cue values range from 0 to 1. In mixed formulas a missing cue contributes zero, so the rest of the expression still works on unannotated lyrics. Line formulas read the first currently sung main part with expression data. A word can span several timed syllables, so its progress can differ from theirs.
+
+Use `focus` to affect surrounding lines. Progress holds at 0 before a line starts and 1 after it ends. Distance is negative above the sung line and positive below. The renderer evaluates the two nearest whole steps up to 32 steps away and interpolates with the selected easing. A list or formula in `before` or `after` overrides the shared value for that side. On `line`, a formula using `line.distance` for a focus property also follows these rules. Motion formulas run during their target’s own timing window.
+
+The compiler still samples single-clock motion at 33 points. Mixed formulas require a renderer with formula support. They run in Rust with up to 64 terms and 1024 bytes per formula. Division by zero at playback skips the affected property for that sample. Arbitrary JavaScript, viewport signals and text gradients are unsupported.
 
 ### Compiling outside the editor
 
