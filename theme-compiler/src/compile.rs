@@ -17,6 +17,10 @@ pub(crate) const LINE_EFFECTS: &[&str] = &[
     "saturate",
     "brightness",
 ];
+// The palette belongs to the host. Resolve the token at the point of use so
+// changing albums or moving to a secondary panel can pick up a new palette.
+const ALBUM_PRIMARY: &str =
+    "var(--blyrics-album-primary, var(--m3c-primary, var(--ts-primary-text-color, white)))";
 const CONTAINER: &str = ".blyrics-container";
 const INSTRUMENTAL: &str = ".blyrics-container > [data-instrumental]";
 
@@ -28,6 +32,11 @@ struct Style {
 }
 impl Style {
     fn css(&mut self, selector: &'static str, key: &str, value: &str) {
+        let value = if value == "album.primary" {
+            ALBUM_PRIMARY
+        } else {
+            value
+        };
         self.declarations
             .entry(selector)
             .or_default()
@@ -57,13 +66,12 @@ impl Style {
             }
         } else if matches!(
             key,
-            "letter-wave"
-                | "disable-richsync"
+            "disable-richsync"
                 | "hide-credits"
                 | "hide-instrumental-only"
                 | "passive-scroll-enabled"
         ) {
-            if !matches!(value, "true" | "false") && !(key == "letter-wave" && value == "long") {
+            if !matches!(value, "true" | "false") {
                 return Err(f.invalid("Expected true or false."));
             }
         } else if !number(value)
@@ -276,11 +284,14 @@ impl Style {
                 spec.iter().map(|x| x.0),
             ));
         };
+        if v == "album.primary" && !crate::schema::accepts_color(name) {
+            return Err(f.invalid("Use album.primary as a color."));
+        }
         if path == "line" && LINE_EFFECTS.contains(&name) && v.contains("line.distance") {
             return self.focus(root, path, f);
         }
         if matches!(path, "line" | "word" | "syllable" | "letter")
-            && FRAME.contains(&name)
+            && (FRAME.contains(&name) || name == "glow-radius")
             && (path != "line" || expression::needs_program(v, ""))
         {
             return self.motion.formula(path, f);
@@ -321,6 +332,11 @@ impl Style {
                     let color = block
                         .value("color")
                         .ok_or_else(|| f.invalid("Set a glow color alongside opacity."))?;
+                    let color = if color == "album.primary" {
+                        ALBUM_PRIMARY
+                    } else {
+                        color
+                    };
                     self.put(
                         "glow-color",
                         &format!(

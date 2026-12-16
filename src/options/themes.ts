@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_FILE } from "@core/lyricsTheme/defaults";
 import { getLocalStorage } from "@core/storage";
 
 export interface Theme {
@@ -21,7 +22,7 @@ const themes: Theme[] = [
   {
     name: "Default",
     author: "BetterLyrics",
-    path: "Default.css",
+    path: DEFAULT_THEME_FILE,
   },
   {
     name: "Material Pulse",

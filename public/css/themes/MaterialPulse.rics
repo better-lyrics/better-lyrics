@@ -71,7 +71,6 @@ $backing: var(--m3c-tertiary, #ecc280);
   }
 
   word {
-    letter-wave: false;
     wobble: false;
 
     highlight {

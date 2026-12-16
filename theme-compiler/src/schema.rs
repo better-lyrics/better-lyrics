@@ -7,6 +7,13 @@ pub enum Output {
 }
 use Output::*;
 
+pub fn accepts_color(name: &str) -> bool {
+    matches!(
+        name,
+        "color" | "active-color" | "fill" | "background" | "border-color"
+    )
+}
+
 pub const ROOT: &[&str] = &[
     "panel",
     "scroll",
@@ -181,10 +188,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
         "word" => &[
             ("fill", Variable("lyric-active-color")),
             ("wobble", Variable("animate-word-wobble")),
-            ("letter-wave", Setting("letter-wave")),
-            ("long-threshold", Setting("long-word-threshold")),
             ("long-wrap-threshold", Setting("long-word-wrap-threshold")),
-            ("long-max-letters", Setting("long-word-max-letters")),
+            ("glow-radius", Special),
             ("animation", Special),
             ("animation-timeline", Special),
             ("translate-x", Special),
@@ -233,6 +238,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("settle-easing", Variable("word-pulse-settle-easing")),
         ],
         "syllable" => &[
+            ("glow-radius", Special),
             ("animation", Special),
             ("animation-timeline", Special),
             ("translate-x", Special),

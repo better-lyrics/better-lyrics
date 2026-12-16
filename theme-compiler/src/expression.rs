@@ -10,18 +10,48 @@ pub const CUES: [&str; 3] = [
 
 pub fn inputs(target: &str) -> impl Iterator<Item = &'static str> + '_ {
     [
+        "time",
+        "viewport.width",
+        "viewport.height",
+        "scroll.velocity",
+        "playback.rate",
         "line.distance",
         "line.progress",
+        "line.duration",
+        "line.elapsed",
+        "word.duration",
+        "word.elapsed",
+        "syllable.duration",
+        "syllable.elapsed",
+        "letter.index",
+        "letter.count",
+        "letter.position",
+        "letter.highlight",
+        "highlight.start",
+        "highlight.end",
+        "highlight.duration",
+        "highlight.elapsed",
+        "highlight.progress",
+        "expression.pitch",
         "word.progress",
         "syllable.progress",
         "letter.progress",
         "cluster.progress",
+        "cluster.index",
+        "cluster.count",
     ]
     .into_iter()
     .filter(move |input| match *input {
-        "word.progress" => target != "line",
-        "syllable.progress" => matches!(target, "syllable" | "letter"),
-        "letter.progress" | "cluster.progress" => target == "letter",
+        "word.progress" | "word.duration" | "word.elapsed" => target != "line",
+        "syllable.progress" | "syllable.duration" | "syllable.elapsed" => {
+            matches!(target, "syllable" | "letter")
+        }
+        name if name.starts_with("letter.")
+            || name.starts_with("highlight.")
+            || name.starts_with("cluster.") =>
+        {
+            target == "letter"
+        }
         _ => true,
     })
     .chain(CUES)
@@ -30,9 +60,13 @@ pub fn inputs(target: &str) -> impl Iterator<Item = &'static str> + '_ {
 // Single-axis formulas stay on the existing sampled curves. For independent
 // inputs, emit bounded postfix instructions instead of a multidimensional grid.
 pub fn needs_program(value: &str, axis: &str) -> bool {
-    value
-        .split(|c: char| !c.is_ascii_alphabetic() && c != '.')
-        .any(|name| name != axis && name.contains('.') && !name.starts_with('.'))
+    // A comparison is a step. Interpolating a sampled curve would smooth it.
+    value.contains(['<', '>', '='])
+        || value
+            .split(|c: char| !c.is_ascii_alphabetic() && c != '.')
+            .any(|name| {
+                name == "time" || (name != axis && name.contains('.') && !name.starts_with('.'))
+            })
 }
 
 // In program mode a constant has one value and a dynamic operand has
@@ -73,6 +107,44 @@ impl Formula<'_> {
             false
         }
     }
+    fn comparison(&mut self) -> Result<Term> {
+        let mut lhs = self.sum()?;
+        for (symbol, op) in [
+            (">=", "ge"),
+            ("<=", "le"),
+            ("==", "eq"),
+            ("!=", "ne"),
+            (">", "gt"),
+            ("<", "lt"),
+        ] {
+            if !self.eat(symbol) {
+                continue;
+            }
+            let rhs = self.sum()?;
+            if lhs.unit != rhs.unit {
+                return Err(self.problem("Use matching units for comparisons"));
+            }
+            lhs.unit = "";
+            if rhs.values.is_empty() {
+                lhs.values.clear();
+            }
+            self.emit(op);
+            for (a, b) in lhs.values.iter_mut().zip(rhs.values) {
+                let yes = match op {
+                    "ge" => *a >= b,
+                    "le" => *a <= b,
+                    "eq" => *a == b,
+                    "ne" => *a != b,
+                    "gt" => *a > b,
+                    _ => *a < b,
+                };
+                *a = if yes { 1. } else { 0. };
+            }
+            break;
+        }
+        Ok(lhs)
+    }
+
     fn sum(&mut self) -> Result<Term> {
         let mut lhs = self.product()?;
         loop {
@@ -141,7 +213,7 @@ impl Formula<'_> {
             return Ok(arg);
         }
         if self.eat("(") {
-            let arg = self.sum()?;
+            let arg = self.comparison()?;
             if !self.eat(")") {
                 return Err(self.problem("Expected )"));
             }
@@ -209,7 +281,7 @@ impl Formula<'_> {
         if !self.eat("(") {
             return Err(self.problem("Expected ( after function name"));
         }
-        let mut arg = self.sum()?;
+        let mut arg = self.comparison()?;
         if arity == 1 {
             if ident != "abs" && !arg.unit.is_empty() {
                 return Err(self.problem("Angles must be unitless"));
@@ -227,7 +299,7 @@ impl Formula<'_> {
             if !self.eat(",") {
                 return Err(self.problem(format!("{ident} expects {arity} arguments")));
             }
-            let other = self.sum()?;
+            let other = self.comparison()?;
             if other.unit != arg.unit {
                 return Err(self.problem("Use matching units for function arguments"));
             }
@@ -272,18 +344,22 @@ fn parse(
         samples,
         terms: 0,
     };
-    let term = formula.sum()?;
+    let term = formula.comparison()?;
     if !formula.rest.trim().is_empty() {
         return Err(formula.problem("Unexpected formula token"));
+    }
+    if formula.code.len() > 128 {
+        return Err(field.invalid("Formula exceeds 128 instructions."));
     }
     let valid = match field.name.as_str() {
         "translate-x" | "translate-y" => matches!(term.unit, "px" | "em"),
         "blur" => term.unit != "em",
+        "glow-radius" => term.unit == "px",
         _ => term.unit.is_empty(),
     };
     if !valid {
         return Err(field.invalid(
-            "Use px or em for translations, px for blur and unitless factors elsewhere.",
+            "Use px or em for translations, px for blur or glow radius and unitless factors elsewhere.",
         ));
     }
     Ok((term, formula.code))

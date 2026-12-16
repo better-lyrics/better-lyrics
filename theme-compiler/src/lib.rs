@@ -78,10 +78,18 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
         if let Some((key, _)) = doc.pending.split_once(':') {
             let key = key.trim();
             let section = path.join(" ");
+            if schema::accepts_color(key)
+                && schema::fields(&section)
+                    .iter()
+                    .any(|(name, _)| *name == key)
+            {
+                return vec!["album.primary"];
+            }
             if let Some(target) = path.first() {
                 let can_animate = (path.len() == 1
                     && matches!(*target, "line" | "word" | "syllable" | "letter")
-                    && motion::FRAME.contains(&key))
+                    && (motion::FRAME.contains(&key)
+                        || matches!(key, "animation" | "animation-timeline" | "glow-radius")))
                     || ((*target == "line" && (path.len() == 1 || path.get(1) == Some(&"focus")))
                         && compile::LINE_EFFECTS.contains(&key));
                 if can_animate
@@ -209,6 +217,70 @@ mod tests {
         let css = &result.blocks[0].css;
         assert!(css.contains("--blyrics-word-animation: bl-0-pop;"));
         assert!(css.contains("--blyrics-word-animation: initial;"));
+    }
+
+    #[test]
+    fn letter_timeline_and_clip_conditions_use_scoped_inputs() {
+        let result = compile("@lyrics {
+            @keyframes pop { 50% { scale: 1.1; } }
+            letter {
+                animation: pop when(max(letter.index, 1) < letter.count), pop when(syllable.duration >= 900);
+                animation-timeline: (highlight.elapsed + 50) / max(highlight.duration, 1);
+                translate-x: 0.1em * letter.position * letter.highlight;
+                translate-y: -1px * expression.pitch * highlight.progress;
+            }
+        }");
+        assert!(result.errors.is_empty());
+        let css = &result.blocks[0].css;
+        assert_eq!(css.matches("formula(animation-timeline number").count(), 2);
+        assert!(css.contains("formula(when number letter.index 1 max letter.count lt)"));
+        assert!(css.contains("formula(when number syllable.duration 900 ge)"));
+        assert!(completions(
+            "@lyrics { letter { animation-timeline: highlight.",
+            "highlight."
+        )
+        .contains(&"highlight.start"));
+        assert!(completions(
+            "@lyrics { letter { animation: pop when(syllable.",
+            "syllable."
+        )
+        .contains(&"syllable.duration"));
+        for invalid in [
+            "word { animation: pop when(letter.index > 0); }",
+            "letter { animation: pop when(syllable.duration > 10px); }",
+            "letter { animation: pop when(); }",
+            "letter { animation: pop; animation-timeline: 10px; }",
+            "letter { animation: pop 1s; animation-timeline: highlight.progress; }",
+            "line { animation: pop; animation-timeline: syllable.elapsed; }",
+        ] {
+            let result = compile(&format!(
+                "@lyrics {{ @keyframes pop {{ 50% {{ scale: 1.1; }} }} {invalid} }}"
+            ));
+            assert!(!result.errors.is_empty(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn frame_inputs_glow_radius_and_palette_are_typed() {
+        let result = compile(
+            "@lyrics {
+            line { color: album.primary; focus { blur: abs(scroll.velocity) * 0.01px; } }
+            word { glow-radius: min(20px, word.duration * 0.012px); }
+            cluster { translate-y: sin(time * 4 + cluster.index * 0.4) * 3px;
+                scale: 1 + playback.rate / max(1, viewport.width); }
+        }",
+        );
+        assert!(result.errors.is_empty());
+        let css = &result.blocks[0].css;
+        assert!(css.contains("var(--blyrics-album-primary,"));
+        assert!(css.contains("formula(glow-radius px"));
+        assert!(css.contains("time 4 mul cluster.index"));
+        assert!(!compile("@lyrics { word { glow-radius: word.progress; } }")
+            .errors
+            .is_empty());
+        assert!(!compile("@lyrics { word { scale: album.primary; } }")
+            .errors
+            .is_empty());
     }
 
     #[test]

@@ -12,31 +12,16 @@ import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
 import { mainView } from "./mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import { logCore, logError } from "@core/logger";
-import { migrateLetterWavePref, type LetterWavePref } from "@modules/settings/letterWave";
+import { compileForPlayback } from "@core/lyricsTheme/defaults";
 
 let hasSubscribedToStyles = false;
-let letterWavePref: LetterWavePref = "auto";
-
-// Position decides precedence: parseThemeConfig is last-wins. "auto" sits before
-// the theme so the theme can override it (today's behaviour); "on"/"off" sit
-// after, so the user's choice is the last word.
-function withLetterWaveSetting(css: string): string {
-  switch (letterWavePref) {
-    case "on":
-      return `${css}\n/* blyrics-letter-wave = true; */`;
-    case "off":
-      return `${css}\n/* blyrics-letter-wave = false; */`;
-    default:
-      return `/* blyrics-letter-wave = false; */\n${css}`;
-  }
-}
 
 // A cold compiler load can finish after the user has picked another theme.
 let revision = 0;
 
 export async function applyThemeSource(source: string): Promise<void> {
   const current = ++revision;
-  const css = await compileRicsToStyles(source);
+  const css = await compileForPlayback(source, compileRicsToStyles);
   if (current === revision) applyCustomStyles(css);
 }
 
@@ -48,10 +33,9 @@ export async function applyThemeSource(source: string): Promise<void> {
  */
 function applyCustomStyles(css: string | null): void {
   if (css === null) return;
-  const themeCss = withLetterWaveSetting(css);
-  const needsLyricReload = mainView.setTheme(themeCss);
-  applyKaraokeTheme(themeCss);
-  refreshInstrumentalFilter({ css: themeCss });
+  const needsLyricReload = mainView.setTheme(css);
+  applyKaraokeTheme(css);
+  refreshInstrumentalFilter({ css });
   publishSecondaryViews();
 
   if (needsLyricReload) {
@@ -70,12 +54,6 @@ function decompressStyles(css: string): string {
 }
 
 export async function getAndApplyCustomStyles(): Promise<void> {
-  const raw = await getSyncStorage<{ letterWavePref?: string; isLetterWaveEnabled?: boolean }>([
-    "letterWavePref",
-    "isLetterWaveEnabled",
-  ]);
-  letterWavePref = migrateLetterWavePref(raw);
-
   try {
     const syncData = await getSyncStorage<CSSStorageData>(["cssStorageType", "customCSS", "cssCompressed"]);
 

@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_FILE } from "@core/lyricsTheme/defaults";
 import { t } from "@core/i18n";
 import { getSyncStorage } from "@core/storage";
 import { formatCreators, saveCustomCss } from "@core/customCss";
@@ -318,7 +319,10 @@ class ThemeManager {
     const response = await fetch(chrome.runtime.getURL(`css/themes/${selectedTheme.path}`));
     const css = await response.text();
 
-    const themeContent = `/* ${selectedTheme.name}, a theme for BetterLyrics by ${selectedTheme.author} ${selectedTheme.link && `(${selectedTheme.link})`} */\n\n${css}\n`;
+    const themeContent =
+      selectedTheme.path === DEFAULT_THEME_FILE
+        ? css
+        : `/* ${selectedTheme.name}, a theme for BetterLyrics by ${selectedTheme.author}${selectedTheme.link ? ` (${selectedTheme.link})` : ""} */\n\n${css}\n`;
 
     await editorStateManager.queueOperation("theme", async () => {
       logEditor(`Setting built-in theme: ${selectedTheme.name}`);

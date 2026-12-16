@@ -184,7 +184,7 @@ impl Motion {
             if target != "line" && CUES.contains(&f.value.as_str()) {
                 suffix = format!(" expression({})", &f.value["expression.".len()..]);
             } else if f.value != target && !(target == "letter" && f.value == "cluster") {
-                return Err(f.invalid(format!("Use the {target} timeline for this section.")));
+                suffix = format!(" {}", expression::program(f, target)?);
             }
         }
         let Some(f) = animation else { return Ok(()) };
@@ -193,17 +193,51 @@ impl Motion {
             clips.clear();
             return Ok(());
         }
-        for spec in f.value.split(',') {
+        // A guard can contain functions with commas. Only outer commas start clips.
+        let mut depth = 0usize;
+        let mut next = f.at.start;
+        for spec in f.value.split(|c| match c {
+            '(' => {
+                depth += 1;
+                false
+            }
+            ')' => {
+                depth = depth.saturating_sub(1);
+                false
+            }
+            ',' => depth == 0,
+            _ => false,
+        }) {
             if clips.len() >= 16 {
                 return Err(f.invalid("Use at most 16 animations on this target."));
             }
-            let mut args = spec.split_whitespace();
+            let spec_start = next;
+            next += spec.len() + 1;
+            let mut clip = spec.trim();
+            let mut guard = String::new();
+            if let Some((head, condition)) = clip.split_once("when(") {
+                if !head.ends_with(char::is_whitespace) {
+                    return Err(f.invalid("Separate the animation name and when(…) with a space."));
+                }
+                let value = condition
+                    .strip_suffix(')')
+                    .ok_or_else(|| f.invalid("Place when(…) last in the animation."))?;
+                let start = spec_start + spec.trim_end().len() - 1 - value.len();
+                let field = Field {
+                    name: "when".into(),
+                    span: f.span.clone(),
+                    value: value.into(),
+                    at: start..start + value.len(),
+                };
+                guard = format!(" {}", expression::program(&field, target)?);
+                clip = head.trim();
+            }
+            let mut args = clip.split_whitespace();
             let name = args
                 .next()
                 .ok_or_else(|| f.invalid("Expected a keyframe name."))?;
             let Some(index) = self.names.get(name) else {
-                let start = f.at.start + f.value.find(spec).unwrap_or_default() + spec.len()
-                    - spec.trim_start().len();
+                let start = spec_start + spec.len() - spec.trim_start().len();
                 return Err(unknown(
                     &(start..start + name.len()),
                     "keyframes",
@@ -216,7 +250,7 @@ impl Motion {
             let mut seen = BTreeSet::new();
             for arg in args {
                 if !suffix.is_empty() {
-                    return Err(f.invalid("A cue supplies its own timing."));
+                    return Err(f.invalid("A cue or formula supplies its own timing."));
                 }
                 let kind = if let Some(t) = time(arg) {
                     times += 1;
@@ -242,7 +276,7 @@ impl Motion {
                     return Err(f.invalid(format!("Duplicate {kind}.")));
                 }
             }
-            clips.push(format!("bl-{index}-{}{suffix}", spec.trim()));
+            clips.push(format!("bl-{index}-{clip}{suffix}{guard}"));
         }
         Ok(())
     }
@@ -261,6 +295,10 @@ impl Motion {
         let clips = self.clips.entry(target.into()).or_default();
         if clips.len() >= 16 {
             return Err(f.invalid("Use at most 16 animations on this target."));
+        }
+        if f.name == "glow-radius" {
+            clips.push(expression::program(f, target)?);
+            return Ok(());
         }
         let Some(input) = axis.filter(|a| !expression::needs_program(&f.value, a)) else {
             if !expression::inputs(target).any(|name| f.value.contains(name)) {

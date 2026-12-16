@@ -1,3 +1,4 @@
+import { editableTheme } from "@core/lyricsTheme/defaults";
 import { decompressString, isCompressed } from "@core/compression";
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, loadChunkedStyles } from "@core/storage";
@@ -58,13 +59,8 @@ async function loadCustomCSS(): Promise<string> {
     }
   }
 
-  if (!css) return "";
-
-  if (compressed || isCompressed(css)) {
-    return decompressString(css);
-  }
-
-  return css;
+  if (css && (compressed || isCompressed(css))) css = decompressString(css);
+  return editableTheme(css ?? "");
 }
 
 const SAVE_TOAST_ID = "editor-save";

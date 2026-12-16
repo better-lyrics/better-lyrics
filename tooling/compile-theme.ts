@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { compileTheme } from "../src/core/lyricsTheme/compile";
 import { initSync } from "../theme-compiler/pkg/lyrics_theme.js";
 
@@ -28,4 +28,10 @@ for (const issue of [...errors, ...warnings]) {
   }
 }
 if (errors.length) process.exitCode = 1;
-else process.stdout.write(css + "\n");
+else if (process.argv[3] === "--bundle-default") {
+  // The default view needs neither a fetch nor a Wasm compiler instantiation.
+  writeFileSync(
+    new URL("../theme-compiler/pkg/defaultTheme.ts", import.meta.url),
+    `export const defaultTheme = ${JSON.stringify({ source, css })};\n`
+  );
+} else process.stdout.write(css + "\n");

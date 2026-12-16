@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { parseThemeConfig } from "@braccato/core/themeSettings";
 import { compileWithDetails } from "rics";
+import { DEFAULT_THEME_FILE, compileForPlayback, editableTheme } from "../src/core/lyricsTheme/defaults";
 import { compileTheme } from "../src/core/lyricsTheme/compile";
 import { initSync } from "../theme-compiler/pkg/lyrics_theme.js";
 import { readFileSync } from "node:fs";
@@ -19,7 +20,7 @@ $accent: #ff9094;
   line { opacity: clamp(1 - abs(line.distance) * 0.4, 0.2, 1); }
   line:active { color: $accent; }
   word {
-    letter-wave: false;
+    long-wrap-threshold: 10;
     animation: bounce;
     scale: 1 + sin(word.progress * pi) * 0.08;
   }
@@ -34,7 +35,7 @@ assert.deepEqual(errors, []);
 assert.deepEqual(
   parseThemeConfig(css),
   new Map([
-    ["blyrics-letter-wave", "false"],
+    ["blyrics-long-word-wrap-threshold", "10"],
     ["blyrics-line-scroll-below-duration", "calc(800ms + var(--blyrics-line-scroll-abs-relative-index) * 15ms)"],
   ])
 );
@@ -45,8 +46,8 @@ assert.match(css, /50% \{\s*transform: scale\(1.08\);/);
 assert.match(css, /--blyrics-syllable-animation: [\w-]+ expression\(intensity\);/);
 assert.match(css, /50% \{\s*font-weight: 700;/);
 
-const typo = source.replace("letter-wave", "leter-wave");
-assert.equal(compileTheme(typo).errors[0].start?.offset, typo.indexOf("leter-wave"));
+const typo = source.replace("long-wrap-threshold", "long-wrap-threshol");
+assert.equal(compileTheme(typo).errors[0].start?.offset, typo.indexOf("long-wrap-threshol"));
 const after = source + ".another {";
 assert.equal(compileTheme(after).errors[0].start?.offset, after.lastIndexOf("{"));
 assert.match(compileTheme("@lyrics { word { scale: 1 / word.progress; } }").errors[0].message, /out of range/);
@@ -95,41 +96,70 @@ assert.equal(repeated?.related.length, 1);
 const { resolveSettings, sourceSync, instrumentalFilter } = await import("../src/core/lyricsTheme/state");
 const scoped = compileTheme(`
 @lyrics {
-  word { letter-wave: false; highlight { lead: 0.1; duration: 1.6; } }
+  word { long-wrap-threshold: 10; highlight { lead: 0.1; duration: 1.6; } }
   when richsync and playing {
-    word { letter-wave: long; highlight { progress: word.progress; } }
+    word { long-wrap-threshold: 8; highlight { progress: word.progress; } }
   }
   when paused { panel { disable-richsync: true; } }
   when none { panel { passive-scroll-enabled: false; } }
   when fullscreen {
     panel { hide-instrumental-only: true; }
     scroll { below { duration: calc(800ms + abs(line.distance) * 20ms); easing: ease-out; } }
-    when richsync { word { letter-wave: true; } }
+    when richsync { word { long-wrap-threshold: 12; } }
   }
 }`);
 assert.deepEqual(scoped.errors, []);
 const state = { sync: "richsync" as const, playing: true, fullscreen: false };
 const windowed = resolveSettings(scoped.css, state);
-assert.equal(parseThemeConfig(windowed).get("blyrics-letter-wave"), "long");
+assert.equal(parseThemeConfig(windowed).get("blyrics-long-word-wrap-threshold"), "8");
 assert.equal(parseThemeConfig(windowed).get("blyrics-swipe-lead-ratio"), "0");
 const full = resolveSettings(windowed, { ...state, fullscreen: true });
-assert.equal(parseThemeConfig(full).get("blyrics-letter-wave"), "true");
+assert.equal(parseThemeConfig(full).get("blyrics-long-word-wrap-threshold"), "12");
 assert.equal(
   parseThemeConfig(full).get("blyrics-line-scroll-below-duration"),
   "calc(800ms + var(--blyrics-line-scroll-abs-relative-index) * 20ms)"
 );
 assert.equal(resolveSettings(full, state), windowed, "PiP can resolve the opener's active sheet again");
 const paused = parseThemeConfig(resolveSettings(full, { ...state, playing: false }));
-assert.equal(paused.get("blyrics-letter-wave"), "false");
+assert.equal(paused.get("blyrics-long-word-wrap-threshold"), "10");
 assert.equal(paused.get("blyrics-disable-richsync"), "true");
 assert.equal(paused.get("blyrics-swipe-duration-ratio"), "1.6");
 assert.ok(!paused.has("blyrics-line-scroll-below-duration"));
-assert.equal(
-  parseThemeConfig(resolveSettings(full + "\n/* blyrics-letter-wave = false; */", { ...state, fullscreen: true })).get(
-    "blyrics-letter-wave"
-  ),
-  "false"
+
+// The editor and playback share one default. The unedited theme bypasses
+// runtime compilation and uses only the standard keyframe animation path.
+const defaultTheme = readFileSync(new URL(`../public/css/themes/${DEFAULT_THEME_FILE}`, import.meta.url), "utf8");
+const starter = "/* Default, a theme for BetterLyrics by BetterLyrics undefined */\n/* Start with @lyrics ... */";
+const noCompile = async () => assert.fail("Default should be precompiled");
+const compiled = compileTheme(defaultTheme);
+assert.deepEqual(compiled.errors, []);
+assert.match(
+  compiled.css,
+  /--blyrics-letter-animation: [\w-]+-lift formula\(animation-timeline number syllable.elapsed/
 );
+assert.match(compiled.css, /-swell formula\(animation-timeline .*?\) formula\(when number syllable.duration 1500 gt\)/);
+assert.doesNotMatch(compiled.css, /letter-wave|stagger\(/);
+for (const stored of ["", starter, defaultTheme]) {
+  assert.equal(editableTheme(stored), defaultTheme);
+  const applied = await compileForPlayback(stored, noCompile);
+  assert.equal(applied, compiled.css);
+}
+const custom = starter + "@lyrics { line { color: white; } }";
+assert.equal(editableTheme(custom), custom);
+const customCss = await compileForPlayback(custom, async text => compileTheme(text).css);
+assert.ok(customCss && !customCss.includes("letter-animation"));
+assert.equal(await compileForPlayback(custom, async () => null), null);
+assert.match(compileTheme("@lyrics { word { letter-wave: true; } }").errors[0].message, /Unknown/);
+
+for (const guide of ["STYLING.md", "STYLING-SKILL.md"]) {
+  const markdown = readFileSync(new URL(`../${guide}`, import.meta.url), "utf8");
+  for (const [, example] of markdown.matchAll(/^```css\r?\n([\s\S]*?)^```/gm)) {
+    const result = compileTheme(example);
+    assert.deepEqual([...result.errors, ...result.warnings], [], `${guide}\n${example}`);
+    assert.ok(result.css.trim());
+  }
+}
+
 const line = { words: "Test", durationMs: 3000, startTimeMs: 0 };
 assert.equal(sourceSync([{ ...line, parts: [line] }]), "richsync");
 assert.equal(sourceSync([{ ...line, startTimeMs: 300 }]), "synced");
