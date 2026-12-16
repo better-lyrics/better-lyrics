@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dedupePopupBundle } from "./tooling/dedupePopupBundle.mjs";
 
@@ -17,6 +17,34 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
 // Resolved through the package's own `./styles/*.css` subpath rather than by appending `dist/styles`
 // to its root, so this reads the contract the package publishes instead of the layout behind it.
 const rendererStylesDir = dirname(require.resolve("@braccato/core/styles/lyrics.css"));
+// The synchronous entry stays small. Newer renderer packages also provide a
+// second build that Chrome can compile asynchronously from a local asset.
+const nativeText = Object.hasOwn(require("@braccato/core/package.json").exports, "./native/wasm");
+const scriptFonts = [
+  [
+    require.resolve("@fontsource-variable/noto-sans/LICENSE"),
+    ["greek", "greek-ext", "cyrillic", "cyrillic-ext", "vietnamese", "latin-ext"],
+  ],
+  [require.resolve("@fontsource-variable/noto-sans-arabic/LICENSE"), ["arabic"]],
+  [require.resolve("@fontsource-variable/noto-sans-hebrew/LICENSE"), ["hebrew"]],
+  [require.resolve("@fontsource-variable/noto-sans-devanagari/LICENSE"), ["devanagari"]],
+  [require.resolve("@fontsource-variable/noto-sans-thai/LICENSE"), ["thai"]],
+];
+const nativeAssets = () => {
+  const assets = [["native/browser.wasm", require.resolve("@braccato/core/wasm")]];
+  if (!nativeText) return assets;
+  assets.push(["native/lyrics.wasm", require.resolve("@braccato/core/native/wasm")]);
+  for (const [license, subsets] of scriptFonts) {
+    const dir = dirname(license);
+    const family = basename(dir);
+    assets.push([`native/${family}-LICENSE.txt`, license]);
+    for (const subset of subsets) {
+      const path = join(dir, "files", `${family}-${subset}-wght-normal.woff2`);
+      assets.push([`native/${subset}.woff2`, path]);
+    }
+  }
+  return assets;
+};
 const rendererStylesOutputDir = "css/blyrics";
 const extensionStylesDir = join(projectRoot, "public", "css", "blyrics");
 const bundledThemesDir = join(projectRoot, "public", "css", "themes");
@@ -58,6 +86,17 @@ const emitRendererStyles = {
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
       // A stylesheet added or removed is a change to the directory, not to any file watch already
       // holds, so without this a new one never reaches a running watch.
+      const binaries = nativeAssets();
+      for (const [, path] of binaries) compilation.fileDependencies.add(path);
+      // Emit before the extension compatibility check inspects runtime URLs.
+      compilation.hooks.processAssets.tap(
+        { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
+        () => {
+          for (const [name, path] of binaries) {
+            compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
+          }
+        }
+      );
       compilation.contextDependencies.add(rendererStylesDir);
       compilation.contextDependencies.add(bundledThemesDir);
       for (const name of bundledThemes()) compilation.fileDependencies.add(join(bundledThemesDir, name));
@@ -150,15 +189,15 @@ const config = {
     const isDevelopment = rspackConfig.mode !== "production";
     const shouldBuildSourcemaps = isDevelopment || process.env.SOURCEMAPS_ENABLED === "true";
 
+    // The published beta predates the optional native entry. Continue to
+    // build the browser renderer alone until the dependency bump lands.
+    if (!nativeText) {
+      rspackConfig.resolve.alias = { ...rspackConfig.resolve.alias, "@braccato/core/native$": false };
+    }
     rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
-    // @braccato/core's WebAssembly is inlined into the scripts that import it, so it compiles from
-    // bytes already in memory: fetching it by extension URL from a content script works, but Chrome
-    // logs every such fetch as an unsafe load. Its loader's own default, a `new URL(...,
-    // import.meta.url)`, is never taken, so the bundler need not emit a copy for it either.
-    rspackConfig.module.rules.push(
-      { test: /braccato_core_rs_bg\.wasm$/, type: "asset/inline" },
-      { test: /braccato_core_rs\.js$/, parser: { url: false } }
-    );
+    // Both entry points receive packaged assets explicitly. Avoid a second
+    // copy through wasm-bindgen's default module URL.
+    rspackConfig.module.rules.push({ test: /braccato_core_rs\.js$/, parser: { url: false } });
 
     if (!isDevelopment) {
       console.log(

@@ -180,7 +180,12 @@ function createPageWorldDelegate(): PictureInPictureToggle {
 // loaded. `modify()` calls this again once it has; the `ready` handshake only bootstraps the toggle.
 export function publishPictureInPictureResources(): void {
   if (!delegatesToPageWorld) return;
-  getStorage(PIP_SETTING_DEFAULTS, items => {
+  getStorage(PIP_SETTING_DEFAULTS, async items => {
+    const rendererWasm = await rendererWasmDataUrl().catch(error => {
+      logError("Failed to load Picture-in-Picture renderer", error);
+      return null;
+    });
+    if (!rendererWasm) return;
     sendInit({
       strings: Object.fromEntries(
         PIP_STRING_KEYS.map(key => [key, key === "picture_in_picture_adUpNext" ? t(key, AD_UP_NEXT_SLOT) : t(key)])
@@ -198,7 +203,7 @@ export function publishPictureInPictureResources(): void {
       karaokeEnabled: items.isKaraokeEnabled !== false,
       windowLayout: String(items.pipWindowLayout),
       logsEnabled: items.isLogsEnabled !== false,
-      rendererWasm: rendererWasmDataUrl(),
+      rendererWasm,
     });
   });
 }

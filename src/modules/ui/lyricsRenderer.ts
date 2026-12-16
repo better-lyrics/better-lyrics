@@ -32,13 +32,7 @@ import { logCore } from "@core/logger";
 let wasmDataUrl: string | null = null;
 let loadFailed = false;
 
-/**
- * Hands the renderer its WebAssembly as the data URL the build inlines. Only the contexts that hand
- * it over can draw lyrics: the content script and the options page import it (webglRendererWasm.ts),
- * and the page world, which draws Firefox's Picture-in-Picture, is sent it over the bridge, so no
- * bundle but theirs carries the bytes. It compiles synchronously: the module is small enough for the
- * main thread, and lyrics never wait on it.
- */
+/** Synchronous initialization for Firefox's page-world bridge. */
 export function provideRendererWasm(dataUrl: string): void {
   wasmDataUrl ??= dataUrl;
   ensureLoaded();

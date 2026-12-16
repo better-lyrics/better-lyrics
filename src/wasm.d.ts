@@ -1,5 +1,9 @@
-// The build inlines @braccato/core's WebAssembly as a data URL (see extension.config.js).
-declare module "@braccato/core/wasm" {
-  const dataUrl: string;
-  export default dataUrl;
+// The build omits this entry with versions prior to native layout.
+declare module "@braccato/core/native" {
+  export function enableNativeText(options: {
+    wasm: string;
+    fonts: { url: string; match?: RegExp }[];
+    exclude: RegExp;
+    onError: (error: unknown) => void;
+  }): Promise<void>;
 }

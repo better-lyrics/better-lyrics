@@ -47,7 +47,7 @@ import {
   publishPictureInPictureResources,
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles } from "@modules/ui/styleInjector";
-import { loadWebglRenderer } from "@modules/ui/webglRendererWasm";
+import { loadWebglRenderer, prepareLyricFonts } from "@modules/ui/webglRendererWasm";
 import { applyLoggingSetting } from "@modules/settings/settings";
 import { logCore, logError } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
@@ -57,9 +57,9 @@ import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityB
  * This method orchestrates the setup of logging, DOM injection, observers, settings,
  * storage, and lyric providers.
  */
-async function modify(isDisposed: () => boolean): Promise<void> {
+async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): Promise<void> {
   applyLoggingSetting();
-  await injectHeadTags();
+  await Promise.all([injectHeadTags(), rendererReady]);
   if (isDisposed()) return;
   observeThemeSong();
   await loadLocaleOverride();
@@ -86,7 +86,7 @@ async function modify(isDisposed: () => boolean): Promise<void> {
   await saveCacheInfo().catch(error => logError("Failed to save cache info:", error));
   listenForPopupMessages();
   lyricReloader();
-  initializeLyrics();
+  initializeLyrics(prepareLyricFonts);
   disableInertWhenFullscreen();
   setupAltHoverHandler();
   initProviders();
@@ -114,14 +114,14 @@ async function modify(isDisposed: () => boolean): Promise<void> {
  * Entry point for the BetterLyrics extension.
  */
 function init(): () => void {
-  loadWebglRenderer();
+  const rendererReady = loadWebglRenderer();
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
   let disposed = false;
   let modifyStarted = false;
   const runModify = (): void => {
     if (modifyStarted || disposed) return;
     modifyStarted = true;
-    void modify(() => disposed);
+    void modify(() => disposed, rendererReady);
   };
 
   initializePictureInPictureAutoRestore();
