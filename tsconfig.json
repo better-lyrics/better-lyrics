@@ -24,6 +24,7 @@
       "@utils" : ["./src/core/utils"],
       "@modules/*": ["./src/modules/*"],
       "@options": ["./src/options/*"],
+      "@theme-compiler/*": ["./theme-compiler/pkg/*"],
       "@tooling/*": ["./tooling/*"]
     }
   },

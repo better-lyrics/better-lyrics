@@ -64,7 +64,6 @@ const emitRendererStyles = {
       // A stylesheet added or removed is a change to the directory, not to any file watch already
       // holds, so without this a new one never reaches a running watch.
       for (const [, path] of wasmAssets) compilation.fileDependencies.add(path);
-      // Emit before the extension compatibility check inspects runtime URLs.
       compilation.hooks.processAssets.tap(
         { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
         () => {
@@ -166,8 +165,6 @@ const config = {
     const shouldBuildSourcemaps = isDevelopment || process.env.SOURCEMAPS_ENABLED === "true";
 
     rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
-    // Both entry points receive packaged assets explicitly. Avoid a second
-    // copy through wasm-bindgen's default module URL.
     rspackConfig.module.rules.push({ test: /(?:braccato_core_rs|lyrics_theme)\.js$/, parser: { url: false } });
 
     if (!isDevelopment) {

@@ -1,5 +1,5 @@
 import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
-import { default as init, compile_lyrics, complete_lyrics } from "../../../theme-compiler/pkg/lyrics_theme.js";
+import { default as init, compile_lyrics, complete_lyrics } from "@theme-compiler/lyrics_theme.js";
 
 interface Report {
   code: string;

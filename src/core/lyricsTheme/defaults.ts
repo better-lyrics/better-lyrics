@@ -1,4 +1,4 @@
-import { defaultTheme } from "../../../theme-compiler/pkg/defaultTheme";
+import { defaultTheme } from "@theme-compiler/defaultTheme";
 
 export const DEFAULT_THEME_FILE = "Default.rics";
 

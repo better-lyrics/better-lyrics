@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { parseThemeConfig } from "@braccato/core/themeSettings";
 import { compileWithDetails } from "rics";
-import { DEFAULT_THEME_FILE, compileForPlayback, editableTheme } from "../src/core/lyricsTheme/defaults";
-import { compileTheme } from "../src/core/lyricsTheme/compile";
-import { initSync } from "../theme-compiler/pkg/lyrics_theme.js";
+import { DEFAULT_THEME_FILE, compileForPlayback, editableTheme } from "@core/lyricsTheme/defaults";
+import { compileTheme } from "@core/lyricsTheme/compile";
+import { resolveSettings, sourceSync, instrumentalFilter } from "@core/lyricsTheme/state";
+import { initSync } from "@theme-compiler/lyrics_theme.js";
 import { readFileSync } from "node:fs";
 
 initSync({ module: readFileSync(new URL("../theme-compiler/pkg/lyrics_theme_bg.wasm", import.meta.url)) });
@@ -93,7 +94,6 @@ assert.equal(issues[1].report?.replacement, "wobble");
 const repeated = compileTheme("@lyrics { line { scale: 1; scale: 2; } }").errors[0].report;
 assert.equal(repeated?.related.length, 1);
 
-const { resolveSettings, sourceSync, instrumentalFilter } = await import("../src/core/lyricsTheme/state");
 const scoped = compileTheme(`
 @lyrics {
   word { long-wrap-threshold: 10; highlight { lead: 0.1; duration: 1.6; } }
@@ -126,8 +126,6 @@ assert.equal(paused.get("blyrics-disable-richsync"), "true");
 assert.equal(paused.get("blyrics-swipe-duration-ratio"), "1.6");
 assert.ok(!paused.has("blyrics-line-scroll-below-duration"));
 
-// The editor and playback share one default. The unedited theme bypasses
-// runtime compilation and uses only the standard keyframe animation path.
 const defaultTheme = readFileSync(new URL(`../public/css/themes/${DEFAULT_THEME_FILE}`, import.meta.url), "utf8");
 const starter = "/* Default, a theme for BetterLyrics by BetterLyrics undefined */\n/* Start with @lyrics ... */";
 const noCompile = async () => assert.fail("Default should be precompiled");
