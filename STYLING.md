@@ -206,6 +206,12 @@ Use page width to set type size. The renderer uses the last matching breakpoint,
 
 A line’s active color and `word { fill: …; }` control the same sung color. Pick one place to set it. Line opacity multiplies the alpha of the text color. If a line looks too faint, check both.
 
+### Gradient layers
+
+Use `panel { backdrop: linear-gradient(90deg, #0004, transparent 60%); }` for a wash across the scrollable content. For a glow behind the current line, try `line:active { backdrop: radial-gradient(ellipse at 25% 50%, #8cf4, transparent 75%); backdrop-opacity: 0.8; }`. The first layer appears on top. Both hosts accept up to four comma-separated gradients, each with two to eight colors. Use percentages for intermediate stops. Linear gradients run to the right or bottom. Ellipses accept an optional pair of percentage radii before `at`.
+
+In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds space above and below each row and extends it into the panel padding on both sides.
+
 ### HDR highlights
 
 Use `hdr-gain` to brighten sung text and glow independently on HDR displays. This example keeps the regular panel unchanged and adds brighter highlights in fullscreen.
