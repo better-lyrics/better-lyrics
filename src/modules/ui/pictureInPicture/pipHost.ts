@@ -1,4 +1,4 @@
-import { FOOTER_CLASS, PLAYER_TIME_EVENT } from "@constants";
+import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYER_TIME_EVENT } from "@constants";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
@@ -516,7 +516,7 @@ export function createPictureInPictureHost(
       }
       if (win !== activeWindow || syncFrame !== null) return;
       if (delay <= 0) requestSync();
-      else recheck = win.setTimeout(requestSync, Math.min(125, delay));
+      else recheck = win.setTimeout(requestSync, Math.min(LYRICS_HOST_RECHECK_MS, delay));
     });
   }
 

@@ -21,8 +21,6 @@ export function interpolate(snapshot: PlaybackSnapshot | null, nowWall: number):
   return Math.min(snapshot.durationS, Math.max(0, value));
 }
 
-// The lyrics clock may start before the player knows the duration. A snapshot from a
-// different window can also be a few milliseconds ahead of this one's wall clock.
 export function lyricTime(snapshot: PlaybackSnapshot, nowWall: number): number {
   const elapsedS = snapshot.isPlaying ? (Math.max(0, nowWall - snapshot.wallTime) * snapshot.playbackRate) / 1000 : 0;
   return Math.min(snapshot.currentTimeS + elapsedS, snapshot.durationS || Infinity);

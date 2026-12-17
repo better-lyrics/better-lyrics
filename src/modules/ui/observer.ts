@@ -1,6 +1,7 @@
 import {
   AUTO_SWITCH_ENABLED_LOG,
   FULLSCREEN_BUTTON_SELECTOR,
+  LYRICS_HOST_RECHECK_MS,
   LYRICS_TAB_CLICKED_LOG,
   LYRICS_WRAPPER_ID,
   PREFETCH_METADATA_WAIT_MS,
@@ -59,9 +60,6 @@ let hasInitializedAltHover = false;
 let hasInitializedLyrics = false;
 let metadataAbortController: AbortController | null = null;
 
-// Braccato advances each snapshot at display refresh. Only the host needs a periodic
-// recheck, for example when YouTube Music replaces the scroller or reveals the panel.
-const HOST_RECHECK_MS = 125;
 let recheck: number | undefined;
 
 function syncPlayback(): void {
@@ -75,7 +73,7 @@ function syncPlayback(): void {
   const playback = currentPlayback();
   const delay = karaoke ? tickKaraoke(playback) : Infinity;
   tickMainView(playback);
-  if (snapshot.isPlaying) recheck = window.setTimeout(syncPlayback, Math.min(HOST_RECHECK_MS, delay));
+  if (snapshot.isPlaying) recheck = window.setTimeout(syncPlayback, Math.min(LYRICS_HOST_RECHECK_MS, delay));
 }
 
 async function requestWakeLock(): Promise<void> {
