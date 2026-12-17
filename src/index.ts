@@ -47,7 +47,7 @@ import {
   publishPictureInPictureResources,
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles } from "@modules/ui/styleInjector";
-import { loadLyricsRenderer, prepareLyricFonts } from "@modules/ui/rendererWasm";
+import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { applyLoggingSetting } from "@modules/settings/settings";
 import { logCore, logError } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
@@ -86,7 +86,7 @@ async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): 
   await saveCacheInfo().catch(error => logError("Failed to save cache info:", error));
   listenForPopupMessages();
   lyricReloader();
-  initializeLyrics(prepareLyricFonts);
+  initializeLyrics();
   disableInertWhenFullscreen();
   setupAltHoverHandler();
   initProviders();

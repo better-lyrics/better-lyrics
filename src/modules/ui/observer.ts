@@ -372,7 +372,7 @@ function updatePrefetch(detail: PlayerDetails): void {
  * Initializes the main player time event listener.
  * Handles video changes, lyric injection, and player state updates.
  */
-export function initializeLyrics(prepareRenderer: () => void): void {
+export function initializeLyrics(): void {
   if (hasInitializedLyrics) {
     return;
   }
@@ -418,9 +418,6 @@ export function initializeLyrics(prepareRenderer: () => void): void {
         logCore("Lyrics switched: Still waiting for metadata ", detail.videoId);
         return;
       }
-      // Overlap native compilation with provider lookup. An idle tab
-      // that never plays music only pays for the small renderer.
-      prepareRenderer();
       logCore(SONG_SWITCHED_LOG, detail.videoId);
 
       AppState.queueLyricInjection = true;

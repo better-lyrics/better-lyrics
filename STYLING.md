@@ -74,7 +74,7 @@ Use top-level RICS variables such as `$accent` for reusable colors and CSS value
 
 ### How the renderer uses a theme
 
-The editor compiles the theme when you edit it. Braccato shapes text, chooses line breaks and draws the lyrics on a WebGPU canvas. During playback it samples the theme using the current song time, the position of the focused lines and any cues in the lyrics.
+The editor compiles the theme when you edit it. The browser shapes text and chooses line breaks. Braccato draws the lyrics on a WebGPU canvas. During playback it samples the theme using the current song time, the position of the focused lines and any cues in the lyrics.
 
 Choose a control based on **what should drive the change**.
 
@@ -212,9 +212,9 @@ The renderer uses a higher-bandwidth 16-bit canvas only when a gain exceeds `1`,
 
 ## Fonts and bidirectional text
 
-The main view can shape text in Rust with the packaged Satoshi variable font and load additional script fonts as needed. The browser handles layout when the song requires another font or script, including CJK and emoji. Both paths use the same theme and canvas renderer. Check your theme with the actual song in the main lyrics panel.
+The browser handles shaping, bidirectional layout, wrapping and font fallback. Include a fallback stack that covers the scripts in your lyrics. Braccato measures the text again when web fonts finish loading.
 
-For a custom font, put an unconditional `@import` first in the file, or use an upright `@font-face` above `@lyrics`. Use the same literal family name first in `font-family` in every state. Here is an example using an imported variable font.
+For a custom font, put an unconditional `@import` first in the file, or use an upright `@font-face` above `@lyrics`. Use the family name in `font-family` and include fallback fonts. Here is an example using an imported variable font.
 
 ```css
 @import url("https://fonts.googleapis.com/css2?family=Roboto+Flex:wght@100..900&display=swap");
@@ -229,9 +229,9 @@ For a custom font, put an unconditional `@import` first in the file, or use an u
 }
 ```
 
-The native font loader accepts stylesheet imports from `fonts.googleapis.com` and `api.fontshare.com`, and font files from `fonts.gstatic.com` and `cdn.fontshare.com`. Use absolute HTTPS URLs, a direct `url(…)` first in `src`, and WOFF2, TTF or OTF files. Downloads require CORS and cannot redirect. The loader selects matching Unicode subsets, up to four files of 4 MiB each. See [Material Pulse](public/css/themes/MaterialPulse.rics) for an inline `@font-face`.
+The browser downloads web fonts under the page’s stylesheet, font and cross-origin policies. If a request fails, the browser uses the next available face in the stack. See [Material Pulse](public/css/themes/MaterialPulse.rics) for an inline `@font-face`.
 
-**Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights can cost more during playback, especially with browser layout.
+**Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights redraw the affected line when its weight changes, which can cost more during playback.
 
 **Reading direction.** Use `align: start;` or `end` to follow the text direction. `left`, `right` and `center` are also available. The renderer keeps the logical timing of each part while arranging glyphs in visual order. A letter can be a cluster of several characters. Joining scripts keep connected shapes together, and mixed-direction words can skip letter effects. Use word motion for a movement that needs to read consistently across scripts.
 

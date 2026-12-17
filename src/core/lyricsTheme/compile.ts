@@ -19,7 +19,7 @@ interface Lowered {
 let ready: Promise<unknown> | undefined;
 export async function prepareTheme(source: string) {
   if (!source.includes("@lyrics")) return;
-  ready ??= init({ module_or_path: chrome.runtime.getURL("native/theme.wasm") }).catch(error => {
+  ready ??= init({ module_or_path: chrome.runtime.getURL("wasm/theme.wasm") }).catch(error => {
     ready = undefined;
     throw error;
   });
