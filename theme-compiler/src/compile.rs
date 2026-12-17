@@ -325,7 +325,7 @@ impl Style {
             } else {
                 for effect in LINE_EFFECTS {
                     let kind = match *effect {
-                        "opacity" => "opacity",
+                        "opacity" | "scale" => *effect,
                         "brightness" | "saturate" | "blur" => "filter",
                         _ => "",
                     };

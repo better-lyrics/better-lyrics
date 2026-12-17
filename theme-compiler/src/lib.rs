@@ -213,6 +213,31 @@ mod tests {
     }
 
     #[test]
+    fn scale_timing_overrides_focus_defaults_in_either_order() {
+        let defaults = "step: 1s; easing: ease-out;";
+        let scale = "scale-step: duration 0.25 400ms; scale-easing: ease-in;";
+        for side in ["before", "after"] {
+            for (first, second) in [(scale, defaults), (defaults, scale)] {
+                let theme = compile(&format!(
+                    "@lyrics {{ line {{ focus {{ {side} {{ {first} {second} }} }} }} }}"
+                ));
+                assert!(theme.errors.is_empty());
+                let values = &theme.rules[0].values;
+                for (effect, step, easing) in [
+                    ("scale", "duration 0.25 400ms", "ease-in"),
+                    ("opacity", "1s", "ease-out"),
+                    ("blur", "1s", "ease-out"),
+                    ("scale-x", "1s", "ease-out"),
+                ] {
+                    let prefix = format!("--blyrics-line-{effect}-{side}");
+                    assert_eq!(values[&format!("{prefix}-step")], step);
+                    assert_eq!(values[&format!("{prefix}-easing")], easing);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn singer_styles_and_independent_timing() {
         let theme=compile("@lyrics { singer(v2) { align: right; active-color: red; } line { focus { before { filter-step: duration 0.5 400ms; step: 500ms; opacity-easing: ease-in; } } } }");
         assert!(theme.errors.is_empty());
