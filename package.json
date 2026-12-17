@@ -72,9 +72,9 @@
         "@types/sortablejs": "^1.15.9",
         "@typescript/lib-dom": "npm:@types/web@^0.0.280",
         "extension": "^4.1.32",
-        "jsdom": "^31.2.0",
+        "jsdom": "^31.3.0",
         "knip": "^5.88.1",
-        "tsx": "^4.23.15",
+        "tsx": "^4.23.16",
         "typescript": "^6.0.3"
     }
 }
