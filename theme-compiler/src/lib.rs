@@ -379,6 +379,34 @@ mod tests {
     }
 
     #[test]
+    fn album_palette_is_available_for_long_glow_and_empty_panel_colors() {
+        let result = compile(
+            "@lyrics {
+                panel { message-color: album.primary; icon-color: album.primary; }
+                word { glow { long-color: album.primary; } }
+            }",
+        );
+        assert!(result.errors.is_empty());
+        assert_eq!(
+            result.blocks[0]
+                .css
+                .matches("var(--blyrics-album-primary,")
+                .count(),
+            3
+        );
+        for prefix in [
+            "@lyrics { panel { message-color: ",
+            "@lyrics { panel { icon-color: ",
+            "@lyrics { word { glow { long-color: ",
+        ] {
+            assert!(
+                completions(prefix, "").contains(&"album.primary"),
+                "{prefix}"
+            );
+        }
+    }
+
+    #[test]
     fn incomplete_syntax_keeps_completion_context() {
         assert!(
             completions("@lyrics { when playing { word { pulse { sco", "sco").contains(&"scope")

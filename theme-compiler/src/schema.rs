@@ -10,7 +10,14 @@ use Output::*;
 pub fn accepts_color(name: &str) -> bool {
     matches!(
         name,
-        "color" | "active-color" | "fill" | "background" | "border-color"
+        "color"
+            | "active-color"
+            | "long-color"
+            | "message-color"
+            | "icon-color"
+            | "fill"
+            | "background"
+            | "border-color"
     )
 }
 
