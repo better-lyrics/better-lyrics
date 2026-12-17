@@ -26,6 +26,26 @@ export function lyricTime(snapshot: PlaybackSnapshot, nowWall: number): number {
   return Math.min(snapshot.currentTimeS + elapsedS, snapshot.durationS || Infinity);
 }
 
+/** How long a quantized playhead and both time labels will keep their current values. */
+export function nextPaintDelay(
+  currentS: number,
+  durationS: number,
+  playbackRate: number,
+  steps: number,
+  remaining: boolean
+): number {
+  if (!(playbackRate > 0 && currentS < durationS && steps > 0)) return Infinity;
+  const position = Math.round((currentS / durationS) * steps);
+  const nextStep = ((position + 0.5) / steps) * durationS;
+  const left = durationS - currentS;
+  const until = Math.min(
+    nextStep - currentS,
+    Math.floor(currentS) + 1 - currentS,
+    remaining ? left - Math.floor(left) : Infinity
+  );
+  return (1000 * until) / playbackRate;
+}
+
 export function pctFromClientX(rectLeft: number, rectWidth: number, clientX: number): number {
   if (rectWidth <= 0) return 0;
   return clamp01((clientX - rectLeft) / rectWidth);

@@ -4,6 +4,7 @@ import {
   easeOutCubic,
   interpolate,
   lyricTime,
+  nextPaintDelay,
   pctFromClientX,
   type PlaybackSnapshot,
 } from "@modules/ui/playerControls/playhead";
@@ -28,6 +29,14 @@ assert.equal(lyricTime(base, 995), 84, "clock skew does not rewind the lyric");
 assert.equal(lyricTime({ ...base, playbackRate: 1.5 }, 3000), 87);
 assert.equal(lyricTime({ ...base, isPlaying: false }, 3000), 84);
 assert.equal(lyricTime(base, 999000), 222);
+
+assert.equal(nextPaintDelay(10, 100, 2, 200, false), 125, "wake at the next half step");
+assert.equal(nextPaintDelay(10.75, 100, 1, 1, false), 250, "elapsed label can change first");
+assert.equal(nextPaintDelay(10.5, 100.625, 1, 1, true), 125, "remaining label can change first");
+assert.equal(nextPaintDelay(10, 100, 1, 10, true), 0, "remaining changes immediately after a whole second");
+assert.equal(nextPaintDelay(100, 100, 1, 20, false), Infinity);
+assert.equal(nextPaintDelay(0, 0, 1, 20, false), Infinity);
+assert.equal(nextPaintDelay(1, 100, 0, 20, false), Infinity);
 
 assert.equal(easeOutCubic(0), 0, "ease starts at 0");
 assert.equal(easeOutCubic(1), 1, "ease ends at 1");

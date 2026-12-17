@@ -170,8 +170,16 @@ export function toggleMute(doc: Document): void {
 export function observeVolume(doc: Document, onChange: () => void): () => void {
   const playerBar = getPlayerBar(doc);
   if (!playerBar) return () => {};
-  const observer = new MutationObserver(onChange);
-  observer.observe(playerBar, { subtree: true, childList: true, attributes: true, attributeFilter: ["value"] });
+  // The seek slider shares the player bar with volume. Its playhead changes
+  // frequently, but only replacing a control or changing a volume attribute
+  // needs a new read of the level and localized button labels.
+  const controls = `${VOLUME_SLIDER}, ${MUTE_BUTTON}`;
+  const observer = new MutationObserver(records => {
+    if (records.some(record => record.type === "childList" || (record.target as Element).matches(controls))) {
+      onChange();
+    }
+  });
+  observer.observe(playerBar, { subtree: true, childList: true, attributeFilter: ["value", "aria-label"] });
   return () => observer.disconnect();
 }
 
