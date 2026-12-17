@@ -1,9 +1,10 @@
-import { PROGRESS_PAINT_STEPS_PER_DEVICE_PX } from "@constants";
+import { PROGRESS_FRAME_CUTOFF_MS, PROGRESS_PAINT_STEPS_PER_DEVICE_PX, PROGRESS_WAKE_LEAD_MS } from "@constants";
 import { measureWidth, observeLayoutWidth } from "@modules/ui/layout/layoutWidth";
 import {
   clamp01,
   easeOutCubic,
   interpolate,
+  isPlayheadJump,
   nextPaintDelay,
   pctFromClientX,
   type PlaybackSnapshot,
@@ -29,7 +30,6 @@ export interface ProgressBarHandle {
 const GLIDE_MS = 260;
 const SEEK_LATCH_TOLERANCE_S = 1;
 const SEEK_LATCH_TIMEOUT_MS = 2000;
-const JUMP_GLIDE_THRESHOLD_S = 0.75;
 
 export function createProgressBar(options: ProgressBarOptions): ProgressBarHandle {
   const { doc, getSnapshot, onSeek, initialEndMode, onEndModeChange } = options;
@@ -78,6 +78,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   let frame: number | null = null;
   let running = false;
   let wake: number | undefined;
+  let previousLive: PlaybackSnapshot | null = null;
 
   const barWidthObservation = observeLayoutWidth(
     () => bar,
@@ -128,8 +129,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     return barWidth / step;
   };
 
-  const liveTarget = (snapshot: PlaybackSnapshot | null, now: number): number => {
-    const live = interpolate(snapshot, win.Date.now());
+  const liveTarget = (snapshot: PlaybackSnapshot | null, now: number, nowWall: number): number => {
+    const live = interpolate(snapshot, nowWall);
     if (pendingSeekS === null) return live;
     if (Math.abs(live - pendingSeekS) < SEEK_LATCH_TOLERANCE_S || now - pendingSeekWall > SEEK_LATCH_TIMEOUT_MS) {
       pendingSeekS = null;
@@ -138,8 +139,6 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     return pendingSeekS;
   };
 
-  // A visible but paused player has no moving playhead. A new snapshot, resize or
-  // pointer input wakes it. A pending seek stays live until acknowledged or timed out.
   function refresh(): void {
     if (!running || frame !== null) return;
     if (wake !== undefined) {
@@ -154,9 +153,10 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     const snapshot = getSnapshot();
     const durationS = snapshot?.durationS ?? 0;
     const now = win.performance.now();
+    const nowWall = win.Date.now();
 
     if (gliding) {
-      const target = glideTracksLive ? liveTarget(snapshot, now) : glideTarget;
+      const target = glideTracksLive ? liveTarget(snapshot, now, nowWall) : glideTarget;
       const k = clamp01((now - glideStart) / GLIDE_MS);
       displayedS = glideFrom + (target - glideFrom) * easeOutCubic(k);
       if (k >= 1) {
@@ -166,8 +166,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     } else if (dragging) {
       displayedS = scrubValue;
     } else {
-      const target = liveTarget(snapshot, now);
-      if (displayedS === null || Math.abs(target - displayedS) <= JUMP_GLIDE_THRESHOLD_S) {
+      const target = liveTarget(snapshot, now, nowWall);
+      if (displayedS === null || !isPlayheadJump(displayedS, target, previousLive, nowWall)) {
         displayedS = target;
       } else {
         gliding = true;
@@ -177,6 +177,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
       }
     }
 
+    previousLive = gliding || dragging || pendingSeekS !== null ? null : snapshot;
     const steps = paint(displayedS, durationS);
     if (gliding || pendingSeekS !== null) {
       refresh();
@@ -188,9 +189,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
         steps,
         endTime.dataset.mode === "remaining"
       );
-      // Wake a frame early. On a wide bar or during fast playback every frame can matter.
-      if (delay <= 34) refresh();
-      else if (Number.isFinite(delay)) wake = win.setTimeout(refresh, delay - 18);
+      if (delay <= PROGRESS_FRAME_CUTOFF_MS) refresh();
+      else if (Number.isFinite(delay)) wake = win.setTimeout(refresh, delay - PROGRESS_WAKE_LEAD_MS);
     }
   }
 
@@ -210,6 +210,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     frame = null;
     gliding = false;
     displayedS = null;
+    previousLive = null;
   };
 
   const onPointerDown = (event: PointerEvent): void => {

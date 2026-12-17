@@ -1,3 +1,5 @@
+import { PROGRESS_JUMP_GLIDE_THRESHOLD_S } from "@constants";
+
 export interface PlaybackSnapshot {
   currentTimeS: number;
   durationS: number;
@@ -26,7 +28,18 @@ export function lyricTime(snapshot: PlaybackSnapshot, nowWall: number): number {
   return Math.min(snapshot.currentTimeS + elapsedS, snapshot.durationS || Infinity);
 }
 
-/** How long a quantized playhead and both time labels will keep their current values. */
+export function isPlayheadJump(
+  displayedS: number,
+  targetS: number,
+  previousLive: PlaybackSnapshot | null,
+  nowWall: number
+): boolean {
+  if (Math.abs(targetS - displayedS) <= PROGRESS_JUMP_GLIDE_THRESHOLD_S) return false;
+  return (
+    !previousLive?.isPlaying || Math.abs(targetS - interpolate(previousLive, nowWall)) > PROGRESS_JUMP_GLIDE_THRESHOLD_S
+  );
+}
+
 export function nextPaintDelay(
   currentS: number,
   durationS: number,

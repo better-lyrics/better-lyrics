@@ -3,6 +3,7 @@ import {
   clamp01,
   easeOutCubic,
   interpolate,
+  isPlayheadJump,
   lyricTime,
   nextPaintDelay,
   pctFromClientX,
@@ -37,6 +38,16 @@ assert.equal(nextPaintDelay(10, 100, 1, 10, true), 0, "remaining changes immedia
 assert.equal(nextPaintDelay(100, 100, 1, 20, false), Infinity);
 assert.equal(nextPaintDelay(0, 0, 1, 20, false), Infinity);
 assert.equal(nextPaintDelay(1, 100, 0, 20, false), Infinity);
+
+const longTrack = { ...base, currentTimeS: 10, durationS: 3600 };
+const sleepMs = nextPaintDelay(10, 3600, 1, 400, false);
+assert.equal(sleepMs, 1000);
+assert.equal(isPlayheadJump(10, 11, longTrack, longTrack.wallTime + sleepMs), false, "normal playback after sleep");
+assert.equal(isPlayheadJump(10, 11, { ...longTrack, playbackRate: 2 }, longTrack.wallTime + 500), false);
+assert.equal(isPlayheadJump(10, 14, longTrack, longTrack.wallTime + sleepMs), true, "forward seek while asleep");
+assert.equal(isPlayheadJump(10, 8, longTrack, longTrack.wallTime + sleepMs), true, "backward seek while asleep");
+assert.equal(isPlayheadJump(10, 11, { ...longTrack, isPlaying: false }, longTrack.wallTime + sleepMs), true);
+assert.equal(isPlayheadJump(10, 11, null, longTrack.wallTime + sleepMs), true);
 
 assert.equal(easeOutCubic(0), 0, "ease starts at 0");
 assert.equal(easeOutCubic(1), 1, "ease ends at 1");
