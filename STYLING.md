@@ -673,6 +673,10 @@ Both secondary rows support `font-family` and unitless `line-height`. Use `trans
 
 Both `translation` and `romanization` accept `display`, `opacity`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color` and `active-color`. Romanization also accepts `background`. Use `display: none;` to hide a row. These sections style content supplied by the song and enabled in the listener’s settings.
 
+Use `instrumental { blank-icon: "♫"; blank-line-height: 1.5; }` to include a note on empty lyric rows. For a pulsing glyph set `pulse-from-opacity`, `pulse-opacity`, `pulse-origin: bottom`, `pulse-glow-color` and `pulse-glow-radius`. The glow follows the pulse in playback time.
+
+Inside `instrumental { ring { … } }` set `arc-color` and `track-color` independently. The ring uses a 24-unit square. Set `stroke-width` (0.1–2.5) for the arc and `gap` (0–20) between the arc and track. Use `margin-block` in px or rem for vertical spacing. Set `reverse: true` to reverse wave travel. After `delay`, progress runs over the instrumental duration multiplied by `duration-scale` minus `trim`. Seeking uses the same playback clock.
+
 For `instrumental`, choose `icon: note;`, `dots`, `ring` or a quoted string such as `"♫"`. Set `font-size`, `line-height`, `gap`, `color` and `idle-opacity` for its resting appearance. Use `pulse-scale`, `pulse-opacity` and `pulse-duration` for the beat. The `ring` block sets `wave-duration`, `lobes` (1–12) and `amplitude` (0–1.1).
 
 Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades from `opacity` to `focused-opacity` over `fade-duration` when the credits take focus.

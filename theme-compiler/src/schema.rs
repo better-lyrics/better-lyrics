@@ -12,6 +12,9 @@ pub fn accepts_color(name: &str) -> bool {
         name,
         "color"
             | "active-color"
+            | "arc-color"
+            | "track-color"
+            | "pulse-glow-color"
             | "long-color"
             | "message-color"
             | "icon-color"
@@ -408,9 +411,36 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("font-size", Variable("instrumental-font-size")),
             ("gap", Variable("instrumental-padding")),
             ("color", Variable("instrumental-lyric-inactive-color")),
+            (
+                "pulse-from-opacity",
+                Variable("instrumental-pulse-from-opacity"),
+            ),
+            ("pulse-origin", Variable("instrumental-pulse-origin")),
+            (
+                "pulse-glow-color",
+                Variable("instrumental-pulse-glow-color"),
+            ),
+            (
+                "pulse-glow-radius",
+                Variable("instrumental-pulse-glow-radius"),
+            ),
+            ("blank-icon", Variable("instrumental-blank-icon")),
+            (
+                "blank-line-height",
+                Variable("instrumental-blank-line-height"),
+            ),
             ("ring", Nested),
         ],
         "instrumental ring" => &[
+            ("arc-color", Variable("ring-arc-color")),
+            ("track-color", Variable("ring-track-color")),
+            ("gap", Variable("ring-gap")),
+            ("stroke-width", Variable("ring-stroke-width")),
+            ("reverse", Variable("ring-reverse")),
+            ("delay", Variable("ring-delay")),
+            ("trim", Variable("ring-trim")),
+            ("duration-scale", Variable("ring-duration-scale")),
+            ("margin-block", Variable("ring-margin-block")),
             ("wave-duration", Variable("ring-wave-duration")),
             ("lobes", Variable("ring-lobes")),
             ("amplitude", Variable("ring-amplitude")),
