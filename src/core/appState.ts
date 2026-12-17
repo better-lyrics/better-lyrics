@@ -8,6 +8,7 @@ import type { UnisonData } from "@modules/lyrics/providers/unison";
 import { flushLoader } from "@modules/ui/dom";
 import { clearSongCache } from "@core/storage";
 import { logError } from "@core/logger";
+import type { PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
 
 export interface PlayerDetails {
@@ -73,7 +74,7 @@ interface AppStateType {
   currentUnisonData: UnisonData | null;
   isPictureInPictureOpen: boolean;
   endTimeMode: "total" | "remaining";
-  playbackRate: number;
+  playbackSnapshot: PlaybackSnapshot | null;
   isKaraokeEnabled: boolean;
 }
 
@@ -122,7 +123,7 @@ export const AppState: AppStateType = {
   currentUnisonData: null,
   isPictureInPictureOpen: false,
   endTimeMode: "total",
-  playbackRate: 1,
+  playbackSnapshot: null,
   ...KARAOKE_DEFAULTS,
 };
 
