@@ -308,7 +308,6 @@ export function createPictureInPictureHost(
       return;
     }
 
-    const payload = lyricsPayload;
     const videoId = view.videoId;
     const mount = view.prepareLyricsMount(animate);
     const mountLyrics = (): void => {
@@ -322,6 +321,9 @@ export function createPictureInPictureHost(
         return;
       }
       // The container the copy hung off is about to go, so the next sync makes a fresh one.
+      // A translation can arrive between scheduling the transition and mounting it.
+      // A different song cancels this build, but the same lines can have newer metadata.
+      const payload = lyricsPayload;
       clonedFooterSource = null;
       renderer.setLyrics([...lines], {
         mount,

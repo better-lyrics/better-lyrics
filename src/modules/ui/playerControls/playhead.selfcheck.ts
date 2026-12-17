@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { clamp01, easeOutCubic, interpolate, pctFromClientX, type PlaybackSnapshot } from "./playhead";
+import { clamp01, easeOutCubic, interpolate, lyricTime, pctFromClientX, type PlaybackSnapshot } from "./playhead";
 
 const base: PlaybackSnapshot = {
   currentTimeS: 84,
@@ -15,6 +15,12 @@ assert.equal(interpolate(base, 3000), 86, "playing advances by elapsed wall seco
 assert.equal(interpolate({ ...base, isPlaying: false }, 9000), 84, "paused does not advance");
 assert.equal(interpolate({ ...base, playbackRate: 2 }, 2000), 86, "advance scales by playbackRate");
 assert.equal(interpolate({ ...base, currentTimeS: 221 }, 61000), 222, "interpolation clamps to duration");
+
+assert.equal(lyricTime({ ...base, durationS: 0 }, 3000), 86, "lyrics advance with unknown duration");
+assert.equal(lyricTime(base, 995), 84, "clock skew does not rewind the lyric");
+assert.equal(lyricTime({ ...base, playbackRate: 1.5 }, 3000), 87);
+assert.equal(lyricTime({ ...base, isPlaying: false }, 3000), 84);
+assert.equal(lyricTime(base, 999000), 222);
 
 assert.equal(easeOutCubic(0), 0, "ease starts at 0");
 assert.equal(easeOutCubic(1), 1, "ease ends at 1");
