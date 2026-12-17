@@ -33,7 +33,6 @@ import { logCore } from "@core/logger";
 let wasmDataUrl: string | null = null;
 let loadFailed = false;
 
-/** Synchronous initialization for Firefox's page-world bridge. */
 export function provideRendererWasm(dataUrl: string): void {
   wasmDataUrl ??= dataUrl;
   ensureLoaded();
@@ -53,7 +52,6 @@ function ensureLoaded(): boolean {
     loadSync(decodeDataUrl(wasmDataUrl));
     return true;
   } catch (error) {
-    // A policy that forbids WebAssembly.
     loadFailed = true;
     logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
     return false;
@@ -73,7 +71,6 @@ function hardwareAccelerationHint(): string {
   }
 }
 
-/** Shown when WebGPU is unavailable or the browser cannot provide a device. */
 function createUnavailableView(doc: Document, mount?: HTMLElement): LyricsRenderer {
   let container: HTMLElement | null = null;
   return {
@@ -127,13 +124,6 @@ export function refreshThemeFullscreen() {
 
 // -- The view --------------------------
 
-/**
- * A lyrics view drawn by Braccato, with a message when WebGPU is unavailable.
- *
- * The renderer's `lines` are records over its own song: they carry what this extension reads and
- * writes (`lyricElement`, `time`, `duration`, `parts`), which is why they are handed out as
- * `LineData`.
- */
 export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer {
   let active: LyricsRenderer | null = null;
   let themeCss = "";
@@ -141,45 +131,48 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
   let scoped = false;
   let scopesPlayback = false;
   let scopesSync = false;
+  let scopesFullscreen = false;
   const state: ThemeState = { sync: "none", playing: false, fullscreen: false };
 
-  function updateSettings() {
+  function updateSettings(): void {
     const css = scoped ? resolveSettings(themeCss, state) : themeCss;
-    if (applied === css) return false;
-    const changed = active?.setTheme(css) ?? false;
+    if (applied === css) return;
+    active?.setTheme(css);
     applied = css;
-    return changed;
+  }
+
+  function clearAttributes() {
+    if (!mount) return;
+    delete mount.dataset.lyricsSourceSync;
+    delete mount.dataset.lyricsPlaying;
+    delete mount.dataset.lyricsFullscreen;
+    delete mount.dataset.lyricsStage;
   }
 
   function updateAttributes() {
-    const container = active?.container;
-    if (!container) return;
-    let changed = false;
-    const playing = scopesPlayback && state.playing;
-    if (container.hasAttribute("data-lyrics-playing") !== playing) {
-      container.toggleAttribute("data-lyrics-playing", playing);
-      changed = true;
-    }
-    const sync = scopesSync ? state.sync : undefined;
-    if (container.dataset.lyricsSourceSync !== sync) {
-      if (sync === undefined) delete container.dataset.lyricsSourceSync;
-      else container.dataset.lyricsSourceSync = sync;
-      changed = true;
-    }
-    if (changed) active?.relayout();
+    if (!mount || !active?.container) return;
+    mount.toggleAttribute("data-lyrics-playing", scopesPlayback && state.playing);
+    mount.toggleAttribute("data-lyrics-fullscreen", scopesFullscreen && state.fullscreen);
+    mount.toggleAttribute("data-lyrics-stage", options.layout === "stage");
+    if (!scopesSync) delete mount.dataset.lyricsSourceSync;
+    else if (mount.dataset.lyricsSourceSync !== state.sync) mount.dataset.lyricsSourceSync = state.sync;
   }
 
   function playback(playing: boolean) {
     if (state.playing === playing) return;
     state.playing = playing;
     if (scoped) updateSettings();
-    if (scopesPlayback) updateAttributes();
+    if (scopesPlayback) {
+      updateAttributes();
+      active?.relayout();
+    }
   }
 
   function refreshFullscreen() {
     const next = fullscreen(options.document);
     if (next === state.fullscreen) return;
     state.fullscreen = next;
+    updateAttributes();
     if (scoped) updateSettings();
     active?.relayout();
   }
@@ -201,8 +194,6 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
   function onRendererError(event: Event) {
     const detail = (event as CustomEvent).detail;
     if (event.target !== mount || detail?.phase !== "gpu") return;
-    // Adapter and device requests finish asynchronously. Let the renderer
-    // return from its frame callback before freeing its Wasm closures.
     const failed = active?.renderer;
     const failedMount = mount;
     queueMicrotask(() => {
@@ -219,32 +210,34 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
   return {
     setLyrics(lyrics, lyricsOptions) {
       state.sync = sourceSync(lyrics);
-      if (scoped) {
-        state.fullscreen = fullscreen(options.document);
-        updateSettings();
-      }
+      if (scoped || scopesFullscreen) state.fullscreen = fullscreen(options.document);
+      if (scoped) updateSettings();
       const view = current();
       const next = lyricsOptions?.mount ?? mount;
-      if (mount !== next) mount?.removeEventListener("braccato:error", onRendererError);
+      if (mount !== next) {
+        clearAttributes();
+        mount?.removeEventListener("braccato:error", onRendererError);
+      }
       mount = next;
       view.setLyrics(lyrics, lyricsOptions);
       if (view.renderer) mount?.addEventListener("braccato:error", onRendererError);
-      if (scopesPlayback || scopesSync) updateAttributes();
+      updateAttributes();
     },
     setTheme(css) {
       themeCss = css;
       scoped = css.includes("/* @lyrics-if ");
       scopesPlayback = css.includes("[data-lyrics-playing]");
       scopesSync = css.includes("[data-lyrics-source-sync");
-      if (scoped || css.includes("[player-fullscreened]")) {
+      scopesFullscreen = css.includes("[data-lyrics-fullscreen]");
+      if (scoped || scopesFullscreen || css.includes("[player-fullscreened]")) {
         state.fullscreen = fullscreen(options.document);
         fullscreenViews.add(refreshFullscreen);
       } else {
         fullscreenViews.delete(refreshFullscreen);
       }
       updateAttributes();
-      const changed = updateSettings();
-      return setThemeSettings(parseThemeConfig(css)) || changed;
+      updateSettings();
+      return setThemeSettings(parseThemeConfig(css));
     },
     setLanguage: language => active?.setLanguage(language),
     tick(currentTimeS, tickOptions) {
@@ -254,10 +247,12 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
     relayout: measureLines => active?.relayout(measureLines),
     clear() {
       state.sync = "none";
+      clearAttributes();
       active?.clear();
     },
     destroy() {
       fullscreenViews.delete(refreshFullscreen);
+      clearAttributes();
       mount?.removeEventListener("braccato:error", onRendererError);
       active?.destroy();
     },

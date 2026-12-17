@@ -32,7 +32,7 @@ import {
 } from "@codemirror/view";
 import { materialDark } from "@fsegurai/codemirror-theme-material-dark";
 import { colorHighlighter, colorHighlighterStyles, ricsLanguage } from "codemirror-lang-rics";
-import { themeLinter, themeCompletions } from "../features/compiler";
+import { themeLinter, themeCompletions } from "@/options/editor/features/compiler";
 import { rainbowBrackets } from "../features/syntax";
 import { onChange } from "../features/themes";
 import { editorStateManager } from "@/options/editor/core/state";

@@ -61,6 +61,7 @@ async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): 
   applyLoggingSetting();
   await Promise.all([injectHeadTags(), rendererReady]);
   if (isDisposed()) return;
+  document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
   observeThemeSong();
   await loadLocaleOverride();
   if (isDisposed()) return;

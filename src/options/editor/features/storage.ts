@@ -5,7 +5,7 @@ import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, loadChunkedSty
 import { setActiveStoreTheme } from "@/options/store/themeStoreManager";
 import type { InstalledStoreTheme } from "@/options/store/types";
 import { editorStateManager } from "../core/state";
-import { compileEditorTheme } from "./compiler";
+import { compileEditorTheme } from "@/options/editor/features/compiler";
 import { setThemeName, showThemeName, themeSourceToEditorSource } from "./themes";
 import { t } from "@core/i18n";
 import { errorEditor, logEditor, warnEditor } from "@core/logger";

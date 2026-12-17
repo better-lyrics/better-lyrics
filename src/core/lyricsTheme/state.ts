@@ -7,7 +7,6 @@ export interface ThemeState {
   fullscreen: boolean;
 }
 
-// Match the timing of the input, even when the matching rule disables rich sync.
 export function sourceSync(lyrics: readonly Lyric[]): LyricSyncType {
   if (lyrics.some(line => !line.isInstrumental && line.parts?.some(part => part.durationMs !== 0))) return "richsync";
   return lyrics.some(line => line.startTimeMs !== 0) ? "synced" : "none";
@@ -19,8 +18,6 @@ export function fullscreen(doc: Document): boolean {
 
 const conditional = /(\/\* @lyrics-if ([a-z ]+); )(?:blyrics-)?([a-z-]+)(?= = )/g;
 
-// Each renderer reads its own copy of the comments, including a PiP view
-// mirroring a sheet already resolved for the opener. Always recheck the guard.
 export function resolveSettings(css: string, state: ThemeState): string {
   if (!css.includes("/* @lyrics-if ")) return css;
   const active = new Set([
@@ -34,8 +31,6 @@ export function resolveSettings(css: string, state: ThemeState): string {
   });
 }
 
-// Instrumental-only filtering runs before a renderer exists. Providers may
-// disagree about timing, so evaluate the filter against each candidate.
 export function instrumentalFilter(css: string, playing: boolean, full: boolean): Set<LyricSyncType> {
   const hidden = new Set<LyricSyncType>();
   if (css.includes("hide-instrumental-only")) {

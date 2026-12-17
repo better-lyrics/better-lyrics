@@ -79,43 +79,30 @@ impl Scope {
         terms.join(" ")
     }
 
-    // Zero-specificity qualifiers let source order decide between matching states.
     pub fn selector(&self, selector: &str) -> String {
-        let mut out = String::new();
-        if let Some(full) = self.fullscreen {
-            let condition =
-                ":is(:fullscreen, :has(ytmusic-app-layout[player-fullscreened]:not([blyrics-dfs]), :fullscreen))";
-            let condition = if full {
-                condition.into()
-            } else {
-                format!(":not({condition})")
-            };
-            out += &format!(":where(:root{condition}) ");
+        if !self.scoped() {
+            return selector.to_owned();
         }
         let mut filter = String::new();
         if let Some(sync) = &self.sync {
-            filter += &format!(
-                r#":is([data-lyrics-source-sync="{sync}"],[data-sync="{sync}"]:not([data-lyrics-source-sync]))"#
-            );
+            filter += &format!(r#"[data-lyrics-source-sync="{sync}"]"#);
         }
-        if let Some(playing) = self.playing {
-            filter += if playing {
-                "[data-lyrics-playing]"
-            } else {
-                ":not([data-lyrics-playing])"
-            };
+        for (state, attr) in [
+            (self.playing, "data-lyrics-playing"),
+            (self.fullscreen, "data-lyrics-fullscreen"),
+        ] {
+            if let Some(enabled) = state {
+                if enabled {
+                    filter += &format!("[{attr}]");
+                } else {
+                    filter += &format!(":not([{attr}])");
+                }
+            }
         }
-        if filter.is_empty() {
-            out += selector
-        } else if selector == ".brs-host" {
-            out += &format!(".brs-host:where(:has(.blyrics-container{filter}))")
+        if selector == ".brs-host" {
+            format!(".brs-host:where({filter})")
         } else {
-            out += &selector.replacen(
-                ".blyrics-container",
-                &format!(".blyrics-container:where({filter})"),
-                1,
-            )
+            format!(":where(.brs-host{filter}) > {selector}")
         }
-        out
     }
 }

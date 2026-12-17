@@ -10,14 +10,13 @@ import {
 } from "@core/storage";
 import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
-import { mainView } from "./mainLyricsView";
+import { mainView } from "@modules/ui/mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import { logCore, logError } from "@core/logger";
 import { compileForPlayback } from "@core/lyricsTheme/defaults";
 
 let hasSubscribedToStyles = false;
 
-// A cold compiler load can finish after the user has picked another theme.
 let revision = 0;
 
 export async function applyThemeSource(source: string): Promise<void> {
@@ -34,8 +33,6 @@ export async function applyThemeSource(source: string): Promise<void> {
  */
 function applyCustomStyles(css: string | null): void {
   if (css === null) return;
-  // Browse pages can be open long before the first song. Braccato reuses this
-  // style element and takes over updates once the main renderer is mounted.
   if (!mainView.renderer) {
     let style = document.getElementById(CUSTOM_THEME_STYLE_ID);
     if (!style) {

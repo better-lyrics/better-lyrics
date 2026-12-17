@@ -30,7 +30,7 @@ pub fn compile(source: &str) -> Compiled {
     match parser::parse(source, false) {
         Ok(doc) => {
             for block in doc.blocks {
-                let css = compiler.block(&block, &scope::Scope::default(), None);
+                let css = compiler.block(&block, &scope::Scope::default(), None, &[]);
                 bytes += css.len();
                 if bytes > 1_048_576 {
                     compiler.issues.push(error(
@@ -162,6 +162,48 @@ mod tests {
             ));
             assert!(!invalid.errors.is_empty(), "{value}");
         }
+    }
+
+    #[test]
+    fn scoped_effects_keep_the_other_endpoint_from_the_nearest_parent() {
+        let theme = compile(
+            "@lyrics {
+            when paused {
+                line:active { opacity: 0.8; }
+                when fullscreen {
+                    line { opacity: 0.2; }
+                    when synced { line:active { opacity: 0.6; } }
+                }
+            }
+            line { opacity: 0.4; }
+            when playing { line:active { opacity: 0.9; } }
+        }",
+        );
+        assert!(theme.errors.is_empty());
+        let css = &theme.blocks[0].css;
+        for pair in ["0.8 0.4", "0.8 0.2", "0.6 0.2", "0.9 0.4"] {
+            assert!(
+                css.contains(&format!("--blyrics-line-opacity: {pair};")),
+                "{css}"
+            );
+        }
+    }
+
+    #[test]
+    fn state_selectors_use_the_host_without_adding_specificity() {
+        let theme = compile(
+            "@lyrics { when fullscreen and playing {
+            panel { padding: 1rem; }
+            line { opacity: 0.4; }
+        } }",
+        );
+        assert!(theme.errors.is_empty());
+        let css = &theme.blocks[0].css;
+        assert!(css.contains(".brs-host:where([data-lyrics-playing][data-lyrics-fullscreen])"));
+        assert!(css.contains(
+            ":where(.brs-host[data-lyrics-playing][data-lyrics-fullscreen]) > .blyrics-container"
+        ));
+        assert!(!css.contains(":has("));
     }
 
     #[test]

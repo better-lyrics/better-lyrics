@@ -146,7 +146,7 @@ impl Style {
         Ok(())
     }
 
-    fn focus(&mut self, root: &Block, path: &str, f: &Field) -> Result<()> {
+    fn focus(&mut self, roots: &[&Block], path: &str, f: &Field) -> Result<()> {
         let name = f.name.as_str();
         let side = if path.ends_with(" before") {
             "-before"
@@ -165,8 +165,17 @@ impl Style {
                 }
             )
         };
-        let resting = root.child("line").and_then(|b| b.value(name));
-        let active = root.child("line:active").and_then(|b| b.value(name));
+        let lookup = |section: &str| {
+            roots
+                .iter()
+                .rev()
+                .find_map(|root| root.child(section)?.value(name))
+        };
+        let local_resting = roots
+            .last()
+            .and_then(|root| root.child("line")?.value(name));
+        let resting = lookup("line");
+        let active = lookup("line:active");
         let value = f.value.as_str();
         if matches!(name, "step" | "easing") {
             if side.is_empty() {
@@ -177,11 +186,16 @@ impl Style {
                 }
             }
         } else if expression::needs_program(value, "") {
-            if path == "line:active" || active.is_some() {
+            if path == "line:active"
+                || roots.last().is_some_and(|root| {
+                    root.child("line:active")
+                        .is_some_and(|b| b.value(name).is_some())
+                })
+            {
                 return Err(f.invalid("Use a formula without a separate active override."));
             }
             if path.starts_with("line focus") {
-                if resting.is_some_and(|v| v.contains("line.distance")) {
+                if local_resting.is_some_and(|v| v.contains("line.distance")) {
                     return Err(f.invalid("Choose a focus block or a line.distance formula."));
                 }
                 self.put(
@@ -206,7 +220,7 @@ impl Style {
                 self.put(&format!("{}-{side}", key(name)), &steps.join(" "));
             }
         } else if path.starts_with("line focus") {
-            if resting.is_some_and(|v| v.contains("line.distance")) {
+            if local_resting.is_some_and(|v| v.contains("line.distance")) {
                 return Err(f.invalid("Choose a focus list or a line.distance formula."));
             }
             for v in value.split_whitespace() {
@@ -254,7 +268,7 @@ impl Style {
                 "font-weight" => "var(--blyrics-font-weight)",
                 _ => "1",
             };
-            if path == "line" || resting.is_none() {
+            if path == "line" || local_resting.is_none() {
                 self.put(
                     &key(name),
                     &format!(
@@ -270,7 +284,7 @@ impl Style {
 
     fn field(
         &mut self,
-        root: &Block,
+        roots: &[&Block],
         scope: &Scope,
         path: &str,
         block: &Block,
@@ -291,7 +305,7 @@ impl Style {
             return Err(f.invalid("Use album.primary as a color."));
         }
         if path == "line" && LINE_EFFECTS.contains(&name) && v.contains("line.distance") {
-            return self.focus(root, path, f);
+            return self.focus(roots, path, f);
         }
         if matches!(path, "line" | "word" | "syllable" | "letter")
             && (FRAME.contains(&name) || name == "glow-radius")
@@ -376,7 +390,7 @@ impl Style {
                     );
                 }
                 _ if LINE_EFFECTS.contains(&name) || matches!(name, "step" | "easing") => {
-                    self.focus(root, path, f)?
+                    self.focus(roots, path, f)?
                 }
                 _ => return Err(f.invalid("Expected a progress formula.")),
             },
@@ -416,14 +430,21 @@ impl Compiler {
             self.issues.push(issue)
         }
     }
-    fn visit(&mut self, style: &mut Style, root: &Block, scope: &Scope, path: &str, block: &Block) {
+    fn visit(
+        &mut self,
+        style: &mut Style,
+        roots: &[&Block],
+        scope: &Scope,
+        path: &str,
+        block: &Block,
+    ) {
         if matches!(path, "line" | "word" | "syllable" | "letter") {
             if let Err(e) = style.motion.bind(path, block) {
                 self.report(e)
             }
         }
         for f in &block.fields {
-            if let Err(e) = style.field(root, scope, path, block, f) {
+            if let Err(e) = style.field(roots, scope, path, block, f) {
                 self.report(e)
             }
         }
@@ -433,7 +454,13 @@ impl Compiler {
                 .filter(|(_, o)| matches!(o, Output::Nested))
                 .map(|(n, _)| *n);
             if nested.clone().any(|s| s == child.name) {
-                self.visit(style, root, scope, &format!("{path} {}", child.name), child);
+                self.visit(
+                    style,
+                    roots,
+                    scope,
+                    &format!("{path} {}", child.name),
+                    child,
+                );
             } else {
                 self.report(unknown(
                     &child.span,
@@ -444,11 +471,19 @@ impl Compiler {
             }
         }
     }
-    pub fn block(&mut self, root: &Block, scope: &Scope, parent: Option<&Motion>) -> String {
+    pub fn block(
+        &mut self,
+        root: &Block,
+        scope: &Scope,
+        parent: Option<&Motion>,
+        ancestors: &[&Block],
+    ) -> String {
         if self.serial >= 256 {
             self.report(error(&root.span, "LY005", "Too many conditional sections"));
             return String::new();
         }
+        let mut roots = ancestors.to_vec();
+        roots.push(root);
         let mut style = Style::default();
         style.motion.index = self.serial;
         if let Some(parent) = parent {
@@ -482,7 +517,7 @@ impl Compiler {
             }
             if name.split_whitespace().next() == Some("when") {
                 match scope.with(name, &child.span) {
-                    Ok(next) => variants += &self.block(child, &next, Some(&style.motion)),
+                    Ok(next) => variants += &self.block(child, &next, Some(&style.motion), &roots),
                     Err(e) => self.report(e),
                 }
                 continue;
@@ -508,7 +543,7 @@ impl Compiler {
                 "cluster" => "letter",
                 _ => name,
             };
-            self.visit(&mut style, root, scope, path, child);
+            self.visit(&mut style, &roots, scope, path, child);
         }
         style.finish(scope) + &variants
     }

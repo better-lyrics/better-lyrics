@@ -133,7 +133,7 @@ $selected: var(--m3c-secondary-container, #444a22);
 $onSelected: var(--m3c-on-secondary-container, #e0e7b1);
 $ease: cubic-bezier(0.2, 0, 0, 1);
 
-html:has(ytmusic-app), body:has(ytmusic-app), ytmusic-app {
+html[data-lyrics-ytmusic], html[data-lyrics-ytmusic] body, ytmusic-app {
   background-color: $surface !important;
   color: $ink;
   --ytmusic-background: $surface;

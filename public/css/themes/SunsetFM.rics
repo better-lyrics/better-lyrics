@@ -143,7 +143,7 @@ $night: #120f2d;
 /* Keep the artwork on the visible canvas instead of stretching it over the song.
    Shade the sun when browsing brings the lower lines up to full opacity. */
 .brs-host:hover > canvas.brs-canvas,
-.brs-host:has(.blyrics-container[data-sync="none"]) > canvas.brs-canvas {
+.brs-host[data-lyrics-source-sync="none"] > canvas.brs-canvas {
   --sunset-horizon: #170f37bb;
 }
 
@@ -160,8 +160,8 @@ $night: #120f2d;
 }
 
 /* Stage lyrics sit on top of the video. */
-.brs-host:has(.blyrics-container[data-layout="stage"]),
-.brs-host:has(.blyrics-container[data-layout="stage"]) > canvas.brs-canvas {
+.brs-host[data-lyrics-stage],
+.brs-host[data-lyrics-stage] > canvas.brs-canvas {
   background: transparent;
 }
 
