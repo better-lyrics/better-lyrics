@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import type { LogSink } from "@core/logger";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
 import type { LyricDecorations } from "@modules/lyrics/injectLyrics";
@@ -9,6 +10,7 @@ import type { LyricContributor } from "@modules/lyrics/providers/shared";
 import { createKaraokeOverlay, type KaraokeOverlayOptions } from "@modules/karaoke/overlay";
 
 interface KaraokeStageOptions {
+  readonly stageScale?: () => number;
   readonly doc: Document;
   readonly win: Window;
   readonly overlay: KaraokeOverlayOptions;
@@ -35,7 +37,7 @@ export interface KaraokeStage {
   tick(timeS: number, options: TickOptions): void;
   retick(read: Parameters<LyricsRenderer["retickFromPlaybackClock"]>[0]): void;
   relayout(): void;
-  setTheme(css: string): void;
+  setTheme(theme: PlaybackTheme): void;
   setVisible(visible: boolean, onResize: () => void): void;
   clear(): void;
   destroy(): void;
@@ -47,6 +49,9 @@ export function createKaraokeStage(options: KaraokeStageOptions): KaraokeStage {
     document: options.doc,
     window: options.win,
     layout: "stage",
+    pip: !!options.stageScale,
+    stageScale: options.stageScale,
+    creditsLabel: options.overlay.writtenByLabel,
     host: {
       isViewVisible: options.isVisible,
       syncAdState: options.isAdPlaying,
@@ -98,8 +103,8 @@ export function createKaraokeStage(options: KaraokeStageOptions): KaraokeStage {
       renderer.relayout();
     },
 
-    setTheme(css: string): void {
-      renderer.setTheme(css);
+    setTheme(theme: PlaybackTheme): void {
+      renderer.applyProgram(theme);
     },
 
     setVisible(visible: boolean, onResize: () => void): void {

@@ -1,6 +1,7 @@
+import { t } from "@core/i18n";
 import { AppState } from "@core/appState";
 import { ytmHost } from "@modules/ui/lyricsHost";
-import type { LyricsRenderer, TickOptions } from "@braccato/core";
+import type { TickOptions } from "@braccato/core";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
 
 // -- The side panel's view --------------------------
@@ -12,7 +13,12 @@ import { createLyricsView } from "@modules/ui/lyricsRenderer";
  * Handed out without `destroy`, because destruction is final and there is no path back: this view
  * lives for as long as the tab does, and seven modules can reach it.
  */
-export const mainView: Omit<LyricsRenderer, "destroy"> = createLyricsView({ document, window, host: ytmHost });
+export const mainView: Omit<ReturnType<typeof createLyricsView>, "destroy"> = createLyricsView({
+  document,
+  window,
+  creditsLabel: t("lyrics_writtenBy"),
+  host: ytmHost,
+});
 
 // -- Tick options --------------------------
 

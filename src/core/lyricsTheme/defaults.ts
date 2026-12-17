@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import { defaultTheme } from "@theme-compiler/defaultTheme";
 
 export const DEFAULT_THEME_FILE = "Default.rics";
@@ -9,7 +10,10 @@ export function editableTheme(source: string): string {
   return !source.trim() || starter.test(source) ? defaultTheme.source : source;
 }
 
-export async function compileForPlayback(source: string, compile: (source: string) => Promise<string | null>) {
+export async function compileForPlayback(
+  source: string,
+  compile: (source: string) => Promise<PlaybackTheme | null>
+): Promise<PlaybackTheme | null> {
   const theme = editableTheme(source);
-  return theme === defaultTheme.source ? defaultTheme.css : compile(theme);
+  return theme === defaultTheme.source ? { css: defaultTheme.css, rules: defaultTheme.rules } : compile(theme);
 }

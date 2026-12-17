@@ -55,6 +55,17 @@ export async function createSupportStage(mount: HTMLElement): Promise<SupportSta
   await loadLyricsRenderer();
   const renderer = createLyricsView({ document, window, host: { getScrollElement: () => mount } });
   const { lyrics, loopMs } = timedLines();
+  renderer.applyProgram({
+    css: "",
+    rules: [
+      {
+        conditions: [],
+        settings: {},
+        keyframes: {},
+        values: { "--blyrics-padding": "6px", "--blyrics-font-size": "20px", "--blyrics-line-height": "1.5" },
+      },
+    ],
+  });
   renderer.setLyrics(lyrics, { mount });
 
   let frame = 0;

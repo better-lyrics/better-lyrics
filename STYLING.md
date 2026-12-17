@@ -677,3 +677,24 @@ npm run --silent theme:compile -- public/css/themes/MaterialPulse.rics > /tmp/ma
 ```
 
 Replace the input path with your theme. Diagnostics include file, line, column and suggested repairs where available. The command exits with a nonzero status on errors. Keep the `.rics` file as the editable source.
+
+### Render without a browser
+
+Export the program once. It keeps the keyframes and state conditions in the file, so you can
+change the song time, layout and playback state without compiling the theme again.
+
+```sh
+npm run --silent theme:compile -- public/css/themes/MaterialPulse.rics --program > /tmp/pulse.json
+cargo build --manifest-path ../braccato/packages/core-rs/Cargo.toml --example render
+renderer=../braccato/packages/core-rs/target/debug/examples/render
+"$renderer" lyrics.json /tmp/pulse.json 7.54 640 360 /tmp/pulse.png --mode stage
+"$renderer" lyrics.json /tmp/pulse.json 7.54 640 360 /tmp/pulse.rgba16f --mode pip-stage --hdr
+```
+
+Supply a Braccato lyric array as `lyrics.json`. Append local TTF, OTF or WOFF2 paths for
+custom fonts. The standalone renderer uses the bundled Latin fallback when no fonts are given.
+The modes are `scroll`, `stage`, `pip` and `pip-stage`. Add `--paused` or `--fullscreen` to
+exercise a scope. HDR captures use premultiplied extended-sRGB half-float RGBA pixels.
+
+With the two checkouts alongside each other, run `npm run theme:headless` after building
+the renderer to check every built-in theme in each mode and output format.

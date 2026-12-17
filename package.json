@@ -29,6 +29,7 @@
         "update-version": "tsx tooling/update-version.ts",
         "pretypecheck": "npm run --silent theme:build",
         "typecheck": "npm run generate:locales && tsc --noEmit",
+        "theme:headless": "npm run --silent theme:build && tsx tooling/check-headless.ts",
         "theme:test": "cargo test --locked --manifest-path theme-compiler/Cargo.toml && npm run --silent theme:build && tsx tooling/check-theme.ts",
         "preselfcheck": "npm run --silent theme:build",
         "selfcheck": "tsx tooling/run-selfchecks.ts",

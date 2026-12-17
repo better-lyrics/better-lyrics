@@ -6,7 +6,7 @@ const file = process.argv[2];
 const source = readFileSync(file ?? 0, "utf8");
 if (source.includes("@lyrics"))
   initSync({ module: readFileSync(new URL("../theme-compiler/pkg/lyrics_theme_bg.wasm", import.meta.url)) });
-const { css, errors, warnings } = compileTheme(source);
+const { css, errors, warnings, rules = [] } = compileTheme(source);
 const lines = source.split("\n");
 for (const issue of [...errors, ...warnings]) {
   const where = issue.start ? `:${issue.start.line}:${issue.start.column + 1}` : "";
@@ -31,6 +31,7 @@ if (errors.length) process.exitCode = 1;
 else if (process.argv[3] === "--bundle-default") {
   writeFileSync(
     new URL("../theme-compiler/pkg/defaultTheme.ts", import.meta.url),
-    `export const defaultTheme = ${JSON.stringify({ source, css })};\n`
+    `import type {PlaybackTheme} from "@core/lyricsTheme/program";\nexport const defaultTheme:PlaybackTheme & {source:string} = ${JSON.stringify({ source, css, rules })};\n`
   );
-} else process.stdout.write(css + "\n");
+} else if (process.argv[3] === "--program") process.stdout.write(JSON.stringify({ rules }) + "\n");
+else process.stdout.write(css + "\n");

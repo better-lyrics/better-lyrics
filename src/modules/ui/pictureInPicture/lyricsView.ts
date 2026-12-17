@@ -18,7 +18,6 @@ import {
 import { createProgressBar, type ProgressBarHandle } from "@modules/ui/playerControls/progressBar";
 import { createRatingButton, playLikeBurst } from "@modules/ui/playerControls/ratingButton";
 import { createVolumeControl, type VolumeControlHandle } from "@modules/ui/playerControls/volumeControl";
-import { cssTimeMs } from "@/ui/motion";
 import type { KaraokeCard, KaraokeOverlayBar } from "@modules/karaoke/overlay";
 import type { PlayerDetails } from "@core/appState";
 import {
@@ -136,24 +135,10 @@ const LYRICS_MOTION_DEFAULTS = {
   exitDuration: 200,
   revealDuration: 500,
   revealDelay: 120,
-  revealStagger: 40,
-  revealLines: Number.POSITIVE_INFINITY,
   revealDistance: "12px",
   revealBlur: "3px",
   revealEasing: "cubic-bezier(0.22, 1, 0.36, 1)",
 } as const;
-
-interface LyricsMotion {
-  holdDelay: number;
-  exitDuration: number;
-  revealDuration: number;
-  revealDelay: number;
-  revealStagger: number;
-  revealLines: number;
-  revealDistance: string;
-  revealBlur: string;
-  revealEasing: string;
-}
 
 const LYRICS_LOADER_ENTER_DELAY = 100;
 const REDUCED_MOTION_LYRICS_DURATION = 150;
@@ -161,25 +146,6 @@ const LYRICS_EXIT_CLASS = "blyrics-pip-lyrics__exit";
 const LYRICS_HELD_ATTRIBUTE = "data-held";
 const LYRICS_REVEALING_ATTRIBUTE = "data-revealing";
 const LYRICS_SWAPPING_ATTRIBUTE = "data-swapping";
-const LYRICS_REVEAL_OVERSCAN = 0.5;
-
-function readLyricsMotion(style: CSSStyleDeclaration): LyricsMotion {
-  const read = (name: string) => style.getPropertyValue(`--blyrics-pip-lyrics-${name}`).trim();
-  const time = (name: string, fallback: number) => cssTimeMs(read(name), fallback);
-  const text = (name: string, fallback: string) => read(name) || fallback;
-  const lines = Number.parseInt(read("reveal-lines"), 10);
-  return {
-    holdDelay: time("hold-delay", LYRICS_MOTION_DEFAULTS.holdDelay),
-    exitDuration: time("exit-duration", LYRICS_MOTION_DEFAULTS.exitDuration),
-    revealDuration: time("reveal-duration", LYRICS_MOTION_DEFAULTS.revealDuration),
-    revealDelay: time("reveal-delay", LYRICS_MOTION_DEFAULTS.revealDelay),
-    revealStagger: time("reveal-stagger", LYRICS_MOTION_DEFAULTS.revealStagger),
-    revealLines: Number.isNaN(lines) ? LYRICS_MOTION_DEFAULTS.revealLines : Math.max(0, lines),
-    revealDistance: text("reveal-distance", LYRICS_MOTION_DEFAULTS.revealDistance),
-    revealBlur: text("reveal-blur", LYRICS_MOTION_DEFAULTS.revealBlur),
-    revealEasing: text("reveal-easing", LYRICS_MOTION_DEFAULTS.revealEasing),
-  };
-}
 
 function getArtworkUrl(url: string): string {
   if (/w\d+-h\d+/.test(url)) return url.replace(/w\d+-h\d+/, `w${ARTWORK_SIZE}-h${ARTWORK_SIZE}`);
@@ -616,7 +582,7 @@ export class PictureInPictureLyricsView {
     this.onHoldExpired = onExpired;
     if (this.holdTimer === null) {
       this.lyricsScroller.setAttribute(LYRICS_HELD_ATTRIBUTE, "");
-      this.holdTimer = this.pipWindow.setTimeout(this.expireHold, this.lyricsMotion().holdDelay);
+      this.holdTimer = this.pipWindow.setTimeout(this.expireHold, LYRICS_MOTION_DEFAULTS.holdDelay);
     }
     return true;
   }
@@ -632,29 +598,18 @@ export class PictureInPictureLyricsView {
       return;
     }
 
-    const motion = this.lyricsMotion();
-    const bounds = this.lyricsViewport.getBoundingClientRect();
-    const visible = [...container.children]
-      .filter(child => {
-        const rect = child.getBoundingClientRect();
-        return rect.bottom > bounds.top && rect.top < bounds.bottom + bounds.height * LYRICS_REVEAL_OVERSCAN;
-      })
-      .slice(0, motion.revealLines);
-    if (visible.length === 0) return;
-    // The renderer draws every line on one canvas, so the lines rise in together.
+    const motion = LYRICS_MOTION_DEFAULTS;
     const canvas = rendererCanvas(container);
-    const targets: Element[] = canvas ? [canvas] : visible;
-
+    const targets = [canvas ?? container];
     this.lyricsViewport.setAttribute(LYRICS_REVEALING_ATTRIBUTE, "");
-    const finished = targets.map((child, index) => {
+    const finished = targets.map(child => {
       const timing: KeyframeAnimationOptions = {
         duration: motion.revealDuration,
-        delay: motion.revealDelay + index * motion.revealStagger,
+        delay: motion.revealDelay,
         easing: motion.revealEasing,
         fill: "backwards",
       };
-      const restingOpacity = this.pipWindow.getComputedStyle(child).opacity;
-      child.animate([{ opacity: 0 }, { opacity: restingOpacity }], timing);
+      child.animate([{ opacity: 0, offset: 0 }], timing);
       return child.animate(
         [
           { translate: `0 ${motion.revealDistance}`, filter: `blur(${motion.revealBlur})` },
@@ -672,10 +627,6 @@ export class PictureInPictureLyricsView {
 
   afterNextFrame(callback: () => void): void {
     this.pipWindow.requestAnimationFrame(() => this.pipWindow.setTimeout(callback, 0));
-  }
-
-  private lyricsMotion(): LyricsMotion {
-    return readLyricsMotion(this.pipWindow.getComputedStyle(this.lyricsViewport));
   }
 
   // Called from the sync loop, so it has to no-op once the loader is already up.
@@ -701,7 +652,7 @@ export class PictureInPictureLyricsView {
     this.releaseHold();
     if (animate) {
       loader.animate([{ opacity: 0 }, { opacity: 1 }], {
-        duration: this.prefersReducedMotion ? REDUCED_MOTION_LYRICS_DURATION : this.lyricsMotion().exitDuration,
+        duration: this.prefersReducedMotion ? REDUCED_MOTION_LYRICS_DURATION : LYRICS_MOTION_DEFAULTS.exitDuration,
         delay: this.prefersReducedMotion ? 0 : LYRICS_LOADER_ENTER_DELAY,
         easing: "ease-in-out",
         fill: "backwards",
@@ -722,7 +673,6 @@ export class PictureInPictureLyricsView {
   }
 
   private retireViewportContent(content: HTMLElement): void {
-    const exitOpacity = this.pipWindow.getComputedStyle(content).opacity;
     const ghost = content.cloneNode(true) as HTMLElement;
     copyRendererCanvases(content, ghost);
     ghost.classList.add(LYRICS_EXIT_CLASS);
@@ -731,8 +681,8 @@ export class PictureInPictureLyricsView {
     this.lyricsViewport.append(ghost);
     ghost.scrollTop = content.scrollTop;
 
-    const animation = ghost.animate([{ opacity: exitOpacity }, { opacity: 0 }], {
-      duration: this.prefersReducedMotion ? REDUCED_MOTION_LYRICS_DURATION : this.lyricsMotion().exitDuration,
+    const animation = ghost.animate([{ opacity: 0, offset: 1 }], {
+      duration: this.prefersReducedMotion ? REDUCED_MOTION_LYRICS_DURATION : LYRICS_MOTION_DEFAULTS.exitDuration,
       easing: "ease-in-out",
       fill: "forwards",
     });
@@ -1466,6 +1416,7 @@ export class PictureInPictureLyricsView {
     this.syncStageTextScale();
   }
 
+  stageScale = 1;
   readonly syncStageTextScale = (): void => {
     const win = this.pipWindow;
     const sourceWindow = this.sourceDocument.defaultView ?? win;
@@ -1473,13 +1424,13 @@ export class PictureInPictureLyricsView {
       viewport: { width: win.innerWidth, height: win.innerHeight },
       screen: { width: sourceWindow.screen.width, height: sourceWindow.screen.height },
       videoAspect: this.videoSize ? this.videoSize.width / this.videoSize.height : null,
-      sourceRemPx: Number.parseFloat(sourceWindow.getComputedStyle(this.sourceDocument.documentElement).fontSize),
-      remPx: Number.parseFloat(win.getComputedStyle(win.document.documentElement).fontSize),
-      baseFontPx: Number.parseFloat(win.getComputedStyle(this.stage).fontSize),
+      sourceRemPx: 10,
+      remPx: 10,
+      baseFontPx: 30,
     });
-    const value = String(scale);
-    if (this.shell.style.getPropertyValue("--blyrics-pip-karaoke-text-scale") === value) return;
-    this.shell.style.setProperty("--blyrics-pip-karaoke-text-scale", value);
+    if (this.stageScale === scale) return;
+    this.stageScale = scale;
+    this.shell.style.setProperty("--blyrics-pip-karaoke-text-scale", String(scale));
     this.stageTextScaleHandler?.();
   };
 

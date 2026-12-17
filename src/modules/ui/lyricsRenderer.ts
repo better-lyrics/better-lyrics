@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import {
   canvasFor,
   createLyricsRenderer,
@@ -15,7 +16,7 @@ import {
   snapshotCanvas,
 } from "@braccato/core";
 import { fullscreen, resolveSettings, sourceSync, type ThemeState } from "@core/lyricsTheme/state";
-import { parseThemeConfig, setThemeSettings } from "@braccato/core/themeSettings";
+import { setThemeSettings } from "@braccato/core/themeSettings";
 import {
   ERROR_CLASS,
   LYRICS_CLASS,
@@ -129,21 +130,66 @@ export function refreshThemeFullscreen() {
 
 // -- The view --------------------------
 
-export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer {
+interface ViewOptions extends LyricsRendererOptions {
+  pip?: boolean;
+  stageScale?: () => number;
+  creditsLabel?: string;
+}
+
+export function createLyricsView(
+  options: ViewOptions
+): LyricsRenderer & { applyProgram(theme: PlaybackTheme): boolean } {
   let active: LyricsRenderer | null = null;
-  let themeCss = "";
-  let applied: string | null = null;
+  let theme: PlaybackTheme | undefined;
+  let applied = "";
   let scoped = false;
   let scopesPlayback = false;
   let scopesSync = false;
   let scopesFullscreen = false;
   const state: ThemeState = { sync: "none", playing: false, fullscreen: false };
 
-  function updateSettings(): void {
-    const css = scoped ? resolveSettings(themeCss, state) : themeCss;
-    if (applied === css) return;
-    active?.setTheme(css);
-    applied = css;
+  function updateSettings(): boolean {
+    if (!theme) return false;
+    const stage = options.layout === "stage";
+    const mode: "pip-stage" | "pip" | "stage" | "scroll" = options.pip
+      ? stage
+        ? "pip-stage"
+        : "pip"
+      : stage
+        ? "stage"
+        : "scroll";
+    const scale = options.stageScale?.() ?? 1;
+    const key = [scopesSync && state.sync, scopesPlayback && state.playing, state.fullscreen, scale].join("/");
+    if (applied === key) return false;
+    if (active) {
+      const inputData = {
+        rules: theme.rules,
+        values: options.creditsLabel
+          ? { "--blyrics-credits-label": options.creditsLabel }
+          : ({} as Record<string, string>),
+        sync: state.sync,
+        playing: state.playing,
+        host: { mode, root: 10, fullscreen: state.fullscreen, stage_scale: scale, stylized: theme.stylized ?? true },
+      } as const;
+      const apply: (css: string, input: typeof inputData) => boolean = active.setTheme.bind(active);
+      apply(theme.css, inputData);
+      applied = key;
+    }
+    return setThemeSettings(resolveSettings(theme.rules, state));
+  }
+
+  function applyProgram(next: PlaybackTheme) {
+    theme = next;
+    applied = "";
+    const terms = new Set(next.rules.flatMap(rule => rule.conditions));
+    scopesPlayback = terms.has("playing") || terms.has("paused");
+    scopesSync = terms.has("richsync") || terms.has("synced") || terms.has("none");
+    scopesFullscreen = terms.has("fullscreen") || terms.has("windowed");
+    scoped = terms.size > 0;
+    state.fullscreen = fullscreen(options.document);
+    fullscreenViews.add(refreshFullscreen);
+    updateAttributes();
+    return updateSettings();
   }
 
   function clearAttributes() {
@@ -178,7 +224,7 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
     if (next === state.fullscreen) return;
     state.fullscreen = next;
     updateAttributes();
-    if (scoped) updateSettings();
+    updateSettings();
     active?.relayout();
   }
 
@@ -190,7 +236,7 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
       logCore(RENDERER_UNAVAILABLE_LOG);
       active = createUnavailableView(options.document, options.mount);
     }
-    if (applied !== null) active.setTheme(applied);
+    updateSettings();
     return active;
   }
 
@@ -228,28 +274,17 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
       if (view.renderer) mount?.addEventListener("braccato:error", onRendererError);
       updateAttributes();
     },
-    setTheme(css) {
-      themeCss = css;
-      scoped = css.includes("/* @lyrics-if ");
-      scopesPlayback = css.includes("[data-lyrics-playing]");
-      scopesSync = css.includes("[data-lyrics-source-sync");
-      scopesFullscreen = css.includes("[data-lyrics-fullscreen]");
-      if (scoped || scopesFullscreen || css.includes("[player-fullscreened]")) {
-        state.fullscreen = fullscreen(options.document);
-        fullscreenViews.add(refreshFullscreen);
-      } else {
-        fullscreenViews.delete(refreshFullscreen);
-      }
-      updateAttributes();
-      updateSettings();
-      return setThemeSettings(parseThemeConfig(css));
-    },
+    applyProgram,
+    setTheme: css => applyProgram({ css, rules: [] }),
     setLanguage: language => active?.setLanguage(language),
     tick(currentTimeS, tickOptions) {
       playback(tickOptions.isPlaying);
       return active?.tick(currentTimeS, tickOptions) ?? "lyrics-missing";
     },
-    relayout: measureLines => active?.relayout(measureLines),
+    relayout: measureLines => {
+      if (options.stageScale) updateSettings();
+      active?.relayout(measureLines);
+    },
     clear() {
       state.sync = "none";
       clearAttributes();

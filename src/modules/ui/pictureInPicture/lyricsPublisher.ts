@@ -1,3 +1,4 @@
+import { playbackTheme } from "@core/lyricsTheme/program";
 import { AppState } from "@core/appState";
 import { currentViewLyrics, hasNoLyricsPlaceholder } from "@modules/lyrics/viewLyrics";
 import { sendLyrics, sendLyricsSynced } from "@modules/ui/pictureInPicture/bridge";
@@ -18,6 +19,7 @@ export function publishPictureInPictureLyrics(): void {
   if (!AppState.isPictureInPictureOpen) return;
 
   sendLyrics({
+    theme: playbackTheme,
     ...currentViewLyrics(),
     syncType,
     title: lyricData?.song ?? "",

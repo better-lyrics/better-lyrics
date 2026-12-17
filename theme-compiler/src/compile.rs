@@ -23,8 +23,17 @@ const ALBUM_PRIMARY: &str =
     "var(--blyrics-album-primary, var(--m3c-primary, var(--ts-primary-text-color, white)))";
 const CONTAINER: &str = ".blyrics-container";
 
+#[derive(Default, serde::Serialize)]
+pub struct Rule {
+    pub conditions: Vec<String>,
+    pub values: BTreeMap<String, String>,
+    pub settings: BTreeMap<String, String>,
+    pub keyframes: BTreeMap<String, Vec<crate::motion::Keyframe>>,
+}
+
 #[derive(Default)]
 struct Style {
+    rule: Rule,
     declarations: BTreeMap<&'static str, Vec<String>>,
     comments: String,
     motion: Motion,
@@ -36,6 +45,9 @@ impl Style {
         } else {
             value
         };
+        if selector == CONTAINER {
+            self.rule.values.insert(key.into(), value.into());
+        }
         self.declarations
             .entry(selector)
             .or_default()
@@ -82,6 +94,9 @@ impl Style {
                 "Expected a non-negative number."
             }));
         }
+        self.rule
+            .settings
+            .insert(format!("blyrics-{key}"), v.clone());
         if scope.scoped() && key == "target-scroll-pos-ratio" {
             self.put(key, &v);
             return Ok(());
@@ -388,7 +403,7 @@ impl Style {
         }
         Ok(())
     }
-    fn finish(self, scope: &Scope) -> String {
+    fn finish(self, scope: &Scope, rule: &mut Rule) -> String {
         let mut style = self;
         for (target, clips) in std::mem::take(&mut style.motion.clips) {
             let value = if clips.is_empty() {
@@ -398,6 +413,13 @@ impl Style {
             };
             style.put(&format!("{target}-animation"), &value);
         }
+        style.rule.conditions = scope
+            .conditions()
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect();
+        style.rule.keyframes = style.motion.keyframes;
+        *rule = style.rule;
         let mut out = style.comments;
         for (selector, fields) in style.declarations {
             out += &format!(
@@ -413,6 +435,7 @@ impl Style {
 #[derive(Default)]
 pub struct Compiler {
     pub issues: Vec<Issue>,
+    pub rules: Vec<Rule>,
     serial: usize,
 }
 impl Compiler {
@@ -476,6 +499,8 @@ impl Compiler {
         let mut roots = ancestors.to_vec();
         roots.push(root);
         let mut style = Style::default();
+        let slot = self.rules.len();
+        self.rules.push(Rule::default());
         style.motion.index = self.serial;
         if let Some(parent) = parent {
             style.motion.names.clone_from(&parent.names);
@@ -536,6 +561,6 @@ impl Compiler {
             };
             self.visit(&mut style, &roots, scope, path, child);
         }
-        style.finish(scope) + &variants
+        style.finish(scope, &mut self.rules[slot]) + &variants
     }
 }

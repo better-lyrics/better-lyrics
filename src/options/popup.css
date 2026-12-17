@@ -1217,9 +1217,6 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
   overflow: hidden;
   padding-inline: 18px;
   mask-image: linear-gradient(to bottom, transparent, #000 30%, #000 70%, transparent);
-  --blyrics-padding: 6px;
-  --blyrics-font-size: var(--font-size-2xl);
-  --blyrics-line-height: 1.5;
 }
 .about__support-body { padding: 14px 16px 16px; }
 .about__support-heading { display: flex; align-items: center; gap: 7px; }

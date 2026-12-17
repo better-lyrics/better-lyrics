@@ -1,5 +1,4 @@
 import {
-  DISABLE_EFFECTS_STYLE_ID,
   DOCK_CLASS,
   DOCK_CONTROL_ORDER_DEFAULT,
   DOCK_DEFAULT_POSITION,
@@ -19,7 +18,7 @@ import { applyGlobalOffsets } from "@modules/ui/lyricsDock/offset";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { isPlayerFullscreened, onFullscreenChange } from "@modules/ui/observer";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
-import { applyThemeSource, getAndApplyCustomStyles } from "@modules/ui/styleInjector";
+import { applyThemeSource, getAndApplyCustomStyles, setStylizedAnimations } from "@modules/ui/styleInjector";
 
 let hasInitializedMessageListener = false;
 
@@ -62,21 +61,8 @@ export function handleSettings(): void {
   applyFullscreenControlsPref();
 
   onStylizedAnimationsEnabled(
-    () => {
-      document.getElementById(DISABLE_EFFECTS_STYLE_ID)?.remove();
-    },
-    async () => {
-      let styleElem = document.getElementById(DISABLE_EFFECTS_STYLE_ID);
-      if (!styleElem) {
-        styleElem = document.createElement("style");
-        styleElem.id = DISABLE_EFFECTS_STYLE_ID;
-
-        styleElem.textContent = await fetch(chrome.runtime.getURL("css/disablestylizedanimations.css")).then(res =>
-          res.text()
-        );
-        document.head.appendChild(styleElem);
-      }
-    }
+    () => setStylizedAnimations(true),
+    () => setStylizedAnimations(false)
   );
 }
 

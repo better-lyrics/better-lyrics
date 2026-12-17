@@ -11,6 +11,7 @@ use serde::Serialize;
 
 #[derive(Serialize, Default)]
 pub struct Compiled {
+    pub rules: Vec<compile::Rule>,
     pub blocks: Vec<Replacement>,
     pub errors: Vec<Message>,
 }
@@ -49,6 +50,7 @@ pub fn compile(source: &str) -> Compiled {
         }
         Err(e) => compiler.issues.push(e),
     }
+    out.rules = compiler.rules;
     out.errors = compiler.issues.iter().map(|e| e.message(source)).collect();
     out
 }
@@ -126,7 +128,11 @@ mod wasm {
     use wasm_bindgen::prelude::*;
     #[wasm_bindgen]
     pub fn compile_lyrics(source: &str) -> Result<JsValue, JsValue> {
-        Ok(serde_wasm_bindgen::to_value(&super::compile(source))?)
+        serde::Serialize::serialize(
+            &super::compile(source),
+            &serde_wasm_bindgen::Serializer::json_compatible(),
+        )
+        .map_err(Into::into)
     }
     #[wasm_bindgen]
     pub fn complete_lyrics(source: &str, token: &str) -> Result<JsValue, JsValue> {

@@ -44,7 +44,18 @@ fn valid_transform(s: &str) -> bool {
     }
 }
 
-fn frame<'a>(fields: impl Iterator<Item = (&'a Field, &'a str)>) -> Result<String> {
+#[derive(serde::Serialize, Default)]
+pub struct Keyframe {
+    pub offset: String,
+    pub values: BTreeMap<String, String>,
+}
+
+fn frame<'a>(
+    frames: &mut Vec<Keyframe>,
+    offset: &str,
+    fields: impl Iterator<Item = (&'a Field, &'a str)>,
+) -> Result<String> {
+    let mut values = BTreeMap::new();
     let mut out = String::new();
     let mut motion = Vec::new();
     for (field, v) in fields {
@@ -68,10 +79,12 @@ fn frame<'a>(fields: impl Iterator<Item = (&'a Field, &'a str)>) -> Result<Strin
                 } else {
                     name
                 };
+                values.insert(key.to_owned(), v.to_owned());
                 out += &format!("{key}: {v}; ");
                 continue;
             }
             "easing" => {
+                values.insert("animation-timing-function".into(), v.to_owned());
                 out += &format!("animation-timing-function: {v}; ");
                 continue;
             }
@@ -100,14 +113,20 @@ fn frame<'a>(fields: impl Iterator<Item = (&'a Field, &'a str)>) -> Result<Strin
         motion.push(transform);
     }
     if !motion.is_empty() {
+        values.insert("transform".into(), motion.join(" "));
         out += &format!("transform: {}; ", motion.join(" "));
     }
+    frames.push(Keyframe {
+        offset: offset.into(),
+        values,
+    });
     Ok(format!("{{ {out}}}"))
 }
 
 #[derive(Default)]
 pub struct Motion {
     pub rules: String,
+    pub keyframes: BTreeMap<String, Vec<Keyframe>>,
     pub clips: BTreeMap<String, Vec<String>>,
     pub names: BTreeMap<String, usize>,
     pub index: usize,
@@ -165,7 +184,13 @@ impl Motion {
                 return Err(error(&stop.span, "LY007", "Invalid keyframe stop")
                     .help("Use from, to or 0% through 100% and at least one property."));
             }
-            let css = frame(stop.fields.iter().map(|f| (f, f.value.as_str())))?;
+            let css = frame(
+                self.keyframes
+                    .entry(format!("bl-{}-{name}", self.index))
+                    .or_default(),
+                &stop.name,
+                stop.fields.iter().map(|f| (f, f.value.as_str())),
+            )?;
             rules += &format!("{} {css}\n", stop.name);
         }
         self.rules += &rules;
@@ -312,7 +337,11 @@ impl Motion {
         let name = format!("bl-curve-{}-{target}-{}", self.index, clips.len());
         let mut rules = format!("@keyframes {name} {{\n");
         for (x, v) in samples.iter().zip(values) {
-            let css = frame(std::iter::once((f, v.as_str())))?;
+            let css = frame(
+                self.keyframes.entry(name.clone()).or_default(),
+                &format!("{}%", x * 100.),
+                std::iter::once((f, v.as_str())),
+            )?;
             rules += &format!("{}% {css}\n", x * 100.);
         }
         self.rules += &rules;

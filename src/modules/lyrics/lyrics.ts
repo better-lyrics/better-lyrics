@@ -1,3 +1,4 @@
+import type { Rule } from "@core/lyricsTheme/program";
 /**
  * @fileoverview Main lyrics handling module for
  * Manages lyrics fetching, caching, processing, and rendering.
@@ -36,21 +37,20 @@ import { resetPlaybackClock, resumeAllAutoscroll } from "@modules/ui/lyricsRende
 import { fullscreen, instrumentalFilter, sourceSync } from "@core/lyricsTheme/state";
 import { logCore } from "@core/logger";
 
-let filterCss = "";
+let filterRules: Rule[] = [];
 let playing = false;
-let hiddenInstrumentals = instrumentalFilter("", false, false);
+let hiddenInstrumentals = instrumentalFilter([], false, false);
 
 export function refreshInstrumentalFilter({
   isPlaying = playing,
-  css = filterCss,
+  rules = filterRules,
 }: {
   isPlaying?: boolean;
-  css?: string;
+  rules?: Rule[];
 } = {}) {
   playing = isPlaying;
-  if (!filterCss && !css.includes("hide-instrumental-only")) return;
-  filterCss = css.includes("hide-instrumental-only") ? css : "";
-  const next = instrumentalFilter(filterCss, playing, fullscreen(document));
+  filterRules = rules;
+  const next = instrumentalFilter(rules, playing, fullscreen(document));
   if (next.size === hiddenInstrumentals.size && [...next].every(sync => hiddenInstrumentals.has(sync))) return;
   hiddenInstrumentals = next;
   if (activeSession && !activeSession.signal.aborted) activeSession.selection.refreshVisibility();

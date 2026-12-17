@@ -50,7 +50,6 @@
         "_locales/*/messages.json",
         "css/blyrics/*.css",
         "css/ytmusic/*.css",
-        "css/disablestylizedanimations.css",
         "css/themesong.css",
         "css/themes/*.css",
         "css/themes/*.rics",

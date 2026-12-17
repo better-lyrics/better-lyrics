@@ -1,5 +1,5 @@
 import type { Lyric, LyricSyncType } from "@braccato/core";
-import { parseThemeConfig } from "@braccato/core/themeSettings";
+import type { Rule } from "@core/lyricsTheme/program";
 
 export interface ThemeState {
   sync: LyricSyncType;
@@ -16,28 +16,23 @@ export function fullscreen(doc: Document): boolean {
   return !!doc.fullscreenElement || !!doc.querySelector("ytmusic-app-layout[player-fullscreened]:not([blyrics-dfs])");
 }
 
-const conditional = /(\/\* @lyrics-if ([a-z ]+); )(?:blyrics-)?([a-z-]+)(?= = )/g;
-
-export function resolveSettings(css: string, state: ThemeState): string {
-  if (!css.includes("/* @lyrics-if ")) return css;
+export function resolveSettings(rules: Rule[], state: ThemeState): Map<string, string> {
   const active = new Set([
     state.sync,
     state.playing ? "playing" : "paused",
     state.fullscreen ? "fullscreen" : "windowed",
   ]);
-  return css.replace(conditional, (_, prefix: string, terms: string, key: string) => {
-    const matches = terms.split(" ").every(term => active.has(term));
-    return prefix + (matches ? "blyrics-" : "") + key;
-  });
+  const result = new Map<string, string>();
+  for (const rule of rules)
+    if (rule.conditions.every(term => active.has(term)))
+      for (const [key, value] of Object.entries(rule.settings)) result.set(key, value);
+  return result;
 }
 
-export function instrumentalFilter(css: string, playing: boolean, full: boolean): Set<LyricSyncType> {
+export function instrumentalFilter(rules: Rule[], playing: boolean, full: boolean): Set<LyricSyncType> {
   const hidden = new Set<LyricSyncType>();
-  if (css.includes("hide-instrumental-only")) {
-    for (const sync of ["richsync", "synced", "none"] as const) {
-      const config = parseThemeConfig(resolveSettings(css, { sync, playing, fullscreen: full }));
-      if (config.get("blyrics-hide-instrumental-only")?.toLowerCase() === "true") hidden.add(sync);
-    }
-  }
+  for (const sync of ["richsync", "synced", "none"] as const)
+    if (resolveSettings(rules, { sync, playing, fullscreen: full }).get("blyrics-hide-instrumental-only") === "true")
+      hidden.add(sync);
   return hidden;
 }

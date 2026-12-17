@@ -110,17 +110,18 @@ const scoped = compileTheme(`
 }`);
 assert.deepEqual(scoped.errors, []);
 const state = { sync: "richsync" as const, playing: true, fullscreen: false };
-const windowed = resolveSettings(scoped.css, state);
-assert.equal(parseThemeConfig(windowed).get("blyrics-long-word-wrap-threshold"), "8");
-assert.equal(parseThemeConfig(windowed).get("blyrics-swipe-lead-ratio"), "0");
-const full = resolveSettings(windowed, { ...state, fullscreen: true });
-assert.equal(parseThemeConfig(full).get("blyrics-long-word-wrap-threshold"), "12");
+const rules = scoped.rules!;
+const windowed = resolveSettings(rules, state);
+assert.equal(windowed.get("blyrics-long-word-wrap-threshold"), "8");
+assert.equal(windowed.get("blyrics-swipe-lead-ratio"), "0");
+const full = resolveSettings(rules, { ...state, fullscreen: true });
+assert.equal(full.get("blyrics-long-word-wrap-threshold"), "12");
 assert.equal(
-  parseThemeConfig(full).get("blyrics-line-scroll-below-duration"),
+  full.get("blyrics-line-scroll-below-duration"),
   "calc(800ms + var(--blyrics-line-scroll-abs-relative-index) * 20ms)"
 );
-assert.equal(resolveSettings(full, state), windowed, "PiP can resolve the opener's active sheet again");
-const paused = parseThemeConfig(resolveSettings(full, { ...state, playing: false }));
+assert.deepEqual(resolveSettings(rules, state), windowed);
+const paused = resolveSettings(rules, { ...state, playing: false });
 assert.equal(paused.get("blyrics-long-word-wrap-threshold"), "10");
 assert.equal(paused.get("blyrics-disable-richsync"), "true");
 assert.equal(paused.get("blyrics-swipe-duration-ratio"), "1.6");
@@ -131,6 +132,10 @@ const starter = "/* Default, a theme for BetterLyrics by BetterLyrics undefined 
 const noCompile = async () => assert.fail("Default should be precompiled");
 const compiled = compileTheme(defaultTheme);
 assert.deepEqual(compiled.errors, []);
+assert.equal(compiled.rules?.[0].keyframes["bl-0-lift"].at(-1)?.values.transform, "translateY(-0.02em)");
+const palette = compileTheme("$one: #cc8844; $two: $one; @lyrics { line { color: $two; } }");
+assert.deepEqual(palette.errors, []);
+assert.ok(Object.values(palette.rules?.[0].values ?? {}).includes("#cc8844"));
 assert.match(
   compiled.css,
   /--blyrics-letter-animation: [\w-]+-lift formula\(animation-timeline number syllable.elapsed/
@@ -140,12 +145,16 @@ assert.doesNotMatch(compiled.css, /letter-wave|stagger\(/);
 for (const stored of ["", starter, defaultTheme]) {
   assert.equal(editableTheme(stored), defaultTheme);
   const applied = await compileForPlayback(stored, noCompile);
-  assert.equal(applied, compiled.css);
+  assert.equal(applied?.css, compiled.css);
+  assert.deepEqual(applied?.rules, compiled.rules);
 }
 const custom = starter + "@lyrics { line { color: white; } }";
 assert.equal(editableTheme(custom), custom);
-const customCss = await compileForPlayback(custom, async text => compileTheme(text).css);
-assert.ok(customCss && !customCss.includes("letter-animation"));
+const customCss = await compileForPlayback(custom, async text => {
+  const { css, rules = [] } = compileTheme(text);
+  return { css, rules };
+});
+assert.ok(customCss && !customCss.css.includes("letter-animation"));
 assert.equal(await compileForPlayback(custom, async () => null), null);
 assert.match(compileTheme("@lyrics { word { letter-wave: true; } }").errors[0].message, /Unknown/);
 
@@ -162,5 +171,5 @@ const line = { words: "Test", durationMs: 3000, startTimeMs: 0 };
 assert.equal(sourceSync([{ ...line, parts: [line] }]), "richsync");
 assert.equal(sourceSync([{ ...line, startTimeMs: 300 }]), "synced");
 assert.equal(sourceSync([{ ...line, isInstrumental: true, parts: [line] }]), "none");
-assert.deepEqual(instrumentalFilter(scoped.css, true, false), new Set());
-assert.deepEqual(instrumentalFilter(scoped.css, true, true), new Set(["richsync", "synced", "none"]));
+assert.deepEqual(instrumentalFilter(rules, true, false), new Set());
+assert.deepEqual(instrumentalFilter(rules, true, true), new Set(["richsync", "synced", "none"]));

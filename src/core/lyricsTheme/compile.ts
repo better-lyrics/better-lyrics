@@ -1,3 +1,4 @@
+import { resolveTokens, type Rule } from "@core/lyricsTheme/program";
 import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
 import { default as init, compile_lyrics, complete_lyrics } from "@theme-compiler/lyrics_theme.js";
 
@@ -12,6 +13,7 @@ interface Report {
 }
 
 interface Lowered {
+  rules: Rule[];
   blocks: { from: number; to: number; css: string }[];
   errors: Report[];
 }
@@ -31,6 +33,7 @@ export function completeTheme(source: string, token: string): string[] {
 }
 
 interface Result {
+  rules?: Rule[];
   lyrics?: boolean;
   css: string;
   errors: (CompileError & { report?: Report })[];
@@ -45,7 +48,7 @@ export function compileTheme(source: string): Result {
     let output = "";
     let last = 0;
     const replacements = [];
-    const { blocks, errors }: Lowered = compile_lyrics(source);
+    const { blocks, errors, rules }: Lowered = compile_lyrics(source);
     if (errors.length)
       return {
         css: "",
@@ -85,7 +88,8 @@ export function compileTheme(source: string): Result {
           );
       }
     }
-    return { ...result, lyrics: true };
+    if (!result.errors.length) resolveTokens(source, rules);
+    return { ...result, lyrics: true, rules };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {

@@ -1,3 +1,4 @@
+import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
 import { decompressString, isCompressed } from "@core/compression";
@@ -21,18 +22,17 @@ let revision = 0;
 
 export async function applyThemeSource(source: string): Promise<void> {
   const current = ++revision;
-  const css = await compileForPlayback(source, compileRicsToStyles);
-  if (current === revision) applyCustomStyles(css);
+  const theme = await compileForPlayback(source, compileRicsToStyles);
+  if (current === revision && theme) applyCustomStyles({ ...theme, stylized: playbackTheme.stylized });
 }
 
-/**
- * Hands a compiled theme to the side panel's view, which parses the `blyrics-*` config out of it,
- * applies the stylesheet to this document and reports whether the lines have to be built again.
- * Everything before this point is the extension's: where the theme was stored, whether it was
- * compressed, and compiling the RICS source it is written in.
- */
-function applyCustomStyles(css: string | null): void {
-  if (css === null) return;
+export function setStylizedAnimations(enabled: boolean) {
+  if (enabled !== (playbackTheme.stylized ?? true)) applyCustomStyles({ ...playbackTheme, stylized: enabled });
+}
+
+function applyCustomStyles(theme: PlaybackTheme): void {
+  const { css, rules } = theme;
+  setPlaybackTheme(theme);
   if (!mainView.renderer) {
     let style = document.getElementById(CUSTOM_THEME_STYLE_ID);
     if (!style) {
@@ -42,9 +42,9 @@ function applyCustomStyles(css: string | null): void {
     }
     style.textContent = css;
   }
-  const needsLyricReload = mainView.setTheme(css);
-  applyKaraokeTheme(css);
-  refreshInstrumentalFilter({ css });
+  const needsLyricReload = mainView.applyProgram(theme);
+  applyKaraokeTheme(theme);
+  refreshInstrumentalFilter({ rules });
   publishSecondaryViews();
 
   if (needsLyricReload) {
