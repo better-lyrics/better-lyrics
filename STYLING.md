@@ -677,6 +677,8 @@ Use `instrumental { blank-icon: "♫"; blank-line-height: 1.5; }` to include a n
 
 Inside `instrumental { ring { … } }` set `arc-color` and `track-color` independently. The ring uses a 24-unit square. Set `stroke-width` (0.1–2.5) for the arc and `gap` (0–20) between the arc and track. Use `margin-block` in px or rem for vertical spacing. Set `reverse: true` to reverse wave travel. After `delay`, progress runs over the instrumental duration multiplied by `duration-scale` minus `trim`. Seeking uses the same playback clock.
 
+In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
+
 For `instrumental`, choose `icon: note;`, `dots`, `ring` or a quoted string such as `"♫"`. Set `font-size`, `line-height`, `gap`, `color` and `idle-opacity` for its resting appearance. Use `pulse-scale`, `pulse-opacity` and `pulse-duration` for the beat. The `ring` block sets `wave-duration`, `lobes` (1–12) and `amplitude` (0–1.1).
 
 Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades from `opacity` to `focused-opacity` over `fade-duration` when the credits take focus.

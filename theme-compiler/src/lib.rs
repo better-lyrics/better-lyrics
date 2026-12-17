@@ -147,6 +147,8 @@ mod tests {
     use super::*;
     #[test]
     fn migration_values() {
+        let plates=compile("@lyrics { line { stage-background: #262626; stage-radius: 0.4em; stage-border-width: 1px; stage-border-color: white; stage-corners: squircle; stage-hide-portrait: true; } instrumental { pulse-origin: bottom; pulse-glow-color: white; ring { stroke-width: 2; arc-color: red; delay: 1s; } } }");
+        assert!(plates.errors.is_empty());
         let theme=compile("@lyrics { scroll { pip-target: 0.2; } line { font-size: responsive(clamp(1rem, 2vw, 4rem), <=900px 2rem, 1400px 3rem); browsing-blur: 2px; } romanization {border-radius: 6px;} credits {font-weight: 500;} }");
         assert!(theme.errors.is_empty());
         for field in [

@@ -15,6 +15,8 @@ pub fn accepts_color(name: &str) -> bool {
             | "arc-color"
             | "track-color"
             | "pulse-glow-color"
+            | "stage-background"
+            | "stage-border-color"
             | "long-color"
             | "message-color"
             | "icon-color"
@@ -163,6 +165,12 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("font-weight-stages", Variable("font-weight-stages")),
             ("scale", Variable("scale")),
             ("gap", Variable("padding")),
+            ("stage-background", Variable("line-stage-background")),
+            ("stage-border-width", Variable("line-stage-border-width")),
+            ("stage-border-color", Variable("line-stage-border-color")),
+            ("stage-radius", Variable("line-stage-radius")),
+            ("stage-corners", Variable("line-stage-corners")),
+            ("stage-hide-portrait", Variable("line-stage-hide-portrait")),
             ("margin-inline", Variable("line-margin-inline")),
             ("margin-block", Variable("line-margin-block")),
             ("inset", Variable("line-inset")),
