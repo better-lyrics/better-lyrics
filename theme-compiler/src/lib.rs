@@ -146,6 +146,53 @@ mod wasm {
 mod tests {
     use super::*;
     #[test]
+    fn portable_appearance() {
+        let theme = compile(
+            r#"@lyrics {
+            line:active { text-shadow:0 1px 2px white; }
+            credits {background:#abc;fit-content:true;}
+            line { shadow-duration:0.2s; browsing-scale-duration:300ms; focus { before { scale-step:duration 0.25 0.4s; } } text-wrap: balance; optical-sizing: auto; word-spacing: 0.06em; }
+            line:hover {plate-scale: 0.9; plate-duration: 300ms; plate-lyrics-only:true;}
+            stage {font-size:3rem; decoration-entry:false;}
+            pip {font-size: 5cqw; blur:0 1px 2px;}
+            backing { active-color: white; inactive-color: #333; opacity:0.8; }
+            panel {decoration-flow:true;}
+            singer(v2) {icon-origin:2; icon-margin-right:68px;}
+            instrumental {icon:dots; dot-wave:0.3; dot-wavelength:12; dot-direction:up;
+                ring {arc-color:oklch(from album-primary(#112233) .8 clamp(.07, c, .16) h);}
+            }
+        }"#,
+        );
+        assert!(theme.errors.is_empty());
+        let v = &theme.rules[0].values;
+        assert_eq!(v["--blyrics-credits-fit-content"], "true");
+        assert_eq!(v["--blyrics-line-scale-before-step"], "duration 0.25 0.4s");
+        assert_eq!(v["--blyrics-line-active-shadow"], "0 1px 2px white");
+        assert_eq!(v["--blyrics-stage-font-size"], "3rem");
+        assert_eq!(v["--blyrics-pip-line-blur"], "0 1px 2px");
+        assert_eq!(v["--blyrics-singer-v2-icon-origin"], "2");
+        assert_eq!(v["--blyrics-instrumental-dot-wave"], "0.3");
+        assert!(v["--blyrics-ring-arc-color"].contains("var(--blyrics-album-primary, #112233)"));
+        for bad in [
+            "line { shadow-duration:-300ms; }",
+            "line { focus {before {scale-step:duration -1 0s;}} }",
+            "credits {fit-content:maybe;}",
+            "instrumental {dot-radius:0;}",
+            "instrumental {dot-wavelength:0;}",
+            "line {text-wrap:auto;}",
+            "line:hover {plate-scale:8;}",
+            "stage {decoration-entry:never;}",
+            "backing {opacity:1.7;}",
+            "singer(v2) {icon-origin:5;}",
+        ] {
+            assert!(
+                !compile(&format!("@lyrics {{ {bad} }}")).errors.is_empty(),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
     fn migration_values() {
         let plates=compile("@lyrics { line { stage-background: #262626; stage-radius: 0.4em; stage-border-width: 1px; stage-border-color: white; stage-corners: squircle; stage-hide-portrait: true; } instrumental { pulse-origin: bottom; pulse-glow-color: white; ring { stroke-width: 2; arc-color: red; delay: 1s; } } }");
         assert!(plates.errors.is_empty());

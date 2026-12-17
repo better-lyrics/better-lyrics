@@ -690,6 +690,77 @@ For `instrumental`, choose `icon: note;`, `dots`, `ring` or a quoted string such
 
 Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades from `opacity` to `focused-opacity` over `fade-duration` when the credits take focus.
 
+### Adapt typography to the view
+
+```rics
+@lyrics {
+  line { font-size: 3rem; text-wrap: balance; optical-sizing: auto; word-spacing: 0.06em; }
+  stage { font-size: 4rem; translation-size: 2rem; gap: 0.4em; decoration-entry: false; }
+  pip { font-size: 5cqw; inset: 0.55em; credits-inset: 0.55em; blur: 0 1px 2px; }
+  backing { active-color: white; inactive-color: #999; opacity: 0.8; }
+  translation { paired-color: #bbb; }
+}
+```
+
+PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. An explicit `opsz` axis takes precedence over automatic optical sizing.
+
+Use `line:active { color: oklch(from album-primary(#b69df8) .8 clamp(.07, c, .16) h); }` to derive a color from the album. The host passes the seed with the renderer values. Without a seed the same expression uses the hex fallback. Relative `oklab` colors can use the source channels `l`, `a` and `b`.
+
+### Time each layer
+
+```rics
+@lyrics {
+  line {
+    shadow-duration: 300ms;
+    shadow-easing: ease;
+    hide-shadow-browsing: true;
+    browsing-scale: 1;
+    browsing-scale-duration: 250ms;
+    browsing-scale-easing: ease-out;
+    focus { before { scale: 1 0.95; scale-step: duration 0.25 400ms; scale-easing: ease; } }
+  }
+  line:active { text-shadow: 0 1px 2px #0008; }
+  line:hover {
+    active-text-shadow: 0 0 14px #fffa;
+    background: #ffffff10;
+    plate-scale: 0.95;
+    plate-duration: 250ms;
+    plate-easing: ease-out;
+    plate-lyrics-only: true;
+  }
+  panel { decoration-flow: true; decoration-reveal: 500px; decoration-duration: 500ms; }
+}
+```
+
+The active shadow follows the main vocal. Up to four shadows can be separated by commas. Hovering the active line fades to its hover shadows. The plate scales independently of the text. With decoration flow enabled, neighboring lines move as secondary rows arrive. Rows arriving together share an average height for this animation.
+
+### Customize progress dots and cards
+
+```rics
+@lyrics {
+  instrumental {
+    icon: dots;
+    align: center;
+    enter-delay: 150ms;
+    exit-delay: 200ms;
+    opacity-duration: 350ms;
+    opacity-easing: ease;
+    dot-radius: 2;
+    dot-spacing: 9;
+    dot-direction: up;
+    dot-wave: 0.8;
+    dot-wavelength: 12;
+    background: #ffffff10;
+    icon-padding: 0.18em;
+    border-radius: 999px;
+  }
+  singer(v2) { icon-origin: 1; icon-margin-right: 8px; }
+  credits { fit-content: true; background: #ffffff08; border-width: 1px; border-color: #ffffff18; border-radius: 20px; padding-inline: 20px; }
+}
+```
+
+Dot coordinates use a 24-unit square. Choose `inline` or `up` for fill direction. Set `dot-start`, `dot-end` and `dot-feather` to control the sweep. Use `pulse-delay`, `pulse-from-scale` and `browsing-opacity` on the instrumental. An `icon-origin` of 0 pivots at the left edge and 1 at the right. The icon and credits support solid fills and borders over the rendered panel. Live page pixels are unavailable to the offscreen renderer.
+
 ## Testing and troubleshooting
 
 Use **Import from file** to load a `.rics` file. Save with **Ctrl+S** or **Cmd+S**. Use **Save as theme** for a named copy and **Export to file** to share the source. A theme repository uses `style.rics`.

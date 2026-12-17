@@ -11,6 +11,7 @@ pub fn accepts_color(name: &str) -> bool {
     matches!(
         name,
         "color"
+            | "paired-color"
             | "active-color"
             | "arc-color"
             | "track-color"
@@ -28,6 +29,8 @@ pub fn accepts_color(name: &str) -> bool {
 }
 
 pub const ROOT: &[&str] = &[
+    "stage",
+    "pip",
     "panel",
     "empty",
     "scroll",
@@ -50,6 +53,37 @@ pub const ROOT: &[&str] = &[
 
 pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
     match path {
+        "stage" => &[
+            ("font-size", Variable("stage-font-size")),
+            ("translation-size", Variable("stage-translated-font-size")),
+            ("font-weight", Variable("stage-font-weight")),
+            ("letter-spacing", Variable("stage-letter-spacing")),
+            ("gap", Variable("stage-padding")),
+            ("offset", Variable("stage-scroll-timing-offset")),
+            ("credits-color", Variable("stage-credits-color")),
+            ("credits-size", Variable("stage-credits-font-size")),
+            ("credits-opacity", Variable("stage-credits-opacity")),
+            (
+                "decoration-entry",
+                Variable("stage-animate-decoration-entry"),
+            ),
+        ],
+        "pip" => &[
+            ("font-size", Variable("pip-font-size")),
+            ("translation-size", Variable("pip-translated-font-size")),
+            ("font-weight", Variable("pip-font-weight")),
+            ("letter-spacing", Variable("pip-letter-spacing")),
+            ("gap", Variable("pip-padding")),
+            ("offset", Variable("pip-scroll-timing-offset")),
+            ("credits-color", Variable("pip-credits-color")),
+            ("credits-size", Variable("pip-credits-font-size")),
+            ("credits-opacity", Variable("pip-credits-opacity")),
+            ("credits-inset", Variable("pip-credits-padding-inline")),
+            ("inset", Variable("pip-line-inset")),
+            ("border-radius", Variable("pip-line-border-radius")),
+            ("blur", Variable("pip-line-blur")),
+            ("decoration-entry", Variable("pip-animate-decoration-entry")),
+        ],
         "panel" => &[
             ("background", Css(".brs-host")),
             ("border", Css(".brs-host")),
@@ -75,6 +109,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("decoration-duration", Variable("decoration-duration")),
             ("decoration-easing", Variable("decoration-easing")),
             ("decoration-origin", Variable("decoration-origin")),
+            ("decoration-flow", Variable("decoration-flow")),
             ("decoration-reveal", Variable("decoration-reveal")),
             ("decoration-from", Variable("decoration-from")),
             ("translation-delay", Variable("translation-delay")),
@@ -149,6 +184,9 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
         ],
         "empty" => &[("animation", Special)],
         "line" => &[
+            ("word-spacing", Variable("word-spacing")),
+            ("text-wrap", Variable("text-wrap")),
+            ("optical-sizing", Variable("font-optical-sizing")),
             ("animate-scale", Variable("animate-line-scale")),
             ("enter-easing", Variable("line-enter-easing")),
             ("exit-easing", Variable("line-exit-easing")),
@@ -186,6 +224,12 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("inset", Variable("line-inset")),
             ("color", Variable("lyric-inactive-color")),
             ("lead-opacity", Variable("line-lead-opacity")),
+            ("shadow-duration", Variable("line-shadow-duration")),
+            ("shadow-easing", Variable("line-shadow-easing")),
+            (
+                "hide-shadow-browsing",
+                Variable("line-hide-shadow-browsing"),
+            ),
             ("lead-blur", Variable("line-lead-blur")),
             (
                 "browsing-blur-duration",
@@ -197,6 +241,14 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ),
             ("browsing-duration", Variable("line-browsing-duration")),
             ("browsing-easing", Variable("line-browsing-easing")),
+            (
+                "browsing-scale-duration",
+                Variable("line-browsing-scale-duration"),
+            ),
+            (
+                "browsing-scale-easing",
+                Variable("line-browsing-scale-easing"),
+            ),
             ("browsing-scale", Variable("line-browsing-scale")),
             (
                 "browsing-active-border-color",
@@ -236,6 +288,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("after", Nested),
         ],
         "line focus before" | "line focus after" => &[
+            ("scale-step", Special),
+            ("scale-easing", Special),
             ("filter-step", Special),
             ("filter-easing", Special),
             ("opacity-step", Special),
@@ -251,6 +305,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("easing", Special),
         ],
         "line:active" => &[
+            ("text-shadow", Variable("line-active-shadow")),
             ("backdrop", Variable("line-active-backdrop")),
             ("backdrop-opacity", Variable("line-active-backdrop-opacity")),
             ("background", Variable("line-active-bg-color")),
@@ -277,9 +332,22 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("scale", Variable("line-hover-scale")),
             ("duration", Variable("line-hover-duration")),
             ("easing", Variable("line-hover-easing")),
+            ("active-text-shadow", Variable("line-hover-active-shadow")),
+            ("plate-scale", Variable("line-hover-plate-scale")),
+            ("plate-duration", Variable("line-hover-plate-duration")),
+            ("plate-easing", Variable("line-hover-plate-easing")),
+            (
+                "plate-lyrics-only",
+                Variable("line-hover-plate-lyrics-only"),
+            ),
             ("background", Variable("line-hover-bg-color")),
         ],
         "backing" => &[
+            ("opacity", Variable("backing-opacity")),
+            ("line-height", Variable("backing-line-height")),
+            ("letter-spacing", Variable("backing-letter-spacing")),
+            ("active-color", Variable("backing-active-color")),
+            ("inactive-color", Variable("backing-inactive-color")),
             ("color", Variable("backing-color")),
             ("margin-top", Variable("backing-margin-top")),
             ("font-weight", Variable("backing-font-weight")),
@@ -400,6 +468,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("glow", Special),
         ],
         "translation" => &[
+            ("paired-color", Variable("paired-color")),
             ("line-height", Variable("translated-line-height")),
             ("font-family", Variable("translated-font-family")),
             ("opacity", Variable("translated-opacity")),
@@ -431,6 +500,11 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("border-radius", Variable("romanized-border-radius")),
         ],
         "instrumental" => &[
+            ("background", Variable("instrumental-background")),
+            ("border-width", Variable("instrumental-border-width")),
+            ("border-color", Variable("instrumental-border-color")),
+            ("border-radius", Variable("instrumental-border-radius")),
+            ("icon-padding", Variable("instrumental-icon-padding")),
             ("enabled", Variable("animate-instrumental")),
             ("fade-duration", Variable("instrumental-fill-fade-duration")),
             ("fade-easing", Variable("instrumental-fill-fade-easing")),
@@ -440,6 +514,32 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ),
             ("line-height", Variable("instrumental-line-height")),
             ("icon", Variable("instrumental-icon")),
+            ("align", Variable("instrumental-align")),
+            ("enter-delay", Variable("instrumental-enter-delay")),
+            ("exit-delay", Variable("instrumental-exit-delay")),
+            (
+                "opacity-duration",
+                Variable("instrumental-opacity-duration"),
+            ),
+            ("opacity-easing", Variable("instrumental-opacity-easing")),
+            ("pulse-delay", Variable("instrumental-pulse-delay")),
+            (
+                "pulse-from-scale",
+                Variable("instrumental-pulse-from-scale"),
+            ),
+            (
+                "browsing-opacity",
+                Variable("instrumental-browsing-opacity"),
+            ),
+            ("dot-wave", Variable("instrumental-dot-wave")),
+            ("dot-wavelength", Variable("instrumental-dot-wavelength")),
+            ("dot-start", Variable("instrumental-dot-start")),
+            ("dot-end", Variable("instrumental-dot-end")),
+            ("dot-direction", Variable("instrumental-dot-direction")),
+            ("icon-origin", Variable("instrumental-icon-origin")),
+            ("dot-radius", Variable("instrumental-dot-radius")),
+            ("dot-spacing", Variable("instrumental-dot-spacing")),
+            ("dot-feather", Variable("instrumental-dot-feather")),
             ("idle-opacity", Variable("instrumental-idle-opacity")),
             ("pulse-scale", Variable("instrumental-pulse-scale")),
             ("pulse-opacity", Variable("instrumental-pulse-opacity")),
@@ -486,6 +586,17 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("amplitude", Variable("ring-amplitude")),
         ],
         "credits" => &[
+            ("background", Variable("credits-background")),
+            ("border-width", Variable("credits-border-width")),
+            ("border-color", Variable("credits-border-color")),
+            ("border-radius", Variable("credits-border-radius")),
+            ("fit-content", Variable("credits-fit-content")),
+            ("align", Variable("credits-align")),
+            ("line-height", Variable("credits-line-height")),
+            ("font-family", Variable("credits-font-family")),
+            ("padding-top", Variable("credits-padding-top")),
+            ("padding-bottom", Variable("credits-padding-bottom")),
+            ("padding-inline", Variable("credits-padding-inline")),
             ("color", Variable("credits-color")),
             ("label", Variable("credits-label")),
             ("font-size", Variable("credits-font-size")),

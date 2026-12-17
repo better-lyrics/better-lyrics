@@ -51,6 +51,13 @@ impl Style {
         } else {
             value
         };
+        let palette;
+        let value = if key.ends_with("color") && value.contains("album-primary(") {
+            palette = value.replace("album-primary(", "var(--blyrics-album-primary, ");
+            &palette
+        } else {
+            value
+        };
         if selector == CONTAINER {
             self.rule.values.insert(key.into(), value.into());
         }
@@ -156,10 +163,69 @@ impl Style {
             "line-stage-corners" if !matches!(value, "round" | "squircle") => {
                 return Err(f.invalid("Use round or squircle."))
             }
-            "line-stage-hide-portrait" | "ring-reverse" | "instrumental-pause-pulse-browsing"
+            "credits-fit-content"
+            | "line-hide-shadow-browsing"
+            | "line-hover-plate-lyrics-only"
+            | "line-stage-hide-portrait"
+            | "ring-reverse"
+            | "instrumental-pause-pulse-browsing"
                 if !matches!(value, "true" | "false") =>
             {
                 return Err(f.invalid("Expected true or false."))
+            }
+            "instrumental-align"
+                if !matches!(value, "start" | "end" | "center" | "left" | "right") =>
+            {
+                return Err(f.invalid("Expected start, end, left, right or center."))
+            }
+            "line-hover-plate-scale" => {
+                f.number(0., 4.)?;
+            }
+            "instrumental-icon-origin" => {
+                f.number(-4., 4.)?;
+            }
+            "instrumental-dot-wave" => {
+                f.number(0., 6.)?;
+            }
+            "instrumental-dot-wavelength" => {
+                f.number(1., 96.)?;
+            }
+            "instrumental-dot-start" | "instrumental-dot-end" => {
+                f.number(-12., 36.)?;
+            }
+            "instrumental-dot-direction" if !matches!(value, "inline" | "up") => {
+                return Err(f.invalid("Use inline or up."))
+            }
+            "instrumental-dot-radius" => {
+                f.number(0.1, 6.)?;
+            }
+            "instrumental-dot-spacing" => {
+                f.number(0., 12.)?;
+            }
+            "instrumental-dot-feather" => {
+                f.number(0.001, 2.)?;
+            }
+            "instrumental-pulse-from-scale" => {
+                f.number(0.01, 4.)?;
+            }
+            "instrumental-browsing-opacity" => {
+                f.number(0., 1.)?;
+            }
+            "text-wrap" if !matches!(value, "balance" | "wrap") => {
+                return Err(f.invalid("Use balance or wrap."))
+            }
+            "font-optical-sizing" if !matches!(value, "auto" | "none") => {
+                return Err(f.invalid("Use auto or none."))
+            }
+            "stage-animate-decoration-entry"
+            | "pip-animate-decoration-entry"
+            | "decoration-flow"
+                if !matches!(value, "true" | "false") =>
+            {
+                return Err(f.invalid("Expected a boolean."))
+            }
+            "stage-credits-opacity" | "pip-credits-opacity" | "backing-opacity" => {
+                f.number(0., 1.)?;
             }
             "ring-gap" => {
                 f.number(0., 20.)?;
@@ -192,8 +258,15 @@ impl Style {
             }
             "decoration-duration"
             | "translation-delay"
+            | "line-shadow-duration"
+            | "line-hover-plate-duration"
+            | "instrumental-enter-delay"
+            | "instrumental-exit-delay"
+            | "instrumental-opacity-duration"
+            | "instrumental-pulse-delay"
             | "ring-delay"
             | "ring-trim"
+            | "line-browsing-scale-duration"
             | "line-browsing-blur-duration"
             | "line-browsing-duration"
             | "word-pulse-attack"
@@ -412,8 +485,19 @@ impl Style {
             }
         }
         if let Some(id) = singer(path) {
-            if !matches!(name, "color" | "active-color" | "glow-color" | "align") {
-                return Err(f.invalid("Use color, active-color, glow-color or align for a singer."));
+            if name == "icon-origin" {
+                f.number(-4., 4.)?;
+            }
+            if !matches!(
+                name,
+                "color"
+                    | "active-color"
+                    | "glow-color"
+                    | "align"
+                    | "icon-origin"
+                    | "icon-margin-right"
+            ) {
+                return Err(f.invalid("Use color, active-color, glow-color, align, icon-origin or icon-margin-right for a singer."));
             }
             if name == "align" && !matches!(v, "left" | "right" | "start" | "end" | "center") {
                 return Err(f.invalid("Choose a singer alignment."));
@@ -512,12 +596,15 @@ impl Style {
                 }
                 (
                     "line focus before" | "line focus after",
-                    "opacity-step" | "opacity-easing" | "filter-step" | "filter-easing",
+                    "scale-step" | "scale-easing" | "opacity-step" | "opacity-easing"
+                    | "filter-step" | "filter-easing",
                 ) => {
                     let side = path.split_whitespace().last().unwrap();
                     let (kind, field) = name.split_once('-').unwrap();
                     let effects: &[&str] = if kind == "filter" {
                         &["blur", "saturate", "brightness"]
+                    } else if kind == "scale" {
+                        &["scale"]
                     } else {
                         &["opacity"]
                     };
