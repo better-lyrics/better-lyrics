@@ -46,6 +46,7 @@ export const THEMESONG_ACTIVE_ATTR = "blyrics-themesong" as const;
 export const THEMESONG_CONTAINER_ID = "ThemeSong-MainContainer" as const;
 export const PROGRESS_PAINT_STEPS_PER_DEVICE_PX = 4;
 export const LYRICS_HOST_RECHECK_MS = 125;
+export const PLAYBACK_WAKE_LEAD_MS = 18;
 export const HIDDEN_CLASS = "blyrics-hidden" as const;
 export const REPORT_MODAL = "blyrics-report-lyrics" as const;
 

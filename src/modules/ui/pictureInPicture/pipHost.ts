@@ -1,4 +1,4 @@
-import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYER_TIME_EVENT } from "@constants";
+import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYBACK_WAKE_LEAD_MS, PLAYER_TIME_EVENT } from "@constants";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
@@ -456,12 +456,10 @@ export function createPictureInPictureHost(
     if (activeMirror?.state === "ad") {
       const remaining = activeMirror.adRemainingS();
       view.setIntermission(remaining);
-      // Web Animations advances the drain and digit transitions. Wake for
-      // the next displayed second, allowing a frame to paint the change.
       const playback = view.playbackSnapshot;
       if (remaining !== null && remaining > 0 && playback?.isPlaying && playback.playbackRate > 0) {
         const untilChange = remaining - (Math.ceil(remaining) - 1);
-        countdownDelay = Math.max(0, (1000 * untilChange) / playback.playbackRate - 18);
+        countdownDelay = Math.max(0, (1000 * untilChange) / playback.playbackRate - PLAYBACK_WAKE_LEAD_MS);
       }
     }
     syncStageVisibility(view);
