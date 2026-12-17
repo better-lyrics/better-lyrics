@@ -156,6 +156,10 @@ mod tests {
             "word { active-opacity: 3; }",
             "line {focus { after {opacity-step: duration -1 0s;} }}",
             "scroll { pip-target: 2; }",
+            "line { stage-corners: unknown; }",
+            "line { browsing-duration: -1s; }",
+            "instrumental { pulse-origin: sideways; }",
+            "instrumental { ring { stroke-width: 18; } }",
         ] {
             assert!(!compile(&format!("@lyrics {{ {field} }}")).errors.is_empty());
         }

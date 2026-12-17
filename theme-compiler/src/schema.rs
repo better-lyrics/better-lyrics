@@ -17,6 +17,7 @@ pub fn accepts_color(name: &str) -> bool {
             | "pulse-glow-color"
             | "stage-background"
             | "stage-border-color"
+            | "browsing-active-border-color"
             | "long-color"
             | "message-color"
             | "icon-color"
@@ -54,6 +55,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("border-radius", Css(".brs-host")),
             ("box-sizing", Css(".brs-host")),
             ("padding", Css(".brs-host")),
+            ("mask", Variable("mask")),
             ("backdrop", Variable("backdrop")),
             ("content-top", Variable("content-top")),
             ("content-bottom", Variable("content-bottom")),
@@ -69,6 +71,10 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
                 "animate-decoration-entry",
                 Variable("animate-decoration-entry"),
             ),
+            ("decoration-duration", Variable("decoration-duration")),
+            ("decoration-easing", Variable("decoration-easing")),
+            ("decoration-from", Variable("decoration-from")),
+            ("translation-delay", Variable("translation-delay")),
             ("no-lyrics-text", Variable("no-lyrics-text")),
             ("no-lyrics-icon", Variable("no-lyrics-icon")),
             ("message-size", Variable("message-size")),
@@ -175,6 +181,14 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("margin-block", Variable("line-margin-block")),
             ("inset", Variable("line-inset")),
             ("color", Variable("lyric-inactive-color")),
+            ("browsing-duration", Variable("line-browsing-duration")),
+            ("browsing-easing", Variable("line-browsing-easing")),
+            ("browsing-scale", Variable("line-browsing-scale")),
+            (
+                "browsing-active-border-color",
+                Variable("line-browsing-active-border-color"),
+            ),
+            ("margin-top", Variable("line-margin-top")),
             ("browsing-opacity", Variable("line-opacity-browsing")),
             ("browsing-blur", Variable("line-blur-browsing")),
             ("fade-out", Variable("lyric-highlight-fade-out-duration")),
@@ -416,6 +430,10 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("pulse-scale", Variable("instrumental-pulse-scale")),
             ("pulse-opacity", Variable("instrumental-pulse-opacity")),
             ("pulse-duration", Variable("instrumental-pulse-duration")),
+            (
+                "pause-pulse-browsing",
+                Variable("instrumental-pause-pulse-browsing"),
+            ),
             ("font-size", Variable("instrumental-font-size")),
             ("gap", Variable("instrumental-padding")),
             ("color", Variable("instrumental-lyric-inactive-color")),

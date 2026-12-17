@@ -153,7 +153,38 @@ impl Style {
             "expression-strength" => {
                 f.number(0., 2.)?;
             }
-            "word-pulse-attack"
+            "line-stage-corners" if !matches!(value, "round" | "squircle") => {
+                return Err(f.invalid("Use round or squircle."))
+            }
+            "line-stage-hide-portrait" | "ring-reverse" | "instrumental-pause-pulse-browsing"
+                if !matches!(value, "true" | "false") =>
+            {
+                return Err(f.invalid("Expected true or false."))
+            }
+            "ring-gap" => {
+                f.number(0., 20.)?;
+            }
+            "ring-duration-scale" => {
+                f.number(0.01, 100.)?;
+            }
+            "ring-stroke-width" => {
+                f.number(0.1, 2.5)?;
+            }
+            "instrumental-pulse-from-opacity" => {
+                f.number(0., 1.)?;
+            }
+            "instrumental-blank-line-height" => {
+                f.number(0.5, 5.)?;
+            }
+            "instrumental-pulse-origin" if !matches!(value, "bottom" | "center") => {
+                return Err(f.invalid("Use bottom or center."))
+            }
+            "decoration-duration"
+            | "translation-delay"
+            | "ring-delay"
+            | "ring-trim"
+            | "line-browsing-duration"
+            | "word-pulse-attack"
             | "word-pulse-settle"
             | "word-pulse-hold"
             | "ring-wave-duration"

@@ -673,9 +673,15 @@ Both secondary rows support `font-family` and unitless `line-height`. Use `trans
 
 Both `translation` and `romanization` accept `display`, `opacity`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color` and `active-color`. Romanization also accepts `background`. Use `display: none;` to hide a row. These sections style content supplied by the song and enabled in the listener’s settings.
 
-Use `instrumental { blank-icon: "♫"; blank-line-height: 1.5; }` to include a note on empty lyric rows. For a pulsing glyph set `pulse-from-opacity`, `pulse-opacity`, `pulse-origin: bottom`, `pulse-glow-color` and `pulse-glow-radius`. The glow follows the pulse in playback time.
+Use `instrumental { blank-icon: "♫"; blank-line-height: 1.5; }` to include a note on empty lyric rows. For a pulsing glyph set `pulse-from-opacity`, `pulse-opacity`, `pulse-origin: bottom`, `pulse-glow-color` and `pulse-glow-radius`. The glow follows the pulse in playback time. With `pause-pulse-browsing: true`, the note holds its pose while the reader browses and rejoins the playback clock on return.
 
 Inside `instrumental { ring { … } }` set `arc-color` and `track-color` independently. The ring uses a 24-unit square. Set `stroke-width` (0.1–2.5) for the arc and `gap` (0–20) between the arc and track. Use `margin-block` in px or rem for vertical spacing. Set `reverse: true` to reverse wave travel. After `delay`, progress runs over the instrumental duration multiplied by `duration-scale` minus `trim`. Seeking uses the same playback clock.
+
+For secondary rows that arrive during playback, set `panel { decoration-duration: 500ms; decoration-easing: ease-out; decoration-from: translateY(-6px) scaleY(0.98); translation-delay: 150ms; }`. The renderer reserves the final row height and animates the text and its opacity. Reduced motion skips the entry.
+
+For an alpha mask that scrolls with the lyrics, use `panel { mask: linear-gradient(to bottom, transparent 0%, #000 15%, #000 85%, transparent 100%); }`. This replaces the edge fades in scrolling modes. The renderer interpolates the alpha of two to eight stops in increasing percentage order. The color itself has no effect.
+
+Use `line { browsing-opacity: 0.6; browsing-duration: 300ms; browsing-easing: ease; }` to time surrounding rows independently of `line:hover`. Without these timings they follow the hover transition. Set `browsing-scale` to reset line scale during browsing. Set `browsing-active-border-color` and `border-width` to mark the sung row while browsing. The hovered row uses its own border color. Use `margin-top` to override the upper half of `margin-block` in scrolling layouts.
 
 In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
 
