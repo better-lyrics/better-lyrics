@@ -60,11 +60,30 @@ for (const family of Object.keys(fontLicenses)) {
   const script = family.slice("noto-sans-".length);
   if (script && !cjkFamilies.includes(script)) addFonts(family, [script]);
 }
+// Expand Fontsource's Unicode ranges once per build. A sparse set of
+// 256-code-point pages keeps lookup constant time even for supplementary Han.
+function fontIndex(source) {
+  const pages = {};
+  for (const [range, group] of Object.entries(JSON.parse(source))) {
+    if (!/^\[\d+\]$/.test(range)) continue;
+    const subset = Number(range.slice(1, -1));
+    for (const code of group.split(",")) {
+      const [first, last = first] = code.trim().replace(/^U\+/i, "").split("-");
+      const end = Number.parseInt(last, 16);
+      for (let point = Number.parseInt(first, 16); point <= end; point++) {
+        const page = (pages[point >>> 8] ??= Array(256).fill(-1));
+        page[point & 255] = subset;
+      }
+    }
+  }
+  return JSON.stringify(pages);
+}
+
 for (const script of cjkFamilies) {
   const family = `noto-sans-${script}`;
   const dir = addFonts(family, []);
   const index = join(dir, "unicode.json");
-  rendererAssets.push([`fonts/lyrics/${script}.json`, index]);
+  rendererAssets.push([`fonts/lyrics/${script}.json`, index, fontIndex]);
   for (const range of Object.keys(JSON.parse(readFileSync(index, "utf8")))) {
     if (!/^\[\d+\]$/.test(range)) continue;
     const number = range.slice(1, -1);
@@ -120,8 +139,9 @@ const emitRendererStyles = {
       compilation.hooks.processAssets.tap(
         { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
         () => {
-          for (const [name, path] of rendererAssets) {
-            compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
+          for (const [name, path, transform] of rendererAssets) {
+            const contents = transform ? transform(readFileSync(path, "utf8")) : readFileSync(path);
+            compilation.emitAsset(name, new compiler.webpack.sources.RawSource(contents));
           }
         }
       );
