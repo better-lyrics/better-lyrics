@@ -1,4 +1,5 @@
 use crate::diagnostic::{error, Issue, Result, Span};
+use std::collections::BTreeMap;
 
 pub struct Field {
     pub name: String,
@@ -41,7 +42,12 @@ impl Block {
     pub fn child(&self, name: &str) -> Option<&Block> {
         self.children.iter().find(|b| b.name == name)
     }
-    fn declaration(&mut self, text: &str, span: Span) -> Result<()> {
+    fn declaration(
+        &mut self,
+        text: &str,
+        span: Span,
+        scalars: &BTreeMap<String, String>,
+    ) -> Result<()> {
         let syntax = || {
             error(&span, "LY001", "Expected a declaration")
                 .help("Write property: value; inside a lyrics section.")
@@ -56,6 +62,7 @@ impl Block {
             return Err(syntax());
         }
         let at = span.end - value.len()..span.end;
+        let value = scalars.get(value).map_or(value, String::as_str);
         let key_span = span.start..span.start + name.len();
         if let Some(first) = self.field(name) {
             return Err(
@@ -76,6 +83,17 @@ impl Block {
     }
 }
 
+fn is_scalar(value: &str) -> bool {
+    if matches!(value, "true" | "false" | "exact") {
+        return true;
+    }
+    let number = ["rem", "em", "px", "ms", "s", "%"]
+        .iter()
+        .find_map(|unit| value.strip_suffix(unit))
+        .unwrap_or(value);
+    value.len() <= 64 && number.parse::<f64>().is_ok_and(f64::is_finite)
+}
+
 pub struct Document {
     pub blocks: Vec<Block>,
     pub cursor: Vec<String>,
@@ -90,6 +108,7 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
         cursor: Vec::new(),
         pending: String::new(),
     };
+    let mut scalars = BTreeMap::<String, String>::new();
     let mut stack: Vec<Block> = Vec::new();
     let (mut depth, mut start, mut count) = (0_usize, 0, 0);
     let mut parens = Vec::new();
@@ -177,6 +196,18 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
         let span = from..from + text.len();
         start = i;
         if stack.is_empty() && (depth > 0 || text != "@lyrics" || c != b'{') {
+            if depth == 0 && c == b';' && text.starts_with('$') {
+                if let Some((name, raw_value)) = text.split_once(':') {
+                    let name = name.trim_end();
+                    let raw_value = raw_value.trim();
+                    let value = scalars.get(raw_value).map_or(raw_value, String::as_str);
+                    if is_scalar(value) {
+                        scalars.insert(name.to_owned(), value.to_owned());
+                    } else {
+                        scalars.remove(name);
+                    }
+                }
+            }
             if text.split_whitespace().next() == Some("@lyrics") {
                 return Err(error(&span, "LY001", "Expected a top-level @lyrics block")
                     .help("Place @lyrics { … } outside CSS rules and media queries."));
@@ -206,7 +237,7 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
             });
         } else if let Some(parent) = stack.last_mut() {
             if !text.is_empty() {
-                parent.declaration(text, span)?;
+                parent.declaration(text, span, &scalars)?;
             }
             if c == b'}' {
                 let mut block = stack.pop().unwrap();

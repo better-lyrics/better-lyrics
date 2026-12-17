@@ -70,7 +70,7 @@ Write `@lyrics` at the top level. Inside it, put declarations such as `font-weig
 | Musical breaks and songwriter names | `instrumental`, `credits` |
 | State-dependent overrides and reusable animation | `when`, `@keyframes` |
 
-Use top-level RICS variables such as `$accent` for reusable colors and CSS values. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Some settings take a bare number of seconds, milliseconds or a ratio, as marked below.
+Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Some settings take a bare number of seconds, milliseconds or a ratio, as marked below.
 
 ### How the renderer uses a theme
 

@@ -292,6 +292,19 @@ mod tests {
     }
 
     #[test]
+    fn validates_reusable_ring_values_at_their_use_site() {
+        let source = "$base: 4; $gap: $base; $delay: 200ms; // $gap: 80;\n.card { $gap: 40; } @lyrics { instrumental { ring { gap: $gap; delay: $delay; } } }";
+        let result = compile(source);
+        assert!(result.errors.is_empty());
+        assert_eq!(result.rules[0].values["--blyrics-ring-gap"], "4");
+        assert_eq!(result.rules[0].values["--blyrics-ring-delay"], "200ms");
+        for bad in ["99", "bad", "$missing", "4px"] {
+            let invalid = compile(&source.replace("4;", &format!("{bad};")));
+            assert!(!invalid.errors.is_empty(), "{bad}");
+        }
+    }
+
+    #[test]
     fn empty_message_uses_explicit_time() {
         let source = "@lyrics { @keyframes show { from { opacity: 0; } to { opacity: 1; } } empty { animation: show 1s; } }";
         let result = compile(source);
