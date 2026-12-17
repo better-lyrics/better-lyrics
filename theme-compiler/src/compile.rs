@@ -22,7 +22,6 @@ pub(crate) const LINE_EFFECTS: &[&str] = &[
 const ALBUM_PRIMARY: &str =
     "var(--blyrics-album-primary, var(--m3c-primary, var(--ts-primary-text-color, white)))";
 const CONTAINER: &str = ".blyrics-container";
-const INSTRUMENTAL: &str = ".blyrics-container > [data-instrumental]";
 
 #[derive(Default)]
 struct Style {
@@ -326,14 +325,6 @@ impl Style {
             }
             Output::Special => match (path, name) {
                 (_, "animation" | "animation-timeline") => (),
-                ("instrumental", "font-size") => {
-                    self.css(INSTRUMENTAL, "--blyrics-font-size", v);
-                    self.css(INSTRUMENTAL, "font-size", "var(--blyrics-font-size)");
-                }
-                ("instrumental", "gap") => self.css(INSTRUMENTAL, "--blyrics-padding", v),
-                ("instrumental", "color") => {
-                    self.css(INSTRUMENTAL, "--blyrics-lyric-inactive-color", v)
-                }
                 ("line", "transition") => {
                     let (t, easing) = v.split_once(char::is_whitespace).unwrap_or((v, ""));
                     if !time(t).is_some_and(|n| n >= 0.) {

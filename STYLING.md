@@ -74,7 +74,7 @@ Use top-level RICS variables such as `$accent` for reusable colors and CSS value
 
 ### How the renderer uses a theme
 
-The editor compiles the theme when you edit it. The browser shapes text and chooses line breaks. Braccato draws the lyrics on a WebGPU canvas. During playback it samples the theme using the current song time, the position of the focused lines and any cues in the lyrics.
+The editor compiles the theme when you edit it. Braccato shapes text and chooses line breaks in Rust. Braccato draws the lyrics on a WebGPU canvas. During playback it samples the theme using the current song time, the position of the focused lines and any cues in the lyrics.
 
 Choose a control based on **what should drive the change**.
 
@@ -212,7 +212,7 @@ The renderer uses a higher-bandwidth 16-bit canvas only when a gain exceeds `1`,
 
 ## Fonts and bidirectional text
 
-The browser handles shaping, bidirectional layout, wrapping and font fallback. Include a fallback stack that covers the scripts in your lyrics. Braccato measures the text again when web fonts finish loading.
+Braccato handles bidirectional layout, wrapping and fallback in Rust. Better Lyrics loads packaged fonts for the scripts used in a song. Braccato updates the layout as fonts arrive.
 
 For a custom font, put an unconditional `@import` first in the file, or use an upright `@font-face` above `@lyrics`. Use the family name in `font-family` and include fallback fonts. Here is an example using an imported variable font.
 
@@ -229,9 +229,9 @@ For a custom font, put an unconditional `@import` first in the file, or use an u
 }
 ```
 
-The browser downloads web fonts under the page’s stylesheet, font and cross-origin policies. If a request fails, the browser uses the next available face in the stack. See [Material Pulse](public/css/themes/MaterialPulse.rics) for an inline `@font-face`.
+Use HTTPS stylesheets from Google Fonts or Fontshare and font files from fonts.gstatic.com or cdn.fontshare.com. Page and extension network policies still apply. Packaged fonts remain available when a request fails. See [Material Pulse](public/css/themes/MaterialPulse.rics) for an inline `@font-face`.
 
-**Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights redraw the affected line when its weight changes, which can cost more during playback.
+**Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights refresh the glyphs whose weight changes, which can cost more during playback.
 
 **Reading direction.** Use `align: start;` or `end` to follow the text direction. `left`, `right` and `center` are also available. The renderer keeps the logical timing of each part while arranging glyphs in visual order. A letter can be a cluster of several characters. Joining scripts keep connected shapes together, and mixed-direction words can skip letter effects. Use word motion for a movement that needs to read consistently across scripts.
 

@@ -146,7 +146,6 @@ function applySegmentMapToLyrics(lyricData: LyricsData | null, lines: readonly L
         lyric.lyricElement.dataset.time = String(lyric.time);
         lyric.parts.forEach(part => {
           part.time = part.time + changeS;
-          part.lyricElement.dataset.time = String(part.time);
         });
       }
     }

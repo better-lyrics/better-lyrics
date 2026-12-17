@@ -56,6 +56,8 @@
         "css/themes/*.rics",
         "images/icons/shaders.png",
         "fonts/Satoshi-Variable.woff2",
+        "fonts/lyrics/*.woff2",
+        "fonts/lyrics/*.json",
         "wasm/*.wasm",
         "*.js.map",
         "pages/standalone-editor.html",

@@ -17,10 +17,63 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
 // Resolved through the package's own `./styles/*.css` subpath rather than by appending `dist/styles`
 // to its root, so this reads the contract the package publishes instead of the layout behind it.
 const rendererStylesDir = dirname(require.resolve("@braccato/core/styles/lyrics.css"));
-const wasmAssets = [
+const rendererAssets = [
   ["wasm/renderer.wasm", require.resolve("@braccato/core/wasm")],
   ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
 ];
+const fontLicenses = {
+  "noto-sans": require.resolve("@fontsource-variable/noto-sans/LICENSE"),
+  "noto-sans-arabic": require.resolve("@fontsource-variable/noto-sans-arabic/LICENSE"),
+  "noto-sans-armenian": require.resolve("@fontsource-variable/noto-sans-armenian/LICENSE"),
+  "noto-sans-bengali": require.resolve("@fontsource-variable/noto-sans-bengali/LICENSE"),
+  "noto-sans-devanagari": require.resolve("@fontsource-variable/noto-sans-devanagari/LICENSE"),
+  "noto-sans-ethiopic": require.resolve("@fontsource-variable/noto-sans-ethiopic/LICENSE"),
+  "noto-sans-georgian": require.resolve("@fontsource-variable/noto-sans-georgian/LICENSE"),
+  "noto-sans-gujarati": require.resolve("@fontsource-variable/noto-sans-gujarati/LICENSE"),
+  "noto-sans-gurmukhi": require.resolve("@fontsource-variable/noto-sans-gurmukhi/LICENSE"),
+  "noto-sans-hebrew": require.resolve("@fontsource-variable/noto-sans-hebrew/LICENSE"),
+  "noto-sans-jp": require.resolve("@fontsource-variable/noto-sans-jp/LICENSE"),
+  "noto-sans-kannada": require.resolve("@fontsource-variable/noto-sans-kannada/LICENSE"),
+  "noto-sans-khmer": require.resolve("@fontsource-variable/noto-sans-khmer/LICENSE"),
+  "noto-sans-kr": require.resolve("@fontsource-variable/noto-sans-kr/LICENSE"),
+  "noto-sans-lao": require.resolve("@fontsource-variable/noto-sans-lao/LICENSE"),
+  "noto-sans-malayalam": require.resolve("@fontsource-variable/noto-sans-malayalam/LICENSE"),
+  "noto-sans-sc": require.resolve("@fontsource-variable/noto-sans-sc/LICENSE"),
+  "noto-sans-sinhala": require.resolve("@fontsource-variable/noto-sans-sinhala/LICENSE"),
+  "noto-sans-tamil": require.resolve("@fontsource-variable/noto-sans-tamil/LICENSE"),
+  "noto-sans-tc": require.resolve("@fontsource-variable/noto-sans-tc/LICENSE"),
+  "noto-sans-telugu": require.resolve("@fontsource-variable/noto-sans-telugu/LICENSE"),
+  "noto-sans-thai": require.resolve("@fontsource-variable/noto-sans-thai/LICENSE"),
+};
+const cjkFamilies = ["jp", "kr", "sc", "tc"];
+const addFonts = (family, subsets) => {
+  const license = fontLicenses[family];
+  const dir = dirname(license);
+  rendererAssets.push([`fonts/lyrics/${family}-LICENSE.txt`, license]);
+  for (const subset of subsets) {
+    rendererAssets.push([`fonts/lyrics/${subset}.woff2`, join(dir, "files", `${family}-${subset}-wght-normal.woff2`)]);
+  }
+  return dir;
+};
+addFonts("noto-sans", ["greek", "greek-ext", "cyrillic", "cyrillic-ext", "vietnamese", "latin-ext"]);
+for (const family of Object.keys(fontLicenses)) {
+  const script = family.slice("noto-sans-".length);
+  if (script && !cjkFamilies.includes(script)) addFonts(family, [script]);
+}
+for (const script of cjkFamilies) {
+  const family = `noto-sans-${script}`;
+  const dir = addFonts(family, []);
+  const index = join(dir, "unicode.json");
+  rendererAssets.push([`fonts/lyrics/${script}.json`, index]);
+  for (const range of Object.keys(JSON.parse(readFileSync(index, "utf8")))) {
+    if (!/^\[\d+\]$/.test(range)) continue;
+    const number = range.slice(1, -1);
+    rendererAssets.push([
+      `fonts/lyrics/${script}-${number}.woff2`,
+      join(dir, "files", `${family}-${number}-wght-normal.woff2`),
+    ]);
+  }
+}
 const rendererStylesOutputDir = "css/blyrics";
 const extensionStylesDir = join(projectRoot, "public", "css", "blyrics");
 const bundledThemesDir = join(projectRoot, "public", "css", "themes");
@@ -63,11 +116,11 @@ const emitRendererStyles = {
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
       // A stylesheet added or removed is a change to the directory, not to any file watch already
       // holds, so without this a new one never reaches a running watch.
-      for (const [, path] of wasmAssets) compilation.fileDependencies.add(path);
+      for (const [, path] of rendererAssets) compilation.fileDependencies.add(path);
       compilation.hooks.processAssets.tap(
         { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
         () => {
-          for (const [name, path] of wasmAssets) {
+          for (const [name, path] of rendererAssets) {
             compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
           }
         }

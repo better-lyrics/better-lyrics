@@ -26,14 +26,18 @@ import {
 } from "@constants";
 import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
+import { rendererFonts } from "@modules/ui/rendererWasm";
 import { logCore } from "@core/logger";
 
 // -- Loading the renderer --------------------------
 
 let wasmDataUrl: string | null = null;
 let loadFailed = false;
+let fontBase: string | undefined;
 
-export function provideRendererWasm(dataUrl: string): void {
+export function provideRendererWasm(dataUrl: string, stylesheetUrl: string): void {
+  if (!fontBase && /^(chrome|moz)-extension:\/\//.test(stylesheetUrl))
+    fontBase = new URL("/fonts/", stylesheetUrl).href;
   wasmDataUrl ??= dataUrl;
   ensureLoaded();
 }
@@ -49,7 +53,8 @@ function ensureLoaded(): boolean {
   if (isLoaded()) return true;
   if (wasmDataUrl === null || loadFailed) return false;
   try {
-    loadSync(decodeDataUrl(wasmDataUrl));
+    const initialize: (bytes: Uint8Array, fonts?: ReturnType<typeof rendererFonts>) => void = loadSync;
+    initialize(decodeDataUrl(wasmDataUrl), fontBase ? rendererFonts(fontBase) : undefined);
     return true;
   } catch (error) {
     loadFailed = true;
