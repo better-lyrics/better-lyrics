@@ -1,4 +1,4 @@
-import { PROGRESS_FRAME_CUTOFF_MS, PROGRESS_PAINT_STEPS_PER_DEVICE_PX, PROGRESS_WAKE_LEAD_MS } from "@constants";
+import { PLAYBACK_WAKE_LEAD_MS, PROGRESS_FRAME_CUTOFF_MS, PROGRESS_PAINT_STEPS_PER_DEVICE_PX } from "@constants";
 import { measureWidth, observeLayoutWidth } from "@modules/ui/layout/layoutWidth";
 import {
   clamp01,
@@ -190,7 +190,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
         endTime.dataset.mode === "remaining"
       );
       if (delay <= PROGRESS_FRAME_CUTOFF_MS) refresh();
-      else if (Number.isFinite(delay)) wake = win.setTimeout(refresh, delay - PROGRESS_WAKE_LEAD_MS);
+      else if (Number.isFinite(delay)) wake = win.setTimeout(refresh, delay - PLAYBACK_WAKE_LEAD_MS);
     }
   }
 
