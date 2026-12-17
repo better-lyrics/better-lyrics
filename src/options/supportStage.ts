@@ -1,5 +1,5 @@
 import type { Lyric } from "@braccato/core";
-import { loadWebglRenderer } from "@modules/ui/webglRendererWasm";
+import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
 import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { onReducedMotionChange, prefersReducedMotion } from "@/ui/motion";
@@ -52,7 +52,7 @@ function linkRendererStylesheets(): void {
 
 export async function createSupportStage(mount: HTMLElement): Promise<SupportStage> {
   linkRendererStylesheets();
-  await loadWebglRenderer();
+  await loadLyricsRenderer();
   const renderer = createLyricsView({ document, window, host: { getScrollElement: () => mount } });
   const { lyrics, loopMs } = timedLines();
   renderer.setLyrics(lyrics, { mount });

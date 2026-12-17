@@ -62,19 +62,6 @@ function ensureLoaded(): boolean {
 
 // -- Browsers it cannot draw in --------------------------
 
-const webgl2InDocument = new WeakMap<Document, boolean>();
-
-function hasWebgl2(doc: Document): boolean {
-  let has = webgl2InDocument.get(doc);
-  if (has === undefined) {
-    const context = doc.createElement("canvas").getContext("webgl2");
-    has = context !== null;
-    context?.getExtension("WEBGL_lose_context")?.loseContext();
-    webgl2InDocument.set(doc, has);
-  }
-  return has;
-}
-
 function hardwareAccelerationHint(): string {
   switch (getBrowserVendor()) {
     case "firefox":
@@ -86,17 +73,14 @@ function hardwareAccelerationHint(): string {
   }
 }
 
-/**
- * What a view shows where the renderer cannot draw: without WebGL2, which in practice means
- * hardware acceleration is off. Drawing lyrics without it is not supported, so the view says how to
- * turn it on and shows nothing else.
- */
-function createUnavailableView(doc: Document, defaultMount?: HTMLElement): LyricsRenderer {
+/** Shown when WebGPU is unavailable or the browser cannot provide a device. */
+function createUnavailableView(doc: Document, mount?: HTMLElement): LyricsRenderer {
   let container: HTMLElement | null = null;
   return {
     setLyrics(_lyrics, lyricsOptions) {
-      const mount = lyricsOptions?.mount ?? defaultMount;
+      mount = lyricsOptions?.mount ?? mount;
       if (!mount) return;
+      container?.remove();
       container = doc.createElement("div");
       container.className = LYRICS_CLASS;
       const message = doc.createElement("div");
@@ -144,8 +128,7 @@ export function refreshThemeFullscreen() {
 // -- The view --------------------------
 
 /**
- * A lyrics view drawn by braccato's renderer, or, where the browser has no WebGL2, one that says how
- * to turn hardware acceleration on.
+ * A lyrics view drawn by Braccato, with a message when WebGPU is unavailable.
  *
  * The renderer's `lines` are records over its own song: they carry what this extension reads and
  * writes (`lyricElement`, `time`, `duration`, `parts`), which is why they are handed out as
@@ -203,7 +186,7 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
 
   function current(): LyricsRenderer {
     if (active !== null) return active;
-    if (ensureLoaded() && hasWebgl2(options.document)) {
+    if (ensureLoaded() && options.window.navigator.gpu) {
       active = createLyricsRenderer(options);
     } else {
       logCore(RENDERER_UNAVAILABLE_LOG);
@@ -213,24 +196,40 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
     return active;
   }
 
+  let mount = options.mount;
+
+  function onRendererError(event: Event) {
+    const detail = (event as CustomEvent).detail;
+    if (event.target !== mount || detail?.phase !== "gpu") return;
+    // Adapter and device requests finish asynchronously. Let the renderer
+    // return from its frame callback before freeing its Wasm closures.
+    const failed = active?.renderer;
+    const failedMount = mount;
+    queueMicrotask(() => {
+      if (!failed || active?.renderer !== failed || failedMount !== mount) return;
+      logCore(RENDERER_UNAVAILABLE_LOG, detail.error);
+      const attached = active.container !== null;
+      mount?.removeEventListener("braccato:error", onRendererError);
+      active.destroy();
+      active = createUnavailableView(options.document, mount);
+      if (attached) active.setLyrics([]);
+    });
+  }
+
   return {
     setLyrics(lyrics, lyricsOptions) {
       state.sync = sourceSync(lyrics);
-      try {
-        if (scoped) {
-          state.fullscreen = fullscreen(options.document);
-          updateSettings();
-        }
-        current().setLyrics(lyrics, lyricsOptions);
-        if (scopesPlayback || scopesSync) updateAttributes();
-      } catch (error) {
-        // The renderer could not make its context after all; anything else is a bug.
-        if (!String(error).toLowerCase().includes("webgl2")) throw error;
-        logCore(RENDERER_UNAVAILABLE_LOG, error);
-        active?.destroy();
-        active = createUnavailableView(options.document, options.mount);
-        active.setLyrics(lyrics, lyricsOptions);
+      if (scoped) {
+        state.fullscreen = fullscreen(options.document);
+        updateSettings();
       }
+      const view = current();
+      const next = lyricsOptions?.mount ?? mount;
+      if (mount !== next) mount?.removeEventListener("braccato:error", onRendererError);
+      mount = next;
+      view.setLyrics(lyrics, lyricsOptions);
+      if (view.renderer) mount?.addEventListener("braccato:error", onRendererError);
+      if (scopesPlayback || scopesSync) updateAttributes();
     },
     setTheme(css) {
       themeCss = css;
@@ -259,6 +258,7 @@ export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer
     },
     destroy() {
       fullscreenViews.delete(refreshFullscreen);
+      mount?.removeEventListener("braccato:error", onRendererError);
       active?.destroy();
     },
     noteUserScroll: () => active?.noteUserScroll(),
@@ -323,7 +323,7 @@ export function rendererCanvas(container: HTMLElement): HTMLCanvasElement | null
 
 /**
  * Copies what the views inside `source` show onto the matching canvases of `clone`, a deep clone of
- * it: a WebGL canvas clones blank.
+ * it: a WebGPU canvas clones blank.
  */
 export function copyRendererCanvases(source: HTMLElement, clone: HTMLElement): void {
   if (!isLoaded()) return;

@@ -14,7 +14,7 @@ function rendererBytes(): Promise<ArrayBuffer> {
   return source;
 }
 
-export async function loadWebglRenderer(): Promise<void> {
+export async function loadLyricsRenderer(): Promise<void> {
   try {
     await load(await rendererBytes());
   } catch (error) {

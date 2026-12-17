@@ -74,7 +74,7 @@ Use top-level RICS variables such as `$accent` for reusable colors and CSS value
 
 ### How the renderer uses a theme
 
-The editor compiles the theme when you edit it. Braccato shapes text, chooses line breaks and draws the lyrics on a WebGL2 canvas. During playback it samples the theme using the current song time, the position of the focused lines and any cues in the lyrics.
+The editor compiles the theme when you edit it. Braccato shapes text, chooses line breaks and draws the lyrics on a WebGPU canvas. During playback it samples the theme using the current song time, the position of the focused lines and any cues in the lyrics.
 
 Choose a control based on **what should drive the change**.
 

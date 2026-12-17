@@ -65,7 +65,7 @@
 	word-break: break-word;
 }
 
-/* In place of the lyrics where the browser cannot draw them (no WebGL2). */
+/* In place of the lyrics where the browser cannot draw them (no WebGPU). */
 .blyrics-renderer-unavailable-hint {
 	color: var(--blyrics-error-color);
 	font-family: var(--blyrics-font-family, var(--blyrics-default-font-family));
