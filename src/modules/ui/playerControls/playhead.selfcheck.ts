@@ -1,5 +1,12 @@
 import { strict as assert } from "node:assert";
-import { clamp01, easeOutCubic, interpolate, lyricTime, pctFromClientX, type PlaybackSnapshot } from "./playhead";
+import {
+  clamp01,
+  easeOutCubic,
+  interpolate,
+  lyricTime,
+  pctFromClientX,
+  type PlaybackSnapshot,
+} from "@modules/ui/playerControls/playhead";
 
 const base: PlaybackSnapshot = {
   currentTimeS: 84,
