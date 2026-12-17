@@ -170,7 +170,7 @@ impl Style {
             "ring-stroke-width" => {
                 f.number(0.1, 2.5)?;
             }
-            "instrumental-pulse-from-opacity" => {
+            "line-lead-opacity" | "instrumental-pulse-from-opacity" => {
                 f.number(0., 1.)?;
             }
             "instrumental-blank-line-height" => {
@@ -179,10 +179,22 @@ impl Style {
             "instrumental-pulse-origin" if !matches!(value, "bottom" | "center") => {
                 return Err(f.invalid("Use bottom or center."))
             }
+            "decoration-origin" if !matches!(value, "top" | "line") => {
+                return Err(f.invalid("Use top or line."))
+            }
+            "decoration-reveal"
+                if !value
+                    .strip_suffix("px")
+                    .and_then(|v| v.parse::<f32>().ok())
+                    .is_some_and(|n| (0.0..=10000.).contains(&n)) =>
+            {
+                return Err(f.invalid("Use a reveal height from 0px to 10000px."))
+            }
             "decoration-duration"
             | "translation-delay"
             | "ring-delay"
             | "ring-trim"
+            | "line-browsing-blur-duration"
             | "line-browsing-duration"
             | "word-pulse-attack"
             | "word-pulse-settle"
@@ -570,7 +582,7 @@ impl Compiler {
         path: &str,
         block: &Block,
     ) {
-        if matches!(path, "line" | "word" | "syllable" | "letter") {
+        if matches!(path, "empty" | "line" | "word" | "syllable" | "letter") {
             if let Err(e) = style.motion.bind(path, block) {
                 self.report(e)
             }

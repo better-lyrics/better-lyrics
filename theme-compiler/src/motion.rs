@@ -301,6 +301,9 @@ impl Motion {
                     return Err(f.invalid(format!("Duplicate {kind}.")));
                 }
             }
+            if target == "empty" && (times == 0 || !guard.is_empty() || seen.contains("stagger")) {
+                return Err(f.invalid("Give the empty message a duration and optional delay, without guards or stagger."));
+            }
             clips.push(format!("bl-{index}-{clip}{suffix}{guard}"));
         }
         Ok(())

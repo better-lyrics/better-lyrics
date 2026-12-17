@@ -292,6 +292,19 @@ mod tests {
     }
 
     #[test]
+    fn empty_message_uses_explicit_time() {
+        let source = "@lyrics { @keyframes show { from { opacity: 0; } to { opacity: 1; } } empty { animation: show 1s; } }";
+        let result = compile(source);
+        assert!(result.errors.is_empty());
+        assert!(result.blocks[0]
+            .css
+            .contains("--blyrics-empty-animation: bl-0-show 1s;"));
+        assert!(!compile(&source.replace("show 1s", "show"))
+            .errors
+            .is_empty());
+    }
+
+    #[test]
     fn scoped_animation_names_are_distinct() {
         let result = compile(
             "@lyrics {

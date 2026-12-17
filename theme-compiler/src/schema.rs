@@ -29,6 +29,7 @@ pub fn accepts_color(name: &str) -> bool {
 
 pub const ROOT: &[&str] = &[
     "panel",
+    "empty",
     "scroll",
     "line",
     "line:active",
@@ -73,6 +74,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ),
             ("decoration-duration", Variable("decoration-duration")),
             ("decoration-easing", Variable("decoration-easing")),
+            ("decoration-origin", Variable("decoration-origin")),
+            ("decoration-reveal", Variable("decoration-reveal")),
             ("decoration-from", Variable("decoration-from")),
             ("translation-delay", Variable("translation-delay")),
             ("no-lyrics-text", Variable("no-lyrics-text")),
@@ -144,6 +147,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("duration", Setting("line-scroll-below-duration")),
             ("easing", Setting("line-scroll-below-start-easing")),
         ],
+        "empty" => &[("animation", Special)],
         "line" => &[
             ("animate-scale", Variable("animate-line-scale")),
             ("enter-easing", Variable("line-enter-easing")),
@@ -181,6 +185,16 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("margin-block", Variable("line-margin-block")),
             ("inset", Variable("line-inset")),
             ("color", Variable("lyric-inactive-color")),
+            ("lead-opacity", Variable("line-lead-opacity")),
+            ("lead-blur", Variable("line-lead-blur")),
+            (
+                "browsing-blur-duration",
+                Variable("line-browsing-blur-duration"),
+            ),
+            (
+                "browsing-blur-easing",
+                Variable("line-browsing-blur-easing"),
+            ),
             ("browsing-duration", Variable("line-browsing-duration")),
             ("browsing-easing", Variable("line-browsing-easing")),
             ("browsing-scale", Variable("line-browsing-scale")),
