@@ -155,6 +155,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("easing", Special),
         ],
         "line:active" => &[
+            ("hdr-gain", Variable("active-hdr-gain")),
             ("color", Variable("lyric-active-color")),
             ("scale", Variable("active-scale")),
             ("opacity", Special),
@@ -217,6 +218,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("feather", Special),
         ],
         "word glow" => &[
+            ("hdr-gain", Variable("glow-hdr-gain")),
             ("enabled", Variable("animate-highlight-glow")),
             ("color", Variable("glow-color")),
             ("radius", Variable("highlight-glow-radius-from")),

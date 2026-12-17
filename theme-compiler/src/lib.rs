@@ -150,6 +150,21 @@ mod tests {
     }
 
     #[test]
+    fn hdr_highlights_and_glows_are_independent() {
+        let theme = compile("@lyrics { when fullscreen { line:active { hdr-gain: 1.5; } word { glow { hdr-gain: 2; } } } }");
+        assert!(theme.errors.is_empty());
+        let css = &theme.blocks[0].css;
+        assert!(css.contains("--blyrics-active-hdr-gain: 1.5;"));
+        assert!(css.contains("--blyrics-glow-hdr-gain: 2;"));
+        for value in ["0", "4.1", "NaN", "2px"] {
+            let invalid = compile(&format!(
+                "@lyrics {{ line:active {{ hdr-gain: {value}; }} }}"
+            ));
+            assert!(!invalid.errors.is_empty(), "{value}");
+        }
+    }
+
+    #[test]
     fn nested_states_match_combined_conditions() {
         let nested = compile(
             "@lyrics { when fullscreen { when paused and synced { line { scale: 1; } } } }",

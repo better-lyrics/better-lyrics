@@ -191,6 +191,25 @@ For lyrics without timings, see [passive scrolling](#passive-scrolling).
 
 A line’s active color and `word { fill: …; }` control the same sung color. Pick one place to set it. Line opacity multiplies the alpha of the text color. If a line looks too faint, check both.
 
+### HDR highlights
+
+Use `hdr-gain` to brighten sung text and glow independently on HDR displays. This example keeps the regular panel unchanged and adds brighter highlights in fullscreen.
+
+```rics
+@lyrics {
+  when fullscreen {
+    line:active { color: #fff4dd; hdr-gain: 1.5; }
+    word {
+      glow { enabled: true; color: #ffe5bd; opacity: 0.5; hdr-gain: 2; }
+    }
+  }
+}
+```
+
+Both gains take numbers from `1` (the default) to `4`. A gain of `2` doubles the color's linear light before opacity and blending. The display determines how much extra brightness you see. The active gain also applies to instrumental fills. Unsung text, backgrounds and image colors keep their original brightness. Use the same colors you want on SDR screens, where both gains are ignored.
+
+The renderer uses a higher-bandwidth 16-bit canvas only when a gain exceeds `1`, the display reports high dynamic range, and the browser accepts extended WebGPU output. Set both gains to `1` in any scope to opt out.
+
 ## Fonts and bidirectional text
 
 The main view can shape text in Rust with the packaged Satoshi variable font and load additional script fonts as needed. The browser handles layout when the song requires another font or script, including CJK and emoji. Both paths use the same theme and canvas renderer. Check your theme with the actual song in the main lyrics panel.

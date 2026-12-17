@@ -121,6 +121,9 @@ impl Style {
             "word-pulse-width" => {
                 f.number(-0.25, 0.25)?;
             }
+            "active-hdr-gain" | "glow-hdr-gain" => {
+                f.number(1., 4.)?;
+            }
             "expression-strength" => {
                 f.number(0., 2.)?;
             }
