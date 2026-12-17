@@ -32,7 +32,11 @@ export function resolveSettings(rules: Rule[], state: ThemeState): Map<string, s
 export function instrumentalFilter(rules: Rule[], playing: boolean, full: boolean): Set<LyricSyncType> {
   const hidden = new Set<LyricSyncType>();
   for (const sync of ["richsync", "synced", "none"] as const)
-    if (resolveSettings(rules, { sync, playing, fullscreen: full }).get("blyrics-hide-instrumental-only") === "true")
+    if (
+      resolveSettings(rules, { sync, playing, fullscreen: full })
+        .get("blyrics-hide-instrumental-only")
+        ?.toLowerCase() === "true"
+    )
       hidden.add(sync);
   return hidden;
 }

@@ -1,4 +1,4 @@
-import type { PlaybackTheme } from "@core/lyricsTheme/program";
+import { type PlaybackTheme, sourceSettings } from "@core/lyricsTheme/program";
 import {
   LYRIC_SOURCE_KEYS,
   OFFSET_STORAGE_PREFIX,
@@ -68,18 +68,18 @@ export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackT
 
     if (elapsed > HARD_TIMEOUT) {
       logError(`rics compilation timeout: took ${elapsed.toFixed(0)}ms\nSource:\n${truncateSource(sourceCode)}`);
-      return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: [] };
+      return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
 
     if (result.errors.length > 0) {
       logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
-      return result.lyrics ? null : { css: sourceCode, rules: [] };
+      return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
     return { css: result.css, rules: result.rules ?? [] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError(`rics compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
-    return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: [] };
+    return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
   }
 }
 

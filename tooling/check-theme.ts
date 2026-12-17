@@ -173,3 +173,13 @@ assert.equal(sourceSync([{ ...line, startTimeMs: 300 }]), "synced");
 assert.equal(sourceSync([{ ...line, isInstrumental: true, parts: [line] }]), "none");
 assert.deepEqual(instrumentalFilter(rules, true, false), new Set());
 assert.deepEqual(instrumentalFilter(rules, true, true), new Set(["richsync", "synced", "none"]));
+
+const hideInstrumentals = "/* blyrics-hide-instrumental-only = TRUE; */";
+const allSyncTypes = new Set(["richsync", "synced", "none"]);
+assert.deepEqual(instrumentalFilter(compileTheme(hideInstrumentals).rules ?? [], true, false), allSyncTypes);
+const mixedSettings = compileTheme(
+  hideInstrumentals + "@lyrics { when richsync and paused { panel { hide-instrumental-only: false; } } }"
+);
+assert.deepEqual(mixedSettings.errors, []);
+assert.deepEqual(instrumentalFilter(mixedSettings.rules ?? [], true, false), allSyncTypes);
+assert.deepEqual(instrumentalFilter(mixedSettings.rules ?? [], false, false), new Set(["synced", "none"]));

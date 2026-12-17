@@ -1,3 +1,5 @@
+import { parseThemeConfig } from "@braccato/core/themeSettings";
+
 export interface Rule {
   conditions: string[];
   values: Record<string, string>;
@@ -9,6 +11,12 @@ export interface PlaybackTheme {
   css: string;
   rules: Rule[];
   stylized?: boolean;
+}
+
+export function sourceSettings(source: string): Rule[] {
+  const settings = parseThemeConfig(source);
+  if (!settings.size) return [];
+  return [{ conditions: [], values: {}, keyframes: {}, settings: Object.fromEntries(settings) }];
 }
 
 export function resolveTokens(source: string, rules: Rule[]): void {

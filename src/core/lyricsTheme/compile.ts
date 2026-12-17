@@ -1,4 +1,4 @@
-import { resolveTokens, type Rule } from "@core/lyricsTheme/program";
+import { resolveTokens, sourceSettings, type Rule } from "@core/lyricsTheme/program";
 import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
 import { default as init, compile_lyrics, complete_lyrics } from "@theme-compiler/lyrics_theme.js";
 
@@ -43,7 +43,7 @@ interface Result {
 export function compileTheme(source: string): Result {
   const options = { timeout: 3000, maxIterations: 10000 };
   try {
-    if (!source.includes("@lyrics")) return compileWithDetails(source, options);
+    if (!source.includes("@lyrics")) return { ...compileWithDetails(source, options), rules: sourceSettings(source) };
     if (source.length > defaultConfig.maxInputSize) throw new Error("Theme exceeds the RICS size limit");
     let output = "";
     let last = 0;
@@ -71,7 +71,7 @@ export function compileTheme(source: string): Result {
       last = to;
     }
     const result = compileWithDetails(output + source.slice(last), options);
-    if (!replacements.length) return result;
+    if (!replacements.length) return { ...result, rules: sourceSettings(source) };
     for (const diagnostic of [...result.errors, ...result.warnings]) {
       for (const loc of [diagnostic.start, diagnostic.end]) {
         if (!loc) continue;
@@ -89,7 +89,7 @@ export function compileTheme(source: string): Result {
       }
     }
     if (!result.errors.length) resolveTokens(source, rules);
-    return { ...result, lyrics: true, rules };
+    return { ...result, lyrics: true, rules: [...sourceSettings(source), ...rules] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
