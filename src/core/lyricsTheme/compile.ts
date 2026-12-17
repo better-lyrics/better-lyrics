@@ -70,7 +70,8 @@ export function compileTheme(source: string): Result {
       replacements.push({ start, end: output.length, sourceStart: from, sourceEnd: to });
       last = to;
     }
-    const result = compileWithDetails(output + source.slice(last), options);
+    const lowered = output + source.slice(last);
+    const result = compileWithDetails(lowered, options);
     if (!replacements.length) return { ...result, rules: sourceSettings(source) };
     for (const diagnostic of [...result.errors, ...result.warnings]) {
       for (const loc of [diagnostic.start, diagnostic.end]) {
@@ -87,6 +88,19 @@ export function compileTheme(source: string): Result {
             )
           );
       }
+    }
+    if (
+      result.errors.length &&
+      result.errors.every(issue => issue.code === ErrorCode.TYPE_ERROR) &&
+      !/\$[\w-]+|#\{|@(?:mixin|include|function|if|else|for|each|while|return)\b/.test(lowered)
+    ) {
+      return {
+        css: lowered,
+        lyrics: true,
+        rules: [...sourceSettings(source), ...rules],
+        errors: [],
+        warnings: result.warnings,
+      };
     }
     if (!result.errors.length) resolveTokens(source, rules);
     return { ...result, lyrics: true, rules: [...sourceSettings(source), ...rules] };

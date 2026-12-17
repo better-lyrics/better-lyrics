@@ -183,3 +183,12 @@ const mixedSettings = compileTheme(
 assert.deepEqual(mixedSettings.errors, []);
 assert.deepEqual(instrumentalFilter(mixedSettings.rules ?? [], true, false), allSyncTypes);
 assert.deepEqual(instrumentalFilter(mixedSettings.rules ?? [], false, false), new Set(["synced", "none"]));
+
+const plainCss = "article { aspect-ratio: 1 / 1 !important; }";
+const mixedCss = compileTheme(plainCss + "@lyrics { line { animate-scale: false; } word { wobble-duration: 750ms; } }");
+assert.deepEqual(mixedCss.errors, []);
+assert.ok(mixedCss.css.includes(plainCss));
+assert.equal(mixedCss.rules?.[0].values["--blyrics-animate-line-scale"], "0");
+assert.equal(mixedCss.rules?.[0].values["--blyrics-wobble-duration"], "750ms");
+assert.ok(compileTheme("$x: 1; " + plainCss + "@lyrics { line { scale: 1; } }").errors.length);
+assert.ok(compileTheme(plainCss + "@lyrics { line { typo: 1; } }").errors.length);
