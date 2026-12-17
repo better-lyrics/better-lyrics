@@ -145,7 +145,39 @@ mod wasm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn migration_values() {
+        let theme=compile("@lyrics { scroll { pip-target: 0.2; } line { font-size: responsive(clamp(1rem, 2vw, 4rem), <=900px 2rem, 1400px 3rem); browsing-blur: 2px; } romanization {border-radius: 6px;} credits {font-weight: 500;} }");
+        assert!(theme.errors.is_empty());
+        for field in [
+            "line {font-size: responsive(3rem, wide 2rem);}",
+            "word { active-opacity: 3; }",
+            "line {focus { after {opacity-step: duration -1 0s;} }}",
+            "scroll { pip-target: 2; }",
+        ] {
+            assert!(!compile(&format!("@lyrics {{ {field} }}")).errors.is_empty());
+        }
+    }
 
+    #[test]
+    fn singer_styles_and_independent_timing() {
+        let theme=compile("@lyrics { singer(v2) { align: right; active-color: red; } line { focus { before { filter-step: duration 0.5 400ms; step: 500ms; opacity-easing: ease-in; } } } }");
+        assert!(theme.errors.is_empty());
+        let values = &theme.rules[0].values;
+        assert_eq!(values["--blyrics-singer-v2-active-color"], "red");
+        assert_eq!(
+            values["--blyrics-line-blur-before-step"],
+            "duration 0.5 400ms"
+        );
+        assert_eq!(values["--blyrics-line-opacity-before-step"], "500ms");
+        assert_eq!(values["--blyrics-line-opacity-before-easing"], "ease-in");
+        assert!(!compile("@lyrics { singer(v!) { align: left; } }")
+            .errors
+            .is_empty());
+        assert!(!compile("@lyrics { singer(v2) { align: middle; } }")
+            .errors
+            .is_empty());
+    }
     #[test]
     fn bundled_theme_compiles() {
         let result = compile(include_str!("../../public/css/themes/MaterialPulse.rics"));

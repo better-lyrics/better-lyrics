@@ -38,6 +38,12 @@ struct Style {
     comments: String,
     motion: Motion,
 }
+fn singer(name: &str) -> Option<&str> {
+    let id = name.strip_prefix("singer(")?.strip_suffix(')')?;
+    (!id.is_empty() && id.len() <= 64 && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+        .then_some(id)
+}
+
 impl Style {
     fn css(&mut self, selector: &'static str, key: &str, value: &str) {
         let value = if value == "album.primary" {
@@ -120,6 +126,12 @@ impl Style {
             };
         }
         match key {
+            "pip-target-scroll-pos-ratio" | "word-active-opacity" | "word-upcoming-opacity" => {
+                f.number(0., 1.)?;
+            }
+            "long-glow-threshold" => {
+                f.number(0., 3600000.)?;
+            }
             "font-weight-stages"
                 if value != "exact"
                     && !value.parse::<u8>().is_ok_and(|n| (3..=17).contains(&n)) =>
@@ -160,7 +172,7 @@ impl Style {
         Ok(())
     }
 
-    fn focus(&mut self, roots: &[&Block], path: &str, f: &Field) -> Result<()> {
+    fn focus(&mut self, roots: &[&Block], path: &str, block: &Block, f: &Field) -> Result<()> {
         let name = f.name.as_str();
         let side = if path.ends_with(" before") {
             "-before"
@@ -196,6 +208,14 @@ impl Style {
                 self.put(&format!("line-effects-{name}"), value)
             } else {
                 for effect in LINE_EFFECTS {
+                    let kind = match *effect {
+                        "opacity" => "opacity",
+                        "brightness" | "saturate" | "blur" => "filter",
+                        _ => "",
+                    };
+                    if !kind.is_empty() && block.field(&format!("{kind}-{name}")).is_some() {
+                        continue;
+                    }
                     self.put(&format!("{}{side}-{name}", key(effect)), value)
                 }
             }
@@ -306,6 +326,58 @@ impl Style {
     ) -> Result<()> {
         let name = f.name.as_str();
         let v = f.value.as_str();
+        if (name == "step" || name.ends_with("-step")) && v.starts_with("duration") {
+            let parts = v.split_whitespace().collect::<Vec<_>>();
+            if !matches!(parts.as_slice(), ["duration",ratio,delay] if number(ratio).is_some_and(|x|x>0.) && time(delay).is_some_and(|x|x>=0.))
+            {
+                return Err(f.invalid("Use duration with a positive ratio and a nonnegative delay, e.g. duration 0.5 400ms."));
+            }
+        }
+        if name == "font-size" && v.starts_with("responsive(") {
+            let args = v
+                .strip_prefix("responsive(")
+                .and_then(|s| s.strip_suffix(')'))
+                .unwrap_or("");
+            let mut depth = 0i32;
+            let values = args
+                .split(|c| {
+                    match c {
+                        '(' => depth += 1,
+                        ')' => depth -= 1,
+                        _ => (),
+                    }
+                    c == ',' && depth == 0
+                })
+                .collect::<Vec<_>>();
+            if values.len() < 2
+                || values[0].trim().is_empty()
+                || !values[1..].iter().all(|p| {
+                    p.trim().split_once(' ').is_some_and(|(limit, size)| {
+                        !size.trim().is_empty()
+                            && limit
+                                .strip_prefix("<=")
+                                .unwrap_or(limit)
+                                .strip_suffix("px")
+                                .and_then(number)
+                                .is_some_and(|n| n >= 0.)
+                    })
+                })
+            {
+                return Err(f.invalid(
+                    "Use a default size and breakpoint pairs, e.g. responsive(2rem, 900px 3rem).",
+                ));
+            }
+        }
+        if let Some(id) = singer(path) {
+            if !matches!(name, "color" | "active-color" | "glow-color" | "align") {
+                return Err(f.invalid("Use color, active-color, glow-color or align for a singer."));
+            }
+            if name == "align" && !matches!(v, "left" | "right" | "start" | "end" | "center") {
+                return Err(f.invalid("Choose a singer alignment."));
+            }
+            self.put(&format!("singer-{id}-{name}"), v);
+            return Ok(());
+        }
         let spec = fields(path);
         let Some((_, output)) = spec.iter().find(|(n, _)| *n == name) else {
             return Err(unknown(
@@ -319,7 +391,7 @@ impl Style {
             return Err(f.invalid("Use album.primary as a color."));
         }
         if path == "line" && LINE_EFFECTS.contains(&name) && v.contains("line.distance") {
-            return self.focus(roots, path, f);
+            return self.focus(roots, path, block, f);
         }
         if matches!(path, "line" | "word" | "syllable" | "letter")
             && (FRAME.contains(&name) || name == "glow-radius")
@@ -395,8 +467,23 @@ impl Style {
                         &(edge + f.number(0., 1.)?).to_string(),
                     );
                 }
+                (
+                    "line focus before" | "line focus after",
+                    "opacity-step" | "opacity-easing" | "filter-step" | "filter-easing",
+                ) => {
+                    let side = path.split_whitespace().last().unwrap();
+                    let (kind, field) = name.split_once('-').unwrap();
+                    let effects: &[&str] = if kind == "filter" {
+                        &["blur", "saturate", "brightness"]
+                    } else {
+                        &["opacity"]
+                    };
+                    for effect in effects {
+                        self.put(&format!("line-{effect}-{side}-{field}"), v);
+                    }
+                }
                 _ if LINE_EFFECTS.contains(&name) || matches!(name, "step" | "easing") => {
-                    self.focus(roots, path, f)?
+                    self.focus(roots, path, block, f)?
                 }
                 _ => return Err(f.invalid("Expected a progress formula.")),
             },
@@ -538,7 +625,7 @@ impl Compiler {
                 }
                 continue;
             }
-            if !ROOT.contains(&name) {
+            if !ROOT.contains(&name) && singer(name).is_none() {
                 self.report(unknown(
                     &child.span,
                     "lyrics section",

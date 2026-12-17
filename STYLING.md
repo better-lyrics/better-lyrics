@@ -187,7 +187,22 @@ For lyrics without timings, see [passive scrolling](#passive-scrolling).
 | `line` and `line:active` | Pair numeric `opacity`, `blur`, `saturate`, `brightness`, `scale-x` or `font-weight` for resting and active values. Use [focus](#line-focus) for finer control of the same effect. |
 | `line:hover` | `color`, `background`, `border-color`, `opacity`, `blur`, `scale`, `duration` and `easing`. Use colors for the background and border. |
 | `line:rtl` | `align` and `letter-spacing` on right-to-left lines. |
-| `backing` | `color` for backing vocals. |
+| `backing` | `color`, `font-size`, `font-weight` and `margin-top` for backing vocals. |
+| `line` | `font-variation-settings` sets static axes such as `"wdth" 90`. `browsing-blur` sets blur while browsing. |
+| `singer(v2)` | `align`, `color`, `active-color` and `glow-color` apply to one vocal part. Use `singer(secondary)` for named singers other than `v1`. |
+| `panel` | Set `no-lyrics-text` and `no-lyrics-icon` as quoted strings. Style the text with `message-size`, `message-weight`, `message-spacing`, `message-color` and `message-align`. The icon has `icon-size`, `icon-weight`, `icon-line-height`, `icon-color` and `icon-gap`. |
+
+Use `line { inset: 0.25em; }` for horizontal space inside each line. For spacing inside the scrollable content, set `content-left`, `content-right`, `content-top` or `content-bottom` on `panel`. Explicit top and bottom lengths replace the automatic space used to position the first and last lines.
+
+Use page width to set type size. The renderer uses the last matching breakpoint, including the boundary. A bare width is a minimum and `<=` sets a maximum. Offscreen captures use the output width unless you pass `--page-width`. The scroll target in picture-in-picture mode can also differ.
+
+```css
+@lyrics {
+  line { font-size: responsive(3rem, 1280px 4rem, <=600px 2rem); }
+  singer(v2) { align: right; active-color: #86deff; }
+  scroll { pip-target: 0.38; }
+}
+```
 
 A line’s active color and `word { fill: …; }` control the same sung color. Pick one place to set it. Line opacity multiplies the alpha of the text color. If a line looks too faint, check both.
 
@@ -268,6 +283,8 @@ This is the focus treatment from Material Pulse. Read it outward from the middle
 | 3 | 190 | 0.74 | 0.21 | 0.48 |
 | 4 or more | 190 | 0.74 | 0.21 | 0.25 |
 
+Inside `before` or `after`, set `opacity-step` and `opacity-easing` independently of `filter-step` and `filter-easing`. Filters include blur, brightness and saturation. A step of `duration 0.5 400ms` holds the focused value for 400 ms, then advances one stop per half of that line’s duration.
+
 **Spacing and interpolation.** Stops are evenly spaced in the units of `step`. As focus moves, the renderer interpolates between neighboring values. Halfway from one line away to two, the weight here is 370. The default interpolation is `linear`. Setting `easing: ease-in-out;` softens the beginning and end of **each interval**. Easing follows the playback direction, including on the way into focus.
 
 **Direction.** The main list applies on both sides. Inside `focus`, `before` overrides values on the already sung side (negative distance), and `after` overrides upcoming lines (positive distance). Each side can have its own `step` and `easing`. Match the first value on both sides for a continuous handoff.
@@ -333,6 +350,8 @@ With `none` timing, the panel can advance at a reading pace. Each time below is 
 This gives the reader four seconds per line, pauses for two seconds at the bottom, returns to the top over 800ms and waits one second before continuing.
 
 ## Word highlighting and motion
+
+Use `word { upcoming-opacity: 0; active-opacity: 1; past-opacity: 0.7; }` to reveal words as they are sung. Set up to four comma-separated `text-shadow` layers on `word`. The nested `glow` block accepts a separate `long-color` for timed parts longer than `long-threshold` in milliseconds.
 
 A song can split a single word across several timed parts. The highlight follows each part's timing. The `word` target groups the parts of a word for motion. Use `syllable` to animate a single timed part, even if the provider gave it several syllables.
 
@@ -608,6 +627,8 @@ For long lines, give letter keyframes a shared timeline such as `highlight.progr
 An intensity of 0.6 samples the 60% stop. As the intensity falls, the stretch recedes. For a cue timeline, specify only the animation name or names. The cue supplies the timing, so omit duration, delay, repeats and stagger.
 
 ## Translations and extras
+
+Both secondary rows support `font-family` and unitless `line-height`. Use `translation { paired-font-size: 1.6rem; }` when romanization also appears, `romanization { border-radius: 6px; }` for a rounded background, and `credits { font-weight: 500; letter-spacing: 0.02em; }` for credit typography.
 
 ```css
 @lyrics {
