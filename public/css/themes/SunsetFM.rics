@@ -1,0 +1,170 @@
+/* Sunset FM · Better Lyrics */
+
+$sun: #fff2b8;
+$flare: #ff814d;
+$echo: #ff93b1;
+$haze: #d5c2f9;
+$night: #120f2d;
+
+@lyrics {
+  panel {
+    background: $night;
+    fade-top: 16%;
+    fade-bottom: 34%;
+  }
+
+  scroll {
+    target: 0.39;
+    offset: 390ms;
+    active { duration: 740ms; easing: cubic-bezier(0.32, 0, 0.18, 1); }
+    above { duration: 660ms; easing: cubic-bezier(0.33, 0, 0.2, 1); }
+    below {
+      duration: calc(740ms + min(abs(line.distance), 4) * 48ms);
+      easing: cubic-bezier(0.32, 0, 0.18, 1);
+    }
+  }
+
+  line {
+    align: center;
+    font-weight: 540;
+    font-weight-stages: exact;
+    line-height: 1.21;
+    gap: 0.4em;
+    color: $haze;
+    scale: 0.88;
+    transition: 360ms ease-in-out;
+    fade-out: 470ms;
+    browsing-opacity: 0.92;
+
+    focus {
+      opacity: 1 0.71 0.4 0.16 0;
+      font-weight: 610 510 440 380;
+      scale-x: 1 0.97 0.92 0.86;
+      blur: 0 0 0.25px 0.7px 1.1px;
+      brightness: 1 - min(abs(line.distance), 3) * 0.06 + expression.intensity * 0.08;
+      easing: ease-in-out;
+      before { opacity: 1 0.58 0.35 0.16 0; }
+    }
+  }
+
+  line:active { color: $sun; scale: 1; }
+  line:hover { color: #fff1fa; opacity: 1; blur: 0px; duration: 150ms; }
+  word { wobble: false; }
+
+  /* Longer notes get a second lift. Delay the outer letters slightly. */
+  @keyframes crest {
+    from { translate-y: 0; scale-y: 1; glow: 0.6; easing: ease-out; }
+    12% { translate-y: 0.026em; scale-y: 0.94; glow: 0.9; easing: ease-in-out; }
+    38% { translate-y: -0.085em; scale-y: 1.12; glow: 1.95; easing: ease-in-out; }
+    78% { translate-y: 0.012em; scale-y: 0.98; glow: 0.95; easing: ease-out; }
+    to { translate-y: 0; scale-y: 1; glow: 1; }
+  }
+
+  @keyframes shimmer {
+    38% { translate-y: 0; glow: 1; easing: ease-in-out; }
+    70% { translate-y: -0.066em; glow: 1.5; easing: ease-in-out; }
+    to { translate-y: 0; glow: 1; }
+  }
+
+  when richsync {
+    word {
+      highlight {
+        direction: auto;
+        lead: 0.035;
+        duration: 1;
+        start-from: -0.12;
+        end-from: 0;
+        feather: 0.12;
+      }
+      glow {
+        enabled: true;
+        color: $flare;
+        opacity: 0.85;
+        radius: 0.62rem;
+        radius-to: 0px;
+        duration-ratio: 1.25;
+        min-duration: 740ms;
+        easing: ease-in;
+      }
+      pulse {
+        scope: letter;
+        weight: 235;
+        width: 0.09;
+        attack: 155ms;
+        attack-easing: ease-in-out;
+        hold: 80ms;
+        settle: 480ms;
+        settle-easing: ease-in-out;
+      }
+      glow-radius: min(18px, 7px + word.duration * 0.004px + expression.intensity * 4px);
+    }
+    letter {
+      animation: crest, shimmer when(syllable.duration > 820);
+      animation-timeline:
+        (syllable.elapsed - (highlight.start - 125 + abs(letter.position) * 65 * (syllable.duration > 820)))
+        / max(565, 380 + highlight.duration * 1.35);
+    }
+    syllable {
+      translate-y: -0.01em * clamp(expression.pitch, -6, 6) * sin(syllable.progress * pi);
+      scale-y: 1 + 0.12 * expression.emphasis * sin(syllable.progress * pi);
+    }
+  }
+
+  when synced {
+    panel { line-synced-animation-delay: 45; }
+    word {
+      translate-y: -0.07em * sin(word.progress * pi);
+      scale-y: 1 + 0.055 * sin(word.progress * pi);
+    }
+  }
+
+  when none {
+    panel { fade-top: 8%; fade-bottom: 14%; }
+    line { color: #efe3ff; scale: 1; font-weight: 540; }
+  }
+
+  when fullscreen {
+    line { font-size: clamp(3.2rem, 4vw, 6.4rem); gap: 0.42em; }
+  }
+
+  backing { color: $echo; }
+  translation { color: #cfb8f1; active-color: $echo; font-size: 0.62em; }
+  romanization { background: transparent; opacity: 0.85; align: center; }
+  instrumental {
+    icon: ring;
+    color: #ff987357;
+    font-size: 1.8em;
+    gap: 0.5em;
+    idle-opacity: 0.2;
+    ring { lobes: 12; amplitude: 0.68; wave-duration: 1200ms; }
+  }
+}
+
+/* Keep the artwork on the visible canvas instead of stretching it over the song.
+   Shade the sun when browsing brings the lower lines up to full opacity. */
+.brs-host:hover > canvas.brs-canvas,
+.brs-host:has(.blyrics-container[data-sync="none"]) > canvas.brs-canvas {
+  --sunset-horizon: #170f37bb;
+}
+
+.brs-host > canvas.brs-canvas {
+  background:
+    linear-gradient(transparent 60%, var(--sunset-horizon, transparent) 82%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 1000' preserveAspectRatio='none'%3E%3Cpath stroke='%23ffcfeb' opacity='.52' stroke-width='1.6' stroke-linecap='round' d='M759 604h.2M452 13h.2M686 168h.2M726 669h.2M6 146h.2M701 317h.2M648 583h.2M781 409h.2M48 368h.2M746 232h.2M678 62h.2M769 52h.2M42 64h.2M76 97h.2M654 39h.2M534 42h.2M442 26h.2M651 490h.2M778 61h.2M760 59h.2M114 573h.2M774 620h.2M670 181h.2M689 225h.2M344 48h.2M26 182h.2M691 258h.2M445 45h.2M411 69h.2M720 273h.2M418 98h.2M693 206h.2M778 290h.2M33 671h.2M10 199h.2M747 332h.2M69 226h.2M110 280h.2M680 310h.2M664 285h.2M667 639h.2M97 117h.2M687 677h.2M612 117h.2M245 61h.2M784 10h.2M138 403h.2M99 88h.2'/%3E%3Cpath fill='%23ffdcc9' d='M65 192q0 8 6 8q-6 0 -6 8q0 -8 -6 -8q6 0 6 -8M719 78q0 10 8 10q-8 0 -8 10q0 -10 -8 -10q8 0 8 -10M744 495q0 6 4 6q-4 0 -4 6q0 -6 -4 -6q4 0 4 -6M111 589q0 6 4 6q-4 0 -4 6q0 -6 -4 -6q4 0 4 -6M582 28q0 5 3 5q-3 0 -3 5q0 -5 -3 -5q3 0 3 -5'/%3E%3Cdefs%3E%3ClinearGradient id='tail'%3E%3Cstop stop-color='%23ffd2ac'/%3E%3Cstop offset='1' stop-color='%23ff99be' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath fill='url(%23tail)' d='M90 101L246 28 92 104Z'/%3E%3Ccircle cx='91' cy='103' r='2' fill='%23ffefdb'/%3E%3C/svg%3E") center / 100% 100% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 800 200' preserveAspectRatio='none'%3E%3Cpath fill='%236b386c' d='M0 12L64 54 116 43 218 102 277 93 336 119 375 115 465 142 800 142V200H0Z'/%3E%3Cpath fill='%23322253' d='M0 52L42 73 89 70 145 93 165 90 190 106 245 113 319 143 652 143 710 110 724 113 788 68 800 72V200H0Z'/%3E%3Cpath fill='%23191037' d='M0 98L26 104 38 101 112 136 187 142 213 151 370 153 469 170H0ZM800 104L776 110 746 138 698 150 644 154 621 164H800Z'/%3E%3Cpath fill='%23ff7495' d='M0 144H800V146H0Z'/%3E%3Cpath fill='%232e1e54' d='M0 146H800V200H0Z'/%3E%3Cpath fill='%23ed6584' d='M460 147H695L552 151 636 153 531 155 620 158 572 159 600 161 511 161 566 158 520 157 546 153 490 152 583 149Z M554 166H617L575 169Z M522 172H582L549 174Z M569 184H597L578 186Z'/%3E%3Cpath fill='%23130f30' d='M0 129L55 136 137 151 184 153 245 164 425 175 280 180 510 200H0ZM800 128L756 144 712 150 670 168 739 171 666 180 608 200H800Z'/%3E%3C/svg%3E") center bottom / 100% 22% no-repeat,
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cdefs%3E%3ClinearGradient id='s' x2='0' y2='1'%3E%3Cstop stop-color='%23fff6a8'/%3E%3Cstop offset='.52' stop-color='%23ff9562'/%3E%3Cstop offset='1' stop-color='%23ff437e'/%3E%3C/linearGradient%3E%3CclipPath id='r'%3E%3Cpath d='M0 0H200V80H0ZM0 83H200V99H0ZM0 104H200V118H0ZM0 125H200V137H0ZM0 146H200V156H0ZM0 167H200V175H0Z'/%3E%3C/clipPath%3E%3C/defs%3E%3Ccircle cx='100' cy='100' r='99' fill='url(%23s)' clip-path='url(%23r)'/%3E%3C/svg%3E") 70% 97.25% / auto 20% no-repeat,
+    radial-gradient(ellipse 21% 13% at 70% 87%, #ff5c7899, transparent),
+    radial-gradient(ellipse 47% 26% at 70% 93%, #ff8c55 0%, #e3477599 46%, transparent 100%),
+    radial-gradient(ellipse 88% 55% at 0% 32%, #36205480, transparent),
+    linear-gradient(175deg, #100e29 0%, #231442 48%, #512463 70%, #ee5276 94%);
+}
+
+/* Stage lyrics sit on top of the video. */
+.brs-host:has(.blyrics-container[data-layout="stage"]),
+.brs-host:has(.blyrics-container[data-layout="stage"]) > canvas.brs-canvas {
+  background: transparent;
+}
+
+.blyrics-container[data-layout="stage"] {
+  --blyrics-fade-bottom: 0px;
+}

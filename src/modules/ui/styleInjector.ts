@@ -1,3 +1,4 @@
+import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
 import { decompressString, isCompressed } from "@core/compression";
 import {
@@ -33,6 +34,17 @@ export async function applyThemeSource(source: string): Promise<void> {
  */
 function applyCustomStyles(css: string | null): void {
   if (css === null) return;
+  // Browse pages can be open long before the first song. Braccato reuses this
+  // style element and takes over updates once the main renderer is mounted.
+  if (!mainView.renderer) {
+    let style = document.getElementById(CUSTOM_THEME_STYLE_ID);
+    if (!style) {
+      style = document.createElement("style");
+      style.id = CUSTOM_THEME_STYLE_ID;
+      document.head.appendChild(style);
+    }
+    style.textContent = css;
+  }
   const needsLyricReload = mainView.setTheme(css);
   applyKaraokeTheme(css);
   refreshInstrumentalFilter({ css });

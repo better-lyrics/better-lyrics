@@ -31,6 +31,11 @@ const themes: Theme[] = [
     link: "https://github.com/adidotzip/Material3",
   },
   {
+    name: "Sunset FM",
+    author: "BetterLyrics",
+    path: "SunsetFM.rics",
+  },
+  {
     name: "Spotlight",
     author: "BetterLyrics",
     link: "https://twitter.com/boidushya",

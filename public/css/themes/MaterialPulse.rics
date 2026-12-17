@@ -1,5 +1,6 @@
-/* Material Pulse · lyrics panel only
-   Inspired by adidotzip and VincentPardy's Material 3. */
+/* Material Pulse
+   Inspired by adidotzip and VincentPardy's Material 3.
+   https://github.com/adidotzip/Material3 */
 
 /* Latin variable subset with the ROND axis set to 100. */
 @font-face {
@@ -118,5 +119,348 @@ $backing: var(--m3c-tertiary, #ecc280);
       lobes: 9;
       amplitude: 0.8;
     }
+  }
+}
+
+/* YouTube Music · warm surfaces and olive selection pills */
+$surface: var(--m3c-surface, #1c110c);
+$card: var(--m3c-surface-container, #291d19);
+$high: var(--m3c-surface-container-high, #342722);
+$highest: var(--m3c-surface-container-highest, #40322d);
+$ink: var(--m3c-on-surface, #f5ded6);
+$muted: var(--m3c-on-surface-variant, #dfc0b5);
+$selected: var(--m3c-secondary-container, #444a22);
+$onSelected: var(--m3c-on-secondary-container, #e0e7b1);
+$ease: cubic-bezier(0.2, 0, 0, 1);
+
+html:has(ytmusic-app), body:has(ytmusic-app), ytmusic-app {
+  background-color: $surface !important;
+  color: $ink;
+  --ytmusic-background: $surface;
+  --ytmusic-background-solid: $surface;
+  --ytmusic-brand-background-solid: $card;
+  --ytmusic-nav-bar: color-mix(in oklab, $surface 78%, transparent);
+  --ytmusic-nav-bar-background: color-mix(in oklab, $surface 78%, transparent);
+  --ytmusic-player-bar-background: transparent;
+  --ytmusic-text-primary: $ink;
+  --ytmusic-text-secondary: $muted;
+  --ytmusic-overlay-text-secondary: $muted;
+  --ytmusic-search-background: $high;
+  --ytmusic-search-border: var(--m3c-outline-variant, #584239);
+  --ytmusic-menu-item-hover-background-color: color-mix(in oklab, $ink 8%, transparent);
+  --ytmusic-play-button-guide-icon-color: $accent;
+  --yt-spec-text-primary: $ink;
+  --yt-spec-text-secondary: $muted;
+  --yt-spec-call-to-action: $accent;
+  --yt-spec-base-background: $surface;
+  --yt-spec-brand-background-primary: $surface;
+  --yt-spec-general-background-a: $surface;
+  --yt-spec-general-background-b: $card;
+  --yt-spec-general-background-c: $high;
+  --yt-sys-color-baseline--text-primary: $ink;
+  --yt-sys-color-baseline--text-secondary: $muted;
+  --yt-sys-color-baseline--call-to-action: $accent;
+  --paper-listbox-background-color: $card;
+  --paper-tabs-selection-bar-color: $accent;
+  --paper-progress-active-color: $accent;
+  --paper-slider-active-color: $accent;
+  --paper-slider-knob-color: $accent;
+  --paper-slider-container-color: $highest;
+}
+
+ytmusic-app,
+ytmusic-app :is(yt-formatted-string, tp-yt-paper-tab, tp-yt-paper-item, ytmusic-search-suggestion, button, input, select, textarea),
+ytmusic-app :is(h1, h2, h3, .title, .subtitle, .time-info, .blyrics-credits, .blyrics-footer, .blyrics-dock) {
+  font-family: "Google Sans Flex Rounded 18pt", Satoshi, var(--noto-sans-universal, sans-serif), sans-serif !important;
+}
+
+/* Browse pages keep their artwork, fading into the same surface as the guide. */
+ytmusic-browse-response {
+  background: linear-gradient(color-mix(in oklab, #8b4b2e 24%, $surface), $surface 900px) !important;
+  color: $ink !important;
+}
+
+ytmusic-browse-response :is(.background-gradient, ytmusic-section-list-renderer, ytmusic-carousel-shelf-renderer, ytmusic-music-shelf-renderer, ytmusic-grid-renderer) {
+  background: transparent !important;
+}
+
+ytmusic-browse-response :is(.background-image, ytmusic-fullbleed-thumbnail-renderer) {
+  mask-image: linear-gradient(black 35%, transparent 90%);
+}
+
+ytmusic-browse-response :is(h2, .title, .byline), ytmusic-player-bar {
+  color: $ink !important;
+}
+
+ytmusic-browse-response :is(.secondary, .description, .subtitle, yt-formatted-string[secondary]),
+ytmusic-player-bar :is(yt-icon-button, #play-pause-button, .time-info, .byline) {
+  color: $muted !important;
+}
+
+ytmusic-browse-response :is(ytmusic-two-row-item-renderer, ytmusic-responsive-list-item-renderer, ytmusic-four-row-item-renderer, ytmusic-compact-station-renderer) {
+  background: transparent !important;
+  border-radius: 20px !important;
+}
+
+/* The player starts inside the guide and bars. Extend its one artwork layer
+   underneath all three, without moving the artwork or the lyrics scroller. */
+ytmusic-app-layout[player-ui-state="PLAYER_PAGE_OPEN"]:not([player-fullscreened], [is-mweb-modernization-enabled]) > ytmusic-player-page::before {
+  left: calc(0px - var(--ytmusic-guide-width, 0px));
+  top: calc(0px - var(--ytmusic-nav-bar-height, 0px));
+  bottom: calc(0px - var(--ytmusic-player-bar-height, 0px));
+  background-color: $surface;
+  filter: saturate(1.35) brightness(52%) blur(var(--blyrics-background-blur, 100px));
+  pointer-events: none;
+}
+
+/* Floating lyrics keep the standalone panel surface. */
+ytmusic-player-page .brs-host {
+  background: transparent;
+  padding-inline: 0;
+}
+
+ytmusic-player-page .blyrics-dock__inner {
+  background-color: color-mix(in oklab, $card 62%, transparent);
+  border-radius: 28px;
+}
+
+ytmusic-player-page .blyrics-dock__controls { --dock-pill-accent: $onSelected; }
+
+ytmusic-player-page .blyrics-dock :is(.blyrics-dock__control, .blyrics-footer__vote) {
+  border-radius: 50%;
+}
+
+ytmusic-av-toggle .av-toggle {
+  background-color: color-mix(in oklab, $card 80%, transparent) !important;
+}
+
+ytmusic-av-toggle :is(.song-button, .video-button) {
+  background-color: transparent !important;
+}
+
+ytmusic-av-toggle:not([toggle-disabled]) :is(.song-button, .video-button) {
+  color: $muted !important;
+}
+
+ytmusic-av-toggle:not([toggle-disabled])[playback-mode="ATV_PREFERRED"] .song-button,
+ytmusic-av-toggle:not([toggle-disabled])[playback-mode="OMV_PREFERRED"] .video-button {
+  background-color: $selected !important;
+  color: $onSelected !important;
+}
+
+ytmusic-player-bar #progress-bar, ytmusic-player-bar :is(.volume-slider, .expand-volume-slider) {
+  --paper-slider-active-color: $accent !important;
+}
+
+ytmusic-player-bar:not([player-fullscreened], [is-mweb-player-bar-modernization-enabled]) #progress-bar {
+  left: 0 !important;
+}
+
+ytmusic-player-bar:not([player-fullscreened], [is-mweb-player-bar-modernization-enabled]) #progress-bar #sliderContainer {
+  margin: 0 !important;
+  width: 100% !important;
+}
+
+ytmusic-player-bar:hover #progress-bar, ytmusic-player-bar #progress-bar[focused],
+ytmusic-player-bar :is(.volume-slider, .expand-volume-slider) {
+  --paper-slider-knob-color: $accent !important;
+  --paper-slider-knob-start-color: $accent !important;
+  --paper-slider-knob-start-border-color: $accent !important;
+}
+
+ytmusic-app-layout:not([player-ui-state="PLAYER_PAGE_OPEN"]) #player-bar-background {
+  background: color-mix(in oklab, $card 88%, transparent) !important;
+}
+
+ytmusic-app-layout:not([player-ui-state="PLAYER_PAGE_OPEN"]) #nav-bar-background,
+ytmusic-tabs.stuck, ytmusic-search-page ytmusic-tabs {
+  background: color-mix(in oklab, $surface 78%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(140%);
+}
+
+ytmusic-player-page :is(#main-panel, ytmusic-tab-renderer.scroller) {
+  overscroll-behavior: contain;
+}
+
+ytmusic-browse-response ytmusic-tabs:not(.stuck),
+ytmusic-tabs :is(#tabs, .tab-container, tp-yt-paper-tabs) {
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+ytmusic-app tp-yt-paper-tab { color: $muted !important; }
+ytmusic-app tp-yt-paper-tab.iron-selected { color: $ink !important; }
+
+/* Navigation */
+ytmusic-app-layout:not([player-ui-state="PLAYER_PAGE_OPEN"]) :is(#guide-wrapper, #mini-guide-background),
+ytmusic-app-layout:not([player-ui-state="PLAYER_PAGE_OPEN"]) #guide #contentContainer {
+  background-color: $surface !important;
+}
+
+/* The persistent drawer sits over the artwork. A temporary drawer covers
+   the page contents, so it needs its own solid surface. */
+ytmusic-app-layout[player-ui-state="PLAYER_PAGE_OPEN"] #guide[persistent] #contentContainer,
+ytmusic-app-layout[player-ui-state="PLAYER_PAGE_OPEN"] #guide-wrapper {
+  background: transparent !important;
+  border-color: transparent !important;
+}
+
+ytmusic-app-layout #guide:not([persistent]) #contentContainer {
+  background: $surface !important;
+}
+
+ytmusic-app-layout[player-ui-state="PLAYER_PAGE_OPEN"] :is(#guide, #mini-guide) {
+  scrollbar-color: color-mix(in oklab, $muted 36%, transparent) transparent;
+  overscroll-behavior: contain;
+}
+
+ytmusic-guide-entry-renderer tp-yt-paper-item {
+  border-radius: 999px !important;
+  padding-inline: 16px !important;
+  gap: 12px !important;
+  color: $muted !important;
+}
+
+ytmusic-guide-entry-renderer[is-collapsed] tp-yt-paper-item {
+  gap: 0 !important;
+  padding-inline: 12px !important;
+}
+
+ytmusic-guide-entry-renderer[is-collapsed] .guide-icon { scale: 1.08; }
+
+ytmusic-guide-entry-renderer tp-yt-paper-item:is(:hover, :focus-visible),
+ytmusic-search-suggestion:is(:hover, .hover, .selected-suggestion) {
+  background-color: color-mix(in oklab, $ink 8%, transparent) !important;
+  color: $ink !important;
+}
+
+ytmusic-chip-cloud-chip-renderer a.yt-simple-endpoint {
+  background: $high !important;
+  color: $ink !important;
+}
+
+ytmusic-chip-cloud-chip-renderer a.yt-simple-endpoint:hover { background: $highest !important; }
+
+ytmusic-chip-cloud-chip-renderer a.yt-simple-endpoint[aria-selected="true"],
+ytmusic-guide-entry-renderer[active] tp-yt-paper-item,
+ytmusic-guide-entry-renderer tp-yt-paper-item[aria-current="true"] {
+  background-color: $selected !important;
+  color: $onSelected !important;
+}
+
+ytmusic-app-layout[player-ui-state="PLAYER_PAGE_OPEN"] ytmusic-guide-entry-renderer tp-yt-paper-item:not(:hover, :focus-visible) {
+  background-color: transparent !important;
+  color: $ink !important;
+}
+
+/* A single capsule that opens into the suggestion list. */
+ytmusic-search-box,
+ytmusic-search-box :is(#layout, #input-box, .search-container, .search-box-container, #input-container, tp-yt-paper-input):not(.search-box) {
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 28px !important;
+}
+
+ytmusic-search-box .search-box {
+  border: none !important;
+  box-shadow: none !important;
+  border-radius: 28px !important;
+}
+
+ytmusic-search-box .search-box,
+ytmusic-search-box[opened] #suggestion-list {
+  background: $high !important;
+  color: $muted !important;
+}
+
+ytmusic-search-box:is(:hover, :focus-within) .search-box { background: $highest !important; }
+ytmusic-search-box input { color: $ink !important; }
+ytmusic-search-box input::placeholder, ytmusic-search-box #placeholder { color: $muted !important; }
+
+ytmusic-search-box[opened],
+ytmusic-search-box[opened] :is(#layout, #input-box, .search-box) {
+  border-radius: 28px 28px 0 0 !important;
+}
+
+ytmusic-search-box[opened] #suggestion-list {
+  border: none !important;
+  margin: 0 !important;
+  border-radius: 0 0 28px 28px !important;
+  overflow: hidden !important;
+}
+
+@media (max-width: 700px) {
+  ytmusic-search-box:not([opened]) {
+    width: 48px !important;
+    min-width: 48px !important;
+    overflow: hidden !important;
+  }
+
+  ytmusic-search-box[opened], ytmusic-search-box[opened] #suggestion-list {
+    box-sizing: border-box;
+    width: 520px !important;
+    max-width: calc(100vw - 80px) !important;
+  }
+}
+
+ytmusic-menu-popup-renderer, ytmusic-multi-select-menu-renderer,
+ytmusic-app :is(tp-yt-paper-dialog, tp-yt-paper-listbox) {
+  color: $ink !important;
+  background-color: $card !important;
+  border-radius: 20px !important;
+}
+
+/* A scalloped spinner built from four overlapping ellipses. */
+ytmusic-app :is(tp-yt-paper-spinner, tp-yt-paper-spinner-lite)[active] {
+  position: relative;
+  --paper-spinner-stroke-width: 0px;
+  --paper-spinner-color: transparent;
+}
+
+ytmusic-app :is(tp-yt-paper-spinner, tp-yt-paper-spinner-lite)[active]::before,
+ytmusic-app #blyrics-loader::before {
+  content: "";
+  background: $muted !important;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-24 -24 48 48'%3E%3Cellipse rx='24' ry='13'/%3E%3Cellipse rx='13' ry='24'/%3E%3Cellipse rx='24' ry='13' transform='rotate(45)'/%3E%3Cellipse rx='24' ry='13' transform='rotate(-45)'/%3E%3C/svg%3E") center / contain no-repeat;
+  animation: none;
+}
+
+ytmusic-app :is(tp-yt-paper-spinner, tp-yt-paper-spinner-lite)[active]::before {
+  position: absolute;
+  inset: 0;
+}
+
+@keyframes pulse-enter {
+  from { opacity: 0; translate: 0 6px; }
+}
+
+@keyframes pulse-spin {
+  0% { transform: rotate(0deg) scale(0.88); }
+  50% { transform: rotate(180deg) scale(1); }
+  100% { transform: rotate(360deg) scale(0.88); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  ytmusic-guide-entry-renderer tp-yt-paper-item, ytmusic-chip-cloud-chip-renderer a.yt-simple-endpoint,
+  ytmusic-search-box .search-box {
+    transition: background-color 220ms $ease, border-radius 320ms $ease, color 220ms $ease;
+  }
+
+  ytmusic-guide-entry-renderer .guide-icon { transition: scale 320ms $ease; }
+
+  #guide:not([no-transition]) #contentContainer {
+    transition-timing-function: $ease;
+    transition-duration: 320ms;
+  }
+
+  ytmusic-menu-popup-renderer, ytmusic-multi-select-menu-renderer,
+  ytmusic-search-box[opened] #suggestion-list, ytmusic-comments ytd-comment-thread-renderer {
+    animation: pulse-enter 240ms $ease;
+  }
+
+  ytmusic-app :is(tp-yt-paper-spinner, tp-yt-paper-spinner-lite)[active]::before,
+  ytmusic-app #blyrics-loader::before {
+    animation: pulse-spin 1.4s linear infinite;
   }
 }
