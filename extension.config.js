@@ -60,9 +60,8 @@ for (const family of Object.keys(fontLicenses)) {
   const script = family.slice("noto-sans-".length);
   if (script && !cjkFamilies.includes(script)) addFonts(family, [script]);
 }
-// Expand Fontsource's Unicode ranges once per build. A sparse set of
-// 256-code-point pages keeps lookup constant time even for supplementary Han.
-function fontIndex(source) {
+
+function buildFontSubsetPages(source) {
   const pages = {};
   for (const [range, group] of Object.entries(JSON.parse(source))) {
     if (!/^\[\d+\]$/.test(range)) continue;
@@ -83,7 +82,7 @@ for (const script of cjkFamilies) {
   const family = `noto-sans-${script}`;
   const dir = addFonts(family, []);
   const index = join(dir, "unicode.json");
-  rendererAssets.push([`fonts/lyrics/${script}.json`, index, fontIndex]);
+  rendererAssets.push([`fonts/lyrics/${script}.json`, index, buildFontSubsetPages]);
   for (const range of Object.keys(JSON.parse(readFileSync(index, "utf8")))) {
     if (!/^\[\d+\]$/.test(range)) continue;
     const number = range.slice(1, -1);

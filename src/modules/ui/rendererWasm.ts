@@ -14,8 +14,6 @@ function rendererBytes(): Promise<ArrayBuffer> {
 export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
   const fontAsset = (name: string) => new URL("lyrics/" + name, base).href;
   const subset = (name: string, match: RegExp) => ({ url: fontAsset(name + ".woff2"), match });
-  // The build expands unicode.json into pages keyed by the high bytes of
-  // each code point. Only pages with coverage are included. Subset 0 is valid.
   type Index = Record<number, number[]>;
   const indexes = new Map<string, Promise<Index>>();
   function scriptIndex(script: string): Promise<Index> {
@@ -37,7 +35,6 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
     if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) || language?.startsWith("ja")) scripts.add("jp");
     if (/\p{Script=Hangul}/u.test(text) || language?.startsWith("ko")) scripts.add("kr");
     if (!scripts.size || language?.startsWith("zh")) scripts.add(/hant|tw|hk|mo/i.test(language ?? "") ? "tc" : "sc");
-    // Preserve face and first-use order across regional fallbacks.
     scripts.add("sc").add("tc").add("jp");
     const remaining = new Set<number>();
     for (const char of text) if (cjk.test(char)) remaining.add(char.codePointAt(0)!);
