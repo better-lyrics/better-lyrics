@@ -11,6 +11,11 @@ pub fn accepts_color(name: &str) -> bool {
     matches!(
         name,
         "color"
+            | "unsung-color"
+            | "past-color"
+            | "upcoming-color"
+            | "plate-accent-color"
+            | "plate-tail-color"
             | "paired-color"
             | "active-color"
             | "arc-color"
@@ -255,6 +260,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
                 Variable("line-browsing-active-border-color"),
             ),
             ("margin-top", Variable("line-margin-top")),
+            ("preplay", Variable("line-preplay")),
             ("browsing-opacity", Variable("line-opacity-browsing")),
             ("browsing-blur", Variable("line-blur-browsing")),
             ("fade-out", Variable("lyric-highlight-fade-out-duration")),
@@ -270,6 +276,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("glow", Special),
             ("blur", Special),
             ("saturate", Special),
+            ("sepia", Special),
+            ("hue-rotate", Special),
             ("brightness", Special),
             ("transition", Special),
             ("focus", Nested),
@@ -278,6 +286,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("opacity", Special),
             ("blur", Special),
             ("saturate", Special),
+            ("sepia", Special),
+            ("hue-rotate", Special),
             ("brightness", Special),
             ("scale", Special),
             ("scale-x", Special),
@@ -297,6 +307,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("opacity", Special),
             ("blur", Special),
             ("saturate", Special),
+            ("sepia", Special),
+            ("hue-rotate", Special),
             ("brightness", Special),
             ("scale", Special),
             ("scale-x", Special),
@@ -319,6 +331,8 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("scale-x", Special),
             ("brightness", Special),
             ("saturate", Special),
+            ("sepia", Special),
+            ("hue-rotate", Special),
         ],
         "line:rtl" => &[
             ("align", Variable("rtl-text-align")),
@@ -333,6 +347,16 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("duration", Variable("line-hover-duration")),
             ("easing", Variable("line-hover-easing")),
             ("active-text-shadow", Variable("line-hover-active-shadow")),
+            ("plate-clip", Variable("line-hover-plate-clip")),
+            ("plate-tail-color", Variable("line-hover-plate-tail-color")),
+            (
+                "plate-accent-color",
+                Variable("line-hover-plate-accent-color"),
+            ),
+            ("plate-bands", Variable("line-hover-plate-bands")),
+            ("plate-keyframe", Variable("line-hover-plate-keyframe")),
+            ("plate-origin", Variable("line-hover-plate-origin")),
+            ("plate-scale-y", Variable("line-hover-plate-scale-y")),
             ("plate-scale", Variable("line-hover-plate-scale")),
             ("plate-duration", Variable("line-hover-plate-duration")),
             ("plate-easing", Variable("line-hover-plate-easing")),
@@ -355,6 +379,9 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
         ],
         "word" => &[
             ("timing-offset", Variable("richsync-timing-offset")),
+            ("upcoming-color", Variable("word-upcoming-color")),
+            ("unsung-color", Variable("word-unsung-color")),
+            ("past-color", Variable("word-past-color")),
             ("past-opacity", Variable("word-past-opacity")),
             ("upcoming-opacity", Variable("word-upcoming-opacity")),
             ("active-opacity", Variable("word-active-opacity")),

@@ -15,6 +15,8 @@ pub(crate) const LINE_EFFECTS: &[&str] = &[
     "scale-x",
     "font-weight",
     "saturate",
+    "sepia",
+    "hue-rotate",
     "brightness",
 ];
 // The palette belongs to the host. Resolve the token at the point of use so
@@ -178,7 +180,43 @@ impl Style {
             {
                 return Err(f.invalid("Expected start, end, left, right or center."))
             }
-            "line-hover-plate-scale" => {
+            "line-preplay" if !matches!(value, "plain" | "upcoming") => {
+                return Err(f.invalid("Use plain or upcoming."))
+            }
+            "line-hover-plate-origin" if !matches!(value, "left" | "right" | "center" | "auto") => {
+                return Err(f.invalid("Use left, right, center or auto."))
+            }
+            "line-hover-plate-bands" | "line-hover-plate-keyframe" => {
+                let points: Option<Vec<_>> = value.split_whitespace().map(number).collect();
+                let valid = points.as_deref().is_some_and(|points| match points {
+                    [t, x, y] if key == "line-hover-plate-keyframe" => {
+                        *t > 0. && *t < 1. && (0.0..=4.).contains(x) && (0.0..=4.).contains(y)
+                    }
+                    [start, skew, left, right] if key == "line-hover-plate-bands" => {
+                        (0.0..=1.).contains(start)
+                            && skew.abs() <= 4.
+                            && (0.0..=4.).contains(left)
+                            && (0.0..=4.).contains(right)
+                    }
+                    _ => false,
+                });
+                if !valid {
+                    return Err(f.invalid("Use a time fraction and two scales for a keyframe, or a split fraction, slope and two edge widths in em for bands."));
+                }
+            }
+            "line-hover-plate-clip" => {
+                let coords: Vec<_> = value.split_whitespace().collect();
+                if coords.len() != 8
+                    || coords
+                        .iter()
+                        .any(|v| !number(v).is_some_and(|n| (0.0..=1.).contains(&n)))
+                {
+                    return Err(f.invalid(
+                        "Use four x y pairs from 0 to 1 in clockwise order from the top left.",
+                    ));
+                }
+            }
+            "line-hover-plate-scale" | "line-hover-plate-scale-y" => {
                 f.number(0., 4.)?;
             }
             "instrumental-icon-origin" => {
@@ -326,7 +364,7 @@ impl Style {
                 for effect in LINE_EFFECTS {
                     let kind = match *effect {
                         "opacity" | "scale" => *effect,
-                        "brightness" | "saturate" | "blur" => "filter",
+                        "brightness" | "saturate" | "sepia" | "hue-rotate" | "blur" => "filter",
                         _ => "",
                     };
                     if !kind.is_empty() && block.field(&format!("{kind}-{name}")).is_some() {
@@ -414,7 +452,7 @@ impl Style {
                 }
             }
             let fallback = match name {
-                "blur" => "0",
+                "blur" | "sepia" | "hue-rotate" => "0",
                 "font-weight" => "var(--blyrics-font-weight)",
                 _ => "1",
             };
@@ -485,6 +523,9 @@ impl Style {
             }
         }
         if let Some(id) = singer(path) {
+            if name == "plate-origin" && !matches!(v, "left" | "center" | "right") {
+                return Err(f.invalid("Choose left, center or right."));
+            }
             if name == "icon-origin" {
                 f.number(-4., 4.)?;
             }
@@ -494,10 +535,11 @@ impl Style {
                     | "active-color"
                     | "glow-color"
                     | "align"
+                    | "plate-origin"
                     | "icon-origin"
                     | "icon-margin-right"
             ) {
-                return Err(f.invalid("Use color, active-color, glow-color, align, icon-origin or icon-margin-right for a singer."));
+                return Err(f.invalid("Use color, active-color, glow-color, align, plate-origin, icon-origin or icon-margin-right for a singer."));
             }
             if name == "align" && !matches!(v, "left" | "right" | "start" | "end" | "center") {
                 return Err(f.invalid("Choose a singer alignment."));
@@ -602,7 +644,7 @@ impl Style {
                     let side = path.split_whitespace().last().unwrap();
                     let (kind, field) = name.split_once('-').unwrap();
                     let effects: &[&str] = if kind == "filter" {
-                        &["blur", "saturate", "brightness"]
+                        &["blur", "saturate", "brightness", "sepia", "hue-rotate"]
                     } else if kind == "scale" {
                         &["scale"]
                     } else {

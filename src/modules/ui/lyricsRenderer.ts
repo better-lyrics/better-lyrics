@@ -15,7 +15,14 @@ import {
   resumeAllAutoscroll as resumeRendererAutoscroll,
   snapshotCanvas,
 } from "@braccato/core";
-import { fullscreen, resolveSettings, sourceSync, type ThemeState } from "@core/lyricsTheme/state";
+import {
+  fullscreen,
+  matchedViewport,
+  viewportQueries,
+  resolveSettings,
+  sourceSync,
+  type ThemeState,
+} from "@core/lyricsTheme/state";
 import { setThemeSettings } from "@braccato/core/themeSettings";
 import {
   ERROR_CLASS,
@@ -146,6 +153,7 @@ export function createLyricsView(
   let scopesPlayback = false;
   let scopesSync = false;
   let scopesFullscreen = false;
+  let queries = new Map<string, MediaQueryList>();
   const state: ThemeState = { sync: "none", playing: false, fullscreen: false };
 
   function updateSettings(): boolean {
@@ -159,11 +167,18 @@ export function createLyricsView(
         ? "stage"
         : "scroll";
     const scale = options.stageScale?.() ?? 1;
-    const key = [scopesSync && state.sync, scopesPlayback && state.playing, state.fullscreen, scale].join("/");
+    const key = [
+      scopesSync && state.sync,
+      scopesPlayback && state.playing,
+      state.fullscreen,
+      scale,
+      state.viewport?.join(" "),
+    ].join("/");
     if (applied === key) return false;
     if (active) {
       const inputData = {
         rules: theme.rules,
+        viewport: state.viewport ?? [],
         values: options.creditsLabel
           ? { "--blyrics-credits-label": options.creditsLabel }
           : ({} as Record<string, string>),
@@ -178,7 +193,22 @@ export function createLyricsView(
     return setThemeSettings(resolveSettings(theme.rules, state));
   }
 
+  function refreshViewport() {
+    state.viewport = matchedViewport(queries);
+    updateAttributes();
+    updateSettings();
+  }
+
+  function clearQueries() {
+    for (const query of queries.values()) query.removeEventListener("change", refreshViewport);
+    queries.clear();
+  }
+
   function applyProgram(next: PlaybackTheme) {
+    clearQueries();
+    queries = viewportQueries(next.rules, options.window);
+    for (const query of queries.values()) query.addEventListener("change", refreshViewport);
+    state.viewport = matchedViewport(queries);
     theme = next;
     applied = "";
     const terms = new Set(next.rules.flatMap(rule => rule.conditions));
@@ -198,6 +228,7 @@ export function createLyricsView(
     delete mount.dataset.lyricsPlaying;
     delete mount.dataset.lyricsFullscreen;
     delete mount.dataset.lyricsStage;
+    delete mount.dataset.lyricsViewport;
   }
 
   function updateAttributes() {
@@ -205,6 +236,8 @@ export function createLyricsView(
     mount.toggleAttribute("data-lyrics-playing", scopesPlayback && state.playing);
     mount.toggleAttribute("data-lyrics-fullscreen", scopesFullscreen && state.fullscreen);
     mount.toggleAttribute("data-lyrics-stage", options.layout === "stage");
+    if (state.viewport?.length) mount.dataset.lyricsViewport = state.viewport.join(" ");
+    else delete mount.dataset.lyricsViewport;
     if (!scopesSync) delete mount.dataset.lyricsSourceSync;
     else if (mount.dataset.lyricsSourceSync !== state.sync) mount.dataset.lyricsSourceSync = state.sync;
   }
@@ -291,6 +324,7 @@ export function createLyricsView(
       active?.clear();
     },
     destroy() {
+      clearQueries();
       fullscreenViews.delete(refreshFullscreen);
       clearAttributes();
       mount?.removeEventListener("braccato:error", onRendererError);

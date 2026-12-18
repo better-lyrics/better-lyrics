@@ -34,12 +34,17 @@ import { getSegmentMapTimeShiftMs, retimeToSegmentMap } from "@modules/lyrics/se
 import { clearCache as clearTranslationCache } from "./translation";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { resetPlaybackClock, resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
-import { fullscreen, instrumentalFilter, sourceSync } from "@core/lyricsTheme/state";
+import { fullscreen, matchedViewport, viewportQueries, instrumentalFilter, sourceSync } from "@core/lyricsTheme/state";
 import { logCore } from "@core/logger";
 
 let filterRules: Rule[] = [];
 let playing = false;
+let filterQueries = new Map<string, MediaQueryList>();
 let hiddenInstrumentals = instrumentalFilter([], false, false);
+
+function onViewportChange() {
+  refreshInstrumentalFilter();
+}
 
 export function refreshInstrumentalFilter({
   isPlaying = playing,
@@ -49,8 +54,13 @@ export function refreshInstrumentalFilter({
   rules?: Rule[];
 } = {}) {
   playing = isPlaying;
-  filterRules = rules;
-  const next = instrumentalFilter(rules, playing, fullscreen(document));
+  if (rules !== filterRules) {
+    for (const query of filterQueries.values()) query.removeEventListener("change", onViewportChange);
+    filterRules = rules;
+    filterQueries = viewportQueries(rules, window);
+    for (const query of filterQueries.values()) query.addEventListener("change", onViewportChange);
+  }
+  const next = instrumentalFilter(rules, playing, fullscreen(document), matchedViewport(filterQueries));
   if (next.size === hiddenInstrumentals.size && [...next].every(sync => hiddenInstrumentals.has(sync))) return;
   hiddenInstrumentals = next;
   if (activeSession && !activeSession.signal.aborted) activeSession.selection.refreshVisibility();

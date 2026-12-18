@@ -8,6 +8,10 @@ pub const CONDITIONS: &[&str] = &[
     "playing",
     "fullscreen",
     "windowed",
+    "min-width(900px)",
+    "max-width(899px)",
+    "min-height(600px)",
+    "max-height(599px)",
 ];
 
 #[derive(Default, Clone)]
@@ -15,6 +19,7 @@ pub struct Scope {
     sync: Option<String>,
     playing: Option<bool>,
     fullscreen: Option<bool>,
+    viewport: Vec<String>,
 }
 
 impl Scope {
@@ -42,6 +47,34 @@ impl Scope {
                         return Err(conflict());
                     }
                 }
+                _ if word.contains('(') => {
+                    let (kind, raw) = word.split_once('(').unwrap();
+                    let limit = raw
+                        .strip_suffix("px)")
+                        .filter(|v| {
+                            v.bytes().all(|b| b.is_ascii_digit() || b == b'.') && !v.ends_with('.')
+                        })
+                        .and_then(|v| v.parse::<f32>().ok());
+                    if !matches!(
+                        kind,
+                        "min-width" | "max-width" | "min-height" | "max-height"
+                    ) || !limit.is_some_and(|v| (0.0..=100000.).contains(&v))
+                    {
+                        return Err(error(
+                            span,
+                            "LY008",
+                            "Expected a viewport condition such as min-width(900px)",
+                        ));
+                    }
+                    if scope
+                        .viewport
+                        .iter()
+                        .any(|v| v.split_once('(').unwrap().0 == kind)
+                    {
+                        return Err(conflict());
+                    }
+                    scope.viewport.push(word.into());
+                }
                 _ => {
                     let start = span.start + name.find(word).unwrap_or_default();
                     return Err(unknown(
@@ -62,7 +95,10 @@ impl Scope {
     }
 
     pub fn scoped(&self) -> bool {
-        self.sync.is_some() || self.playing.is_some() || self.fullscreen.is_some()
+        self.sync.is_some()
+            || self.playing.is_some()
+            || self.fullscreen.is_some()
+            || !self.viewport.is_empty()
     }
 
     pub fn conditions(&self) -> String {
@@ -76,6 +112,7 @@ impl Scope {
         if let Some(full) = self.fullscreen {
             terms.push(if full { "fullscreen" } else { "windowed" });
         }
+        terms.extend(self.viewport.iter().map(String::as_str));
         terms.join(" ")
     }
 
@@ -98,6 +135,9 @@ impl Scope {
                     filter += &format!(":not([{attr}])");
                 }
             }
+        }
+        for term in &self.viewport {
+            filter += &format!(r#"[data-lyrics-viewport~="{term}"]"#);
         }
         if selector == ".brs-host" {
             format!(".brs-host:where({filter})")

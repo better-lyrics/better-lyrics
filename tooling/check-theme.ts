@@ -18,6 +18,15 @@ assert.deepEqual(player.errors, []);
 assert.ok(player.css.startsWith(nested));
 assert.equal(player.rules?.[0].values["--blyrics-lyric-inactive-color"], "#fff");
 
+const nestedSource = nested + '@lyrics { line { color: #fff; } } a { content: "🌊 }"; /* { */ }';
+assert.deepEqual(compileTheme(nestedSource).errors, []);
+for (const suffix of [".broken {", "}", "/*", "a { content: '", "a { width: calc(10px; }", "a[hidden { }"]) {
+  const broken = compileTheme(nestedSource + suffix);
+  assert.equal(broken.errors.length, 1, suffix);
+  assert.equal(broken.css, "");
+  assert.ok(broken.errors[0].start!.offset >= nestedSource.length);
+}
+
 const source =
   legacy +
   `
@@ -198,3 +207,36 @@ assert.equal(mixedCss.rules?.[0].values["--blyrics-animate-line-scale"], "0");
 assert.equal(mixedCss.rules?.[0].values["--blyrics-wobble-duration"], "750ms");
 assert.ok(compileTheme("$x: 1; " + plainCss + "@lyrics { line { scale: 1; } }").errors.length);
 assert.ok(compileTheme(plainCss + "@lyrics { line { typo: 1; } }").errors.length);
+
+const responsive = compileTheme(`@lyrics {
+  when richsync and min-width(900px) and min-height(540px) {
+    word { unsung-color: #abc; past-color: white; upcoming-color: #def; }
+    line { preplay: upcoming; focus { sepia: 0 1; hue-rotate: 0 155; } }
+    line:hover {
+      plate-clip: 0 .1 1 0 1 .9 0 1;
+      plate-bands: .8 .32 .18 .14;
+      plate-keyframe: .65 .97 1.05;
+      plate-accent-color: #eee;
+    }
+    singer(v2) { plate-origin: right; }
+    scroll { target: .4; }
+  }
+}`);
+assert.deepEqual(responsive.errors, []);
+const responsiveRule = responsive.rules?.find(rule => rule.conditions.length);
+assert.deepEqual(responsiveRule?.conditions, ["richsync", "min-width(900px)", "min-height(540px)"]);
+assert.equal(responsiveRule?.values["--blyrics-word-unsung-color"], "#abc");
+assert.equal(responsiveRule?.values["--blyrics-singer-v2-plate-origin"], "right");
+const dimensions = ["min-width(900px)", "min-height(540px)"];
+const settingsAt = (viewport: string[]) =>
+  resolveSettings(responsive.rules ?? [], { sync: "richsync", playing: true, fullscreen: false, viewport });
+assert.equal(settingsAt(dimensions).get("blyrics-target-scroll-pos-ratio"), ".4");
+assert.equal(settingsAt(dimensions.slice(1)).size, 0);
+for (const invalid of [
+  "when min-width(2em) { line { color: white; } }",
+  "line:hover { plate-clip: 0 1; }",
+  "line:hover { plate-bands: 9 0 0 0; }",
+  "line:hover { plate-keyframe: 1 1 1; }",
+  "singer(v2) { plate-origin: top; }",
+])
+  assert.ok(compileTheme("@lyrics {" + invalid + "}").errors.length, invalid);

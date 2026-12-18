@@ -92,6 +92,8 @@ Write `when` inside `@lyrics`. A block can contain any theme section, including 
 | `richsync`, `synced`, `none` | Source has timed words or parts, line timings only, or plain text |
 | `playing`, `paused` | Current playback state |
 | `fullscreen`, `windowed` | YouTube Music or browser fullscreen, or the regular view |
+| `min-width(900px)`, `max-width(899px)` | Inclusive viewport width in CSS pixels |
+| `min-height(540px)`, `max-height(539px)` | Inclusive viewport height in CSS pixels |
 
 ```css
 @lyrics {
@@ -302,7 +304,7 @@ Inside `before` or `after`, set `opacity-step` and `opacity-easing` independentl
 | `500ms` | Half a second until a line starts or since it ended. Any positive time works. |
 | `lines 500ms` | Use whichever distance is smaller. A close harmony can stay prominent even with other lines between the voices. |
 
-The seven focus properties are `opacity` (0–1), `blur` (px, rem or bare pixels), `brightness` and `saturate` (multipliers, 1 is unchanged), `font-weight`, `scale-x` (width) and `scale` (resting size). Set the active size in `line:active`. Lists can be different lengths. Each property can also take a [formula](#formulas).
+The focus properties are `opacity` (0–1), `blur` (px, rem or bare pixels), `brightness` and `saturate` (multipliers, 1 is unchanged), `sepia` (0–1), `hue-rotate` (degrees as a number), `font-weight`, `scale-x` (width) and `scale` (resting size). Set the active size in `line:active`. Lists can be different lengths. Each property can also take a [formula](#formulas).
 
 ## Scrolling
 
@@ -357,6 +359,8 @@ With `none` timing, the panel can advance at a reading pace. Each time below is 
 This gives the reader four seconds per line, pauses for two seconds at the bottom, returns to the top over 800ms and waits one second before continuing.
 
 ## Word highlighting and motion
+
+On word-timed songs, set `word { unsung-color: #8bd1fe; }` for the text ahead of the sweep on the active line. The sweep reveals `line:active`'s color and remains visible during hover and keyboard focus. `upcoming-color` and `past-color` set the resting text on future and completed lines. Songs with only line timestamps continue to use line colors. To apply the upcoming focus stops before the first play, use `line { preplay: upcoming; }`. The default is `plain`.
 
 Use `word { upcoming-opacity: 0; active-opacity: 1; past-opacity: 0.7; }` to reveal words as they are sung. Set up to four comma-separated `text-shadow` layers on `word`. The nested `glow` block accepts a separate `long-color` for timed parts longer than `long-threshold` in milliseconds.
 
@@ -705,6 +709,31 @@ Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades
 PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. An explicit `opsz` axis takes precedence over automatic optical sizing.
 
 Use `line:active { color: oklch(from album-primary(#b69df8) .8 clamp(.07, c, .16) h); }` to derive a color from the album. The host passes the seed with the renderer values. Without a seed the same expression uses the hex fallback. Relative `oklab` colors can use the source channels `l`, `a` and `b`.
+
+### Shape the seek highlight
+
+```rics
+@lyrics {
+  when min-width(900px) and min-height(540px) {
+    line:hover {
+      background: #3251b1;
+      plate-clip: 0 .1 1 0 .97 .9 0 1;
+      plate-accent-color: #92fdeb;
+      plate-tail-color: #223e97;
+      plate-bands: .81 .21 .3 0;
+      plate-origin: auto;
+      plate-scale: .1;
+      plate-scale-y: .5;
+      plate-keyframe: .6 .9 1.1;
+      plate-duration: 300ms;
+      plate-easing: ease-out;
+    }
+    singer(v2) { plate-origin: right; }
+  }
+}
+```
+
+`plate-clip` takes four x/y pairs in fractions of the line box, clockwise from the top left. `plate-bands` sets the start of the tail as a width fraction, the slope as horizontal change per unit height, and two accent widths in em. Omit bands for solid fill. The origin can be `left`, `center`, `right` or `auto` for the reading direction of a clipped plate. Singer overrides take priority. The optional intermediate keyframe takes a time fraction and two scale factors. Each segment uses the plate easing and the animation ends at full size.
 
 ### Time each layer
 

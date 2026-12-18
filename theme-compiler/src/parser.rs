@@ -110,8 +110,9 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
     };
     let mut scalars = BTreeMap::<String, String>::new();
     let mut stack: Vec<Block> = Vec::new();
-    let (mut depth, mut start, mut count) = (0_usize, 0, 0);
-    let mut parens = Vec::new();
+    let mut page = Vec::new();
+    let (mut start, mut count) = (0, 0);
+    let mut groups = Vec::new();
     let mut colon = false;
     let mut clean = source.to_owned();
     let bytes = source.as_bytes();
@@ -129,7 +130,7 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
                 i += if bytes[i] == b'\\' { 2 } else { 1 };
             }
             if i >= bytes.len() {
-                if partial || stack.is_empty() {
+                if partial {
                     return Ok(doc);
                 }
                 return Err(error(&(quote..quote + 1), "LY001", "Unclosed string"));
@@ -139,7 +140,7 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
         }
         if c == b'/'
             && (bytes.get(i + 1) == Some(&b'*')
-                || (bytes.get(i + 1) == Some(&b'/') && parens.is_empty()))
+                || (bytes.get(i + 1) == Some(&b'/') && groups.is_empty()))
         {
             let line = bytes[i + 1] == b'/';
             let delim = if line { "\n" } else { "*/" };
@@ -147,7 +148,7 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
                 .find(delim)
                 .map(|pos| i + 2 + pos + delim.len());
             let Some(end) = end else {
-                if partial || stack.is_empty() {
+                if partial {
                     return Ok(doc);
                 }
                 if line {
@@ -165,10 +166,10 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
             continue;
         }
         i += 1;
-        if c == b'(' {
-            parens.push(i - 1);
+        if matches!(c, b'(' | b'[') {
+            groups.push(i - 1);
         }
-        if c == b':' && !stack.is_empty() && parens.is_empty() {
+        if c == b':' && !stack.is_empty() && groups.is_empty() {
             if colon {
                 return Err(error(
                     &(i - 1..i),
@@ -179,14 +180,16 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
             }
             colon = true;
         }
-        if c == b')' && parens.pop().is_none() && !stack.is_empty() {
+        if matches!(c, b')' | b']')
+            && groups.pop().map(|pos| bytes[pos]) != Some(if c == b')' { b'(' } else { b'[' })
+        {
             return Err(error(
                 &(i - 1..i),
                 "LY001",
-                "Unexpected closing parenthesis",
+                format!("Unexpected closing {}", char::from(c)),
             ));
         }
-        if !parens.is_empty() || !matches!(c, b'{' | b'}' | b';') {
+        if !groups.is_empty() || !matches!(c, b'{' | b'}' | b';') {
             continue;
         }
         colon = false;
@@ -195,8 +198,8 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
         let from = i - 1 - raw.trim_start().len();
         let span = from..from + text.len();
         start = i;
-        if stack.is_empty() && (depth > 0 || text != "@lyrics" || c != b'{') {
-            if depth == 0 && c == b';' && text.starts_with('$') {
+        if stack.is_empty() && (!page.is_empty() || text != "@lyrics" || c != b'{') {
+            if page.is_empty() && c == b';' && text.starts_with('$') {
                 if let Some((name, raw_value)) = text.split_once(':') {
                     let name = name.trim_end();
                     let raw_value = raw_value.trim();
@@ -213,10 +216,10 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
                     .help("Place @lyrics { … } outside CSS rules and media queries."));
             }
             if c == b'{' {
-                depth += 1
+                page.push(i - 1)
             }
-            if c == b'}' {
-                depth = depth.saturating_sub(1)
+            if c == b'}' && page.pop().is_none() {
+                return Err(error(&(i - 1..i), "LY001", "Unexpected closing brace"));
             }
             continue;
         }
@@ -253,11 +256,21 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
     doc.pending = clean[start..].trim_start().into();
     if partial {
         doc.cursor = stack.into_iter().map(|b| b.name).collect();
+    } else if let Some(&open) = groups.last() {
+        let what = if bytes[open] == b'(' {
+            "parenthesis"
+        } else {
+            "bracket"
+        };
+        return Err(
+            error(&(open..open + 1), "LY001", format!("Unclosed {what}"))
+                .help(format!("Add a closing {what}.")),
+        );
+    } else if let Some(&open) = page.last() {
+        return Err(
+            error(&(open..open + 1), "LY001", "Unclosed CSS block").help("Add a closing brace.")
+        );
     } else if let Some(block) = stack.last() {
-        if let Some(open) = parens.last() {
-            return Err(error(&(*open..open + 1), "LY001", "Unclosed function")
-                .help("Add a closing parenthesis."));
-        }
         return Err(error(
             &block.span,
             "LY001",
