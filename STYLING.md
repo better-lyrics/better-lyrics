@@ -809,3 +809,30 @@ exercise a scope. HDR captures use premultiplied extended-sRGB half-float RGBA p
 
 With the two checkouts alongside each other, run `npm run theme:headless` after building
 the renderer to check every built-in theme in each mode and output format.
+
+## Player transitions
+
+In the extension, style a transition layer with CSS to opt into the corresponding player event. The layer is inert, hidden from assistive technology and positioned absolutely. Use CSS keyframes on the layer itself. It disappears when the animations finish or cancel, when the theme changes, or after five seconds. The extension skips these effects in hidden tabs and when reduced motion is on.
+
+| Selector | Event and placement |
+| --- | --- |
+| `.blyrics-transition-enter` and `.blyrics-transition-leave` | The windowed player opens or closes. The layer is inside `#layout`. |
+| `.blyrics-transition-queue` | Switching side panel tabs creates a layer with the song title and bounds of each fully visible outgoing queue row, up to ten. Multiply the zero-based `var(--blyrics-transition-index)` by a duration to stagger the rows. |
+| `.blyrics-transition-cover` | The artwork changes. The previous cover is the layer's background image inside the thumbnail. |
+| `.blyrics-transition-track` | The artwork changes or new video metadata arrives with the same cover. Repeated metadata events within 650 ms of the sweep are coalesced. |
+
+```css
+.blyrics-transition-cover {
+  inset: 0;
+  background-size: contain;
+  background-position: center;
+  background-repeat: no-repeat;
+  animation: fade-cover 400ms ease-out both;
+}
+@keyframes fade-cover {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+```
+
+Keep these rules outside `@lyrics`. Native and offscreen hosts render the lyrics independently of the YouTube Music page. With an `@lyrics` block and plain CSS nesting using `&`, the browser handles nested page selectors directly. Using RICS variables or mixins instead sends the page styles through the RICS preprocessor.

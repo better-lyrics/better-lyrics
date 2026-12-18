@@ -1,3 +1,4 @@
+import { applyThemeTransitions } from "@modules/ui/themeTransitions";
 import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
@@ -33,6 +34,7 @@ export function setStylizedAnimations(enabled: boolean) {
 function applyCustomStyles(theme: PlaybackTheme): void {
   const { css, rules } = theme;
   setPlaybackTheme(theme);
+  applyThemeTransitions(css);
   if (!mainView.renderer) {
     let style = document.getElementById(CUSTOM_THEME_STYLE_ID);
     if (!style) {

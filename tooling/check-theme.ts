@@ -12,6 +12,12 @@ initSync({ module: readFileSync(new URL("../theme-compiler/pkg/lyrics_theme_bg.w
 const legacy = '/* @lyrics { } */ svg line { content: "@lyrics"; stroke: red; }';
 assert.equal(compileTheme(legacy).css, compileWithDetails(legacy).css);
 
+const nested = "main:not(.mini,.video) { & .art { isolation:isolate; @media (min-width:600px) { rotate:4deg } } }";
+const player = compileTheme(nested + "@lyrics { line { color: #fff; } }");
+assert.deepEqual(player.errors, []);
+assert.ok(player.css.startsWith(nested));
+assert.equal(player.rules?.[0].values["--blyrics-lyric-inactive-color"], "#fff");
+
 const source =
   legacy +
   `

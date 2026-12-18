@@ -47,6 +47,7 @@ import {
   publishPictureInPictureResources,
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles } from "@modules/ui/styleInjector";
+import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
 import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { applyLoggingSetting } from "@modules/settings/settings";
 import { logCore, logError } from "@core/logger";
@@ -146,6 +147,7 @@ function init(): () => void {
     cleanupPlayerBarReveal();
     disposeKaraoke();
     disposeThemeSongObserver();
+    disposeThemeTransitions();
   };
 }
 

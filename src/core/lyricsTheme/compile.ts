@@ -71,6 +71,12 @@ export function compileTheme(source: string): Result {
       last = to;
     }
     const lowered = output + source.slice(last);
+    const preprocessed =
+      /(?:^|\n)\s*\/\/|\$[\w-]+|#\{|@(?:mixin|include|extend|function|if|else|for|each|while|return|use|forward|content|debug|warn|error)\b/.test(
+        lowered
+      );
+    if (replacements.length && !preprocessed && /(?:^|[{};])\s*&/m.test(lowered))
+      return { css: lowered, lyrics: true, rules: [...sourceSettings(source), ...rules], errors: [], warnings: [] };
     const result = compileWithDetails(lowered, options);
     if (!replacements.length) return { ...result, rules: sourceSettings(source) };
     for (const diagnostic of [...result.errors, ...result.warnings]) {
@@ -89,11 +95,7 @@ export function compileTheme(source: string): Result {
           );
       }
     }
-    if (
-      result.errors.length &&
-      result.errors.every(issue => issue.code === ErrorCode.TYPE_ERROR) &&
-      !/\$[\w-]+|#\{|@(?:mixin|include|function|if|else|for|each|while|return)\b/.test(lowered)
-    ) {
+    if (result.errors.length && result.errors.every(issue => issue.code === ErrorCode.TYPE_ERROR) && !preprocessed) {
       return {
         css: lowered,
         lyrics: true,
