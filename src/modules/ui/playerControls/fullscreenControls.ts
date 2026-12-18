@@ -62,6 +62,7 @@ export function createFullscreenControls(doc: Document): FullscreenControlsHandl
   const volume = createVolumeControl({ doc, sourceDoc: doc });
   const progress = createProgressBar({
     doc,
+    fullscreenControls: element,
     getSnapshot: () => snapshot,
     onSeek: seconds => seekTo(doc, seconds),
     initialEndMode: AppState.endTimeMode,

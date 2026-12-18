@@ -1,4 +1,9 @@
-import { PLAYBACK_WAKE_LEAD_MS, PROGRESS_FRAME_CUTOFF_MS, PROGRESS_PAINT_STEPS_PER_DEVICE_PX } from "@constants";
+import {
+  FULLSCREEN_CONTROLS_PINNED_ATTR,
+  PLAYBACK_WAKE_LEAD_MS,
+  PROGRESS_FRAME_CUTOFF_MS,
+  PROGRESS_PAINT_STEPS_PER_DEVICE_PX,
+} from "@constants";
 import { measureWidth, observeLayoutWidth } from "@modules/ui/layout/layoutWidth";
 import {
   clamp01,
@@ -15,6 +20,7 @@ type EndTimeMode = "total" | "remaining";
 
 interface ProgressBarOptions {
   doc: Document;
+  fullscreenControls?: HTMLElement;
   getSnapshot: () => PlaybackSnapshot | null;
   onSeek: (seconds: number) => void;
   initialEndMode?: EndTimeMode;
@@ -32,7 +38,7 @@ const SEEK_LATCH_TOLERANCE_S = 1;
 const SEEK_LATCH_TIMEOUT_MS = 2000;
 
 export function createProgressBar(options: ProgressBarOptions): ProgressBarHandle {
-  const { doc, getSnapshot, onSeek, initialEndMode, onEndModeChange } = options;
+  const { doc, fullscreenControls, getSnapshot, onSeek, initialEndMode, onEndModeChange } = options;
   const win = doc.defaultView ?? window;
 
   const element = doc.createElement("div");
@@ -77,6 +83,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   let pendingSeekWall = 0;
   let frame: number | null = null;
   let running = false;
+  let faded = false;
   let wake: number | undefined;
   let previousLive: PlaybackSnapshot | null = null;
 
@@ -181,22 +188,45 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     const steps = paint(displayedS, durationS);
     if (gliding || pendingSeekS !== null) {
       refresh();
-    } else if (!dragging && snapshot?.isPlaying) {
-      const delay = nextPaintDelay(
-        displayedS,
-        durationS,
-        snapshot.playbackRate,
-        steps,
-        endTime.dataset.mode === "remaining"
-      );
+    } else if (!dragging && !faded && snapshot?.isPlaying) {
+      const delay = nextPaintDelay(displayedS, durationS, snapshot.playbackRate, steps, paintedRemaining);
       if (delay <= PROGRESS_FRAME_CUTOFF_MS) refresh();
       else if (Number.isFinite(delay)) wake = win.setTimeout(refresh, delay - PLAYBACK_WAKE_LEAD_MS);
     }
   }
 
+  const fullyFaded = (): boolean => !!fullscreenControls && win.getComputedStyle(fullscreenControls).opacity === "0";
+
+  const wakeFaded = (): void => {
+    if (!faded) return;
+    faded = false;
+    fadeObserver?.disconnect();
+    refresh();
+  };
+  const fadeObserver = fullscreenControls ? new win.MutationObserver(wakeFaded) : null;
+  const checkFade = (): void => {
+    if (!fullscreenControls || !fadeObserver || !fullyFaded()) return;
+    faded = true;
+    const layout = doc.getElementById("layout");
+    if (layout)
+      fadeObserver.observe(layout, {
+        attributeFilter: ["player-fullscreened", "show-fullscreen-controls", "blyrics-dfs"],
+      });
+    fadeObserver.observe(doc.documentElement, { attributeFilter: [FULLSCREEN_CONTROLS_PINNED_ATTR] });
+    fadeObserver.observe(fullscreenControls, { attributeFilter: ["class", "style"] });
+  };
+
+  const onFade = (event: TransitionEvent): void => {
+    if (event.target !== fullscreenControls || event.pseudoElement || event.propertyName !== "opacity" || !running)
+      return;
+    if (event.type === "transitionend") checkFade();
+    else wakeFaded();
+  };
+
   const start = (): void => {
     if (running) return;
     running = true;
+    checkFade();
     barWidth = measureWidth(bar) ?? barWidth;
     refresh();
   };
@@ -204,6 +234,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   const stop = (): void => {
     if (!running) return;
     running = false;
+    fadeObserver?.disconnect();
+    faded = false;
     win.clearTimeout(wake);
     wake = undefined;
     if (frame !== null) win.cancelAnimationFrame(frame);
@@ -278,6 +310,9 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   bar.addEventListener("pointercancel", onPointerUp);
   endTime.addEventListener("click", onEndClick);
 
+  fullscreenControls?.addEventListener("transitionstart", onFade);
+  fullscreenControls?.addEventListener("transitionend", onFade);
+
   const visibilityObserver = new win.IntersectionObserver(entries => {
     if (entries.some(entry => entry.isIntersecting)) start();
     else stop();
@@ -287,6 +322,7 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
   return {
     element,
     refresh() {
+      if (faded && !fullyFaded()) wakeFaded();
       const snapshot = getSnapshot();
       if (!snapshot?.isPlaying && snapshot?.currentTimeS === displayedS && snapshot?.durationS === paintedDuration)
         return;
@@ -295,6 +331,8 @@ export function createProgressBar(options: ProgressBarOptions): ProgressBarHandl
     destroy(): void {
       stop();
       barWidthObservation.destroy();
+      fullscreenControls?.removeEventListener("transitionstart", onFade);
+      fullscreenControls?.removeEventListener("transitionend", onFade);
       visibilityObserver.disconnect();
     },
   };
