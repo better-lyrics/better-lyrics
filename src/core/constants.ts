@@ -13,6 +13,7 @@ export {
 
 // DOM Class Names
 export const TAB_HEADER_CLASS = "tab-header style-scope ytmusic-player-page" as const;
+export const FULLSCREEN_IDLE_MS = 3000;
 export const DOCK_CLASS = "blyrics-dock" as const;
 export const DOCK_DEFAULT_POSITION = "bottom-right" as const;
 export const DOCK_CONTROL_ORDER_DEFAULT = [
