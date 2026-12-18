@@ -1,4 +1,10 @@
-import { AD_PLAYING_ATTR, PLAYER_BAR_SELECTOR, PLAYER_CONTROL_EVENT, SEEK_EVENT, SET_VOLUME_EVENT } from "@constants";
+import {
+  AD_PLAYER_BAR_SELECTOR,
+  PLAYER_BAR_SELECTOR,
+  PLAYER_CONTROL_EVENT,
+  SEEK_EVENT,
+  SET_VOLUME_EVENT,
+} from "@constants";
 import { observeResize } from "@modules/ui/layout/layoutWidth";
 import { clampVolume } from "@modules/ui/playerControls/volumeLevel";
 
@@ -134,7 +140,7 @@ export function getPlayerBar(doc: Document): HTMLElement | null {
 }
 
 export function isAdPlaying(doc: Document): boolean {
-  return doc.querySelector(`${PLAYER_BAR_SELECTOR}[${AD_PLAYING_ATTR}]`) !== null;
+  return doc.querySelector(AD_PLAYER_BAR_SELECTOR) !== null;
 }
 
 // -- Volume --------------------------
