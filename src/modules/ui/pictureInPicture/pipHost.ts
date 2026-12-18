@@ -321,8 +321,6 @@ export function createPictureInPictureHost(
         return;
       }
       // The container the copy hung off is about to go, so the next sync makes a fresh one.
-      // A translation can arrive between scheduling the transition and mounting it.
-      // A different song cancels this build, but the same lines can have newer metadata.
       const payload = lyricsPayload;
       clonedFooterSource = null;
       renderer.setLyrics([...lines], {
@@ -348,9 +346,6 @@ export function createPictureInPictureHost(
     else mountLyrics();
   }
 
-  // In an audio-only window, building a second transcript would also create
-  // another GPU device and shape the song for a stage that may never open.
-  // Start as soon as video is requested, even before its track goes live.
   function prepareStage(payload: PictureInPictureLyricsPayload | null): void {
     pendingStage = hasTimedLyrics(payload) ? payload : null;
     if (
@@ -407,9 +402,6 @@ export function createPictureInPictureHost(
   }
 
   /**
-   * Each song or provider switch replaces the footer. While that node is still attached,
-   * there is no need to search the opener's document again.
-   *
    * @returns Whether the lyrics changed height and want measuring again
    */
   function syncSourceFooter(): boolean {
@@ -445,7 +437,6 @@ export function createPictureInPictureHost(
     activeRenderer?.relayout();
   }
 
-  /** Braccato animates between snapshots. The host still times the intro and ad countdown. */
   function tickLyrics(smoothScroll = true): number {
     const view = activeView;
     const renderer = activeRenderer;
@@ -495,8 +486,6 @@ export function createPictureInPictureHost(
     return Math.min(delay, countdownDelay);
   }
 
-  // Player and video events wake the next frame immediately. Poll only for changes
-  // without an event, such as a new footer or preferences from the opener.
   function requestSync(): void {
     const win = activeWindow;
     if (!win || syncFrame !== null) return;
@@ -518,7 +507,6 @@ export function createPictureInPictureHost(
     });
   }
 
-  // The opener can publish lyrics before the new window has a renderer.
   const unsubscribeLyricsSynced = onLyricsSynced(flag => {
     syncedLyricsFlag = flag;
   });

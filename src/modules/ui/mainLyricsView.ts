@@ -41,7 +41,6 @@ export function currentTickOptions(eventCreationTime: number, isPlaying: boolean
   };
 }
 
-/** Ignore a reload's transient zero on both views, including when either is first revealed. */
 export function currentPlayback(wallTime = Date.now()) {
   const snapshot = AppState.playbackSnapshot;
   if (!snapshot) return null;

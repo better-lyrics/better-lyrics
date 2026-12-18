@@ -19,7 +19,6 @@ export function isTitleCardVisible(input: TitleCardInput): boolean {
   return input.timeS >= TITLE_CARD_START_S && input.timeS < clearTime(input);
 }
 
-/** Wall time until the next card transition. The renderer handles the lyric animation itself. */
 export function nextTitleCardDelay(input: TitleCardInput, rate: number): number {
   const end = clearTime(input);
   if (!end || input.timeS >= end || !(rate > 0)) return Infinity;

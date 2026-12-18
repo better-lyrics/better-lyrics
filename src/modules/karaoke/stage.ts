@@ -35,7 +35,6 @@ export interface KaraokeStage {
   build(input: KaraokeStageLyrics): void;
   setLanguage(language: string | null | undefined): void;
   applyDecorations(decorations: LyricDecorations, retick: () => void): void;
-  /** Milliseconds until the next intro card transition, or Infinity when none is due. */
   tick(timeS: number, options: TickOptions): number;
   retick(read: Parameters<LyricsRenderer["retickFromPlaybackClock"]>[0]): void;
   relayout(): void;

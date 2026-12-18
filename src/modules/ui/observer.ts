@@ -281,7 +281,6 @@ export function lyricReloader(): void {
         currentTab = i;
 
         if (i !== 1) {
-          // The renderer advances its own clock between snapshots.
           AppState.areLyricsTicking = false;
           mainView.renderer?.setHidden(true);
         }
@@ -438,8 +437,6 @@ export function initializeLyrics(): void {
       }
     }
 
-    // Always deliver player changes immediately, including a pause while the opener
-    // reports itself hidden because it owns a Picture-in-Picture window.
     syncPlayback();
   });
 }
