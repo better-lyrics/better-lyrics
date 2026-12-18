@@ -49,7 +49,12 @@ import {
   type FullscreenControlsHandle,
   wrapSongInfoWithActions,
 } from "@modules/ui/playerControls/fullscreenControls";
-import { activateBylineLink, getBylineLinks, observeByline } from "@modules/ui/playerControls/playerBarControls";
+import {
+  activateBylineLink,
+  getBylineLinks,
+  isPrimaryPlayerAdPlaying,
+  observeByline,
+} from "@modules/ui/playerControls/playerBarControls";
 import type { PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { getResumeScrollElement } from "@modules/ui/resumeScrollButton";
 import { getRequest, setRequest } from "@modules/unison/lyricsRequestTracker";
@@ -1358,8 +1363,7 @@ export function isLoaderActive(): boolean {
  * @returns True if an ad is playing
  */
 export function isAdPlaying(): boolean {
-  const playerBar = document.querySelector(PLAYER_BAR_SELECTOR);
-  return playerBar?.hasAttribute(AD_PLAYING_ATTR) ?? false;
+  return isPrimaryPlayerAdPlaying(document);
 }
 
 /**

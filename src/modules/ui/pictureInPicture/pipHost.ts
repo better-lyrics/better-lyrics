@@ -1,4 +1,4 @@
-import { FOOTER_CLASS, PLAYER_TIME_EVENT } from "@constants";
+import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYBACK_WAKE_LEAD_MS, PLAYER_TIME_EVENT } from "@constants";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
@@ -7,6 +7,7 @@ import { createLyricsView } from "@modules/ui/lyricsRenderer";
 import { VIDEO_QUALITY_BOOST_EVENT } from "@modules/settings/videoQuality";
 import { shouldShowWindowStage } from "@modules/karaoke/gate";
 import { createKaraokeStage, type KaraokeStage } from "@modules/karaoke/stage";
+import { lyricTime } from "@modules/ui/playerControls/playhead";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
 import {
   onLyrics,
@@ -136,6 +137,7 @@ export function createPictureInPictureHost(
   let activeView: PictureInPictureLyricsView | null = null;
   let activeRenderer: ReturnType<typeof createLyricsView> | null = null;
   let activeStage: KaraokeStage | null = null;
+  let pendingStage: PictureInPictureLyricsPayload | null = null;
   let isStageShown = false;
   let isRescrollPending = false;
   let activeMirror: VideoMirror | null = null;
@@ -147,6 +149,7 @@ export function createPictureInPictureHost(
   let buildCount = 0;
   let syncFrame: number | null = null;
   let appliedTheme: PictureInPictureLyricsPayload["theme"] | undefined;
+  let recheck: number | undefined;
   let isQualityBoosted = false;
   let syncedLyricsFlag: PictureInPictureLyricsSynced | null = null;
   let playerVideoId: string | null = null;
@@ -298,13 +301,13 @@ export function createPictureInPictureHost(
       const showLoader = (): void => {
         view.showSearching(animate);
         renderer.clear();
+        pendingStage = null;
         activeStage?.clear();
       };
       if (!animate || !view.holdLyrics(showLoader)) showLoader();
       return;
     }
 
-    const payload = lyricsPayload;
     const videoId = view.videoId;
     const mount = view.prepareLyricsMount(animate);
     const mountLyrics = (): void => {
@@ -313,10 +316,14 @@ export function createPictureInPictureHost(
         builtLines = null;
         view.showSearching();
         renderer.clear();
+        pendingStage = null;
         activeStage?.clear();
         return;
       }
       // The container the copy hung off is about to go, so the next sync makes a fresh one.
+      // A translation can arrive between scheduling the transition and mounting it.
+      // A different song cancels this build, but the same lines can have newer metadata.
+      const payload = lyricsPayload;
       clonedFooterSource = null;
       renderer.setLyrics([...lines], {
         mount,
@@ -325,11 +332,12 @@ export function createPictureInPictureHost(
         language: payload?.language,
         songwriters: payload?.songwriters,
       });
-      buildStage(payload);
+      prepareStage(payload);
       applyDecorations();
       syncSourceFooter();
       // The decorations and the footer both land after the build measured itself, and both add height.
       measureLyrics();
+      requestSync();
       if (animate) {
         tickLyrics(false);
         view.revealLyrics(renderer.container);
@@ -340,13 +348,27 @@ export function createPictureInPictureHost(
     else mountLyrics();
   }
 
-  function buildStage(payload: PictureInPictureLyricsPayload | null): void {
-    const stage = activeStage;
-    if (!stage) return;
-    if (!payload?.lyrics || !hasTimedLyrics(payload)) {
-      stage.clear();
-      return;
+  // In an audio-only window, building a second transcript would also create
+  // another GPU device and shape the song for a stage that may never open.
+  // Start as soon as video is requested, even before its track goes live.
+  function prepareStage(payload: PictureInPictureLyricsPayload | null): void {
+    pendingStage = hasTimedLyrics(payload) ? payload : null;
+    if (
+      pendingStage &&
+      (isStageShown ||
+        (environment.karaokeEnabled() !== false && environment.videoEnabled() !== false && isVideoModeShown(document)))
+    ) {
+      buildStage();
+    } else {
+      activeStage?.clear();
     }
+  }
+
+  function buildStage(): void {
+    const stage = activeStage;
+    const payload = pendingStage;
+    if (!stage || !payload?.lyrics) return;
+    pendingStage = null;
     stage.build({
       lyrics: [...payload.lyrics],
       language: payload.language,
@@ -357,6 +379,13 @@ export function createPictureInPictureHost(
       providerKey: payload.providerKey,
     });
     stage.setVisible(isStageShown, relayoutStage);
+  }
+
+  function revealPendingStage(): void {
+    const payload = pendingStage;
+    if (!payload) return;
+    buildStage();
+    if (payload.decorations) activeStage?.applyDecorations(payload.decorations, () => tickLyrics(false));
   }
 
   function relayoutStage(): void {
@@ -373,19 +402,19 @@ export function createPictureInPictureHost(
     isStageShown = shown;
     if (!shown) isRescrollPending = true;
     view.setStageActive(shown);
+    if (shown) revealPendingStage();
     activeStage?.setVisible(shown, relayoutStage);
   }
 
   /**
-   * Keeps the window's copy of the attribution in step with the opener's. Checked per frame rather
-   * than driven by the opener rendering: `addFooter` builds a fresh element on every song and on
-   * every provider switch, and both worlds can read the opener's DOM.
+   * Each song or provider switch replaces the footer. While that node is still attached,
+   * there is no need to search the opener's document again.
    *
    * @returns Whether the lyrics changed height and want measuring again
    */
   function syncSourceFooter(): boolean {
     const container = activeRenderer?.container;
-    if (!container) return false;
+    if (!container || clonedFooterSource?.isConnected) return false;
 
     const source = document.querySelector<HTMLElement>(`.${FOOTER_CLASS}`);
     if (source === clonedFooterSource) return false;
@@ -408,43 +437,47 @@ export function createPictureInPictureHost(
     const decorations = lyricsPayload?.decorations;
     if (!activeRenderer || !decorations) return;
     applyLyricDecorations(activeRenderer, decorations);
-    if (hasTimedLyrics(lyricsPayload)) activeStage?.applyDecorations(decorations, () => tickLyrics(false));
+    if (!pendingStage && hasTimedLyrics(lyricsPayload))
+      activeStage?.applyDecorations(decorations, () => tickLyrics(false));
   }
 
   function measureLyrics(): void {
     activeRenderer?.relayout();
   }
 
-  /**
-   * The window's own clock, interpolated between the ~100ms player snapshots exactly as the side
-   * panel's driver does. Nothing here reads the opener's document: the snapshot and the seek are
-   * the only two things that still cross.
-   */
-  function tickLyrics(smoothScroll = true): void {
+  /** Braccato animates between snapshots. The host still times the intro and ad countdown. */
+  function tickLyrics(smoothScroll = true): number {
     const view = activeView;
     const renderer = activeRenderer;
-    if (!view || !renderer) return;
+    if (!view || !renderer) return Infinity;
     applySettings(view);
     activeMirror?.refresh();
-    if (activeMirror?.state === "ad") view.setIntermission(activeMirror.adRemainingS());
+    let countdownDelay = Infinity;
+    if (activeMirror?.state === "ad") {
+      const remaining = activeMirror.adRemainingS();
+      view.setIntermission(remaining);
+      const playback = view.playbackSnapshot;
+      if (remaining !== null && remaining > 0 && playback?.isPlaying && playback.playbackRate > 0) {
+        const untilChange = remaining - (Math.ceil(remaining) - 1);
+        countdownDelay = Math.max(0, (1000 * untilChange) / playback.playbackRate - PLAYBACK_WAKE_LEAD_MS);
+      }
+    }
     syncStageVisibility(view);
 
     const payload = lyricsPayload;
     const snapshot = view.playbackSnapshot;
-    if (!payload?.lyrics || !snapshot) return;
+    if (!payload?.lyrics || !snapshot) return countdownDelay;
 
     const wallTime = Date.now();
-    const elapsedS = snapshot.isPlaying
-      ? (Math.max(0, wallTime - snapshot.wallTime) * snapshot.playbackRate) / 1000
-      : 0;
-    const currentTime = Math.min(snapshot.currentTimeS + elapsedS, snapshot.durationS || Infinity);
+    const currentTime = lyricTime(snapshot, wallTime);
     // A reload reports zero before it reports the real time, and taking that at face value throws
     // the window to the first line and back. The side panel's driver drops the same frames.
-    if (currentTime === 0 && wallTime < payload.suppressZeroTimeUntil) return;
+    if (currentTime === 0 && wallTime < payload.suppressZeroTimeUntil) return countdownDelay;
 
     const tickOptions = {
       eventCreationTime: wallTime,
       isPlaying: snapshot.isPlaying,
+      playbackRate: snapshot.playbackRate,
       smoothScroll,
       globalLyricOffset: payload.globalLyricOffset,
       lyricOffset: payload.lyricOffset,
@@ -452,38 +485,40 @@ export function createPictureInPictureHost(
       lineOffsetTrim: payload.lineOffsetTrim,
       passiveScrollEnabled: payload.passiveScrollEnabled,
     };
-    if (isStageShown) activeStage?.tick(currentTime, tickOptions);
+    const delay = isStageShown && activeStage ? activeStage.tick(currentTime, tickOptions) : Infinity;
     if (isRescrollPending) {
       isRescrollPending = false;
       measureLyrics();
-      renderer.tick(currentTime, { ...tickOptions, smoothScroll: false });
-      return;
+      tickOptions.smoothScroll = false;
     }
     renderer.tick(currentTime, tickOptions);
+    return Math.min(delay, countdownDelay);
   }
 
-  function stopSyncLoop(pipWindow: Window): void {
-    if (syncFrame === null || activeWindow !== pipWindow) return;
-    pipWindow.cancelAnimationFrame(syncFrame);
-    syncFrame = null;
-  }
-
-  function startSyncLoop(pipWindow: Window): void {
-    stopSyncLoop(pipWindow);
-    const loop = (): void => {
+  // Player and video events wake the next frame immediately. Poll only for changes
+  // without an event, such as a new footer or preferences from the opener.
+  function requestSync(): void {
+    const win = activeWindow;
+    if (!win || syncFrame !== null) return;
+    win.clearTimeout(recheck);
+    recheck = undefined;
+    syncFrame = win.requestAnimationFrame(() => {
+      if (win !== activeWindow) return;
+      syncFrame = null;
+      let delay = Infinity;
       try {
         if (syncSourceFooter()) measureLyrics();
-        tickLyrics();
+        delay = tickLyrics();
       } catch (error) {
         environment.reportFailure("Document Picture-in-Picture sync failed", error);
       }
-      syncFrame = pipWindow.requestAnimationFrame(loop);
-    };
-    syncFrame = pipWindow.requestAnimationFrame(loop);
+      if (win !== activeWindow || syncFrame !== null) return;
+      if (delay <= 0) requestSync();
+      else recheck = win.setTimeout(requestSync, Math.min(LYRICS_HOST_RECHECK_MS, delay));
+    });
   }
 
-  // Subscribed once rather than per window: the opener publishes the current lyrics as soon as it is
-  // told the window opened, which is before the view that renders them exists.
+  // The opener can publish lyrics before the new window has a renderer.
   const unsubscribeLyricsSynced = onLyricsSynced(flag => {
     syncedLyricsFlag = flag;
   });
@@ -496,6 +531,7 @@ export function createPictureInPictureHost(
 
   const unsubscribeLyrics = onLyrics(payload => {
     lyricsPayload = payload;
+    requestSync();
     if (
       syncTheme() ||
       !hasSameLines(builtLines, payload.lyrics) ||
@@ -505,7 +541,8 @@ export function createPictureInPictureHost(
       return;
     }
     activeRenderer?.setLanguage(payload.language);
-    activeStage?.setLanguage(payload.language);
+    if (pendingStage) pendingStage = hasTimedLyrics(payload) ? payload : null;
+    else activeStage?.setLanguage(payload.language);
     // A translation or romanization batch lands on the same lines, so nothing above rebuilds and
     // the new text has to be hung off the DOM that is already up. The lines grow, so re-measure.
     applyDecorations();
@@ -526,8 +563,14 @@ export function createPictureInPictureHost(
     activeMirror = createVideoMirror({
       sourceDocument: document,
       isEnabled: () => environment.videoEnabled() !== false,
-      onChange: (state, track) => view.setVideo(state, track),
-      onModeFlip: expectsVideo => view.noteModeFlip(expectsVideo),
+      onChange: (state, track) => {
+        view.setVideo(state, track);
+        requestSync();
+      },
+      onModeFlip: expectsVideo => {
+        view.noteModeFlip(expectsVideo);
+        if (expectsVideo && environment.karaokeEnabled() !== false) revealPendingStage();
+      },
       onQualityBoost: setQualityBoost,
       get log() {
         return environment.view.log;
@@ -565,7 +608,8 @@ export function createPictureInPictureHost(
     syncTheme();
     applySettings(activeView);
     buildLyrics();
-    startSyncLoop(pipWindow);
+    document.addEventListener(PLAYER_TIME_EVENT, requestSync);
+    requestSync();
   }
 
   // A closed window's pagehide can arrive after its successor opened; only the owner may tear down.
@@ -573,13 +617,18 @@ export function createPictureInPictureHost(
     if (activeWindow !== pipWindow) return;
     document.documentElement.removeAttribute(PIP_OPEN_ATTRIBUTE);
     environment.onClosed();
-    stopSyncLoop(pipWindow);
+    document.removeEventListener(PLAYER_TIME_EVENT, requestSync);
+    if (syncFrame !== null) pipWindow.cancelAnimationFrame(syncFrame);
+    pipWindow.clearTimeout(recheck);
+    recheck = undefined;
+    syncFrame = null;
     appliedTheme = undefined;
     activeMirror?.destroy();
     activeMirror = null;
     setQualityBoost(false);
     activeStage?.destroy();
     activeStage = null;
+    pendingStage = null;
     isStageShown = false;
     isRescrollPending = false;
     activeRenderer?.destroy();

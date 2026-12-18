@@ -1,6 +1,7 @@
 import {
   AUTO_SWITCH_ENABLED_LOG,
   FULLSCREEN_BUTTON_SELECTOR,
+  LYRICS_HOST_RECHECK_MS,
   LYRICS_TAB_CLICKED_LOG,
   LYRICS_WRAPPER_ID,
   PREFETCH_METADATA_WAIT_MS,
@@ -21,7 +22,7 @@ import {
 } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { onAutoSwitchEnabled, onFullScreenDisabled, wakeDockIdle } from "@modules/settings/settings";
 import { adjustLyricOffset, OFFSET_STEP, OFFSET_STEP_LARGE } from "@modules/ui/lyricsDock/offset";
-import { currentTickOptions, mainView } from "@modules/ui/mainLyricsView";
+import { currentPlayback, mainView, tickMainView } from "@modules/ui/mainLyricsView";
 import { preloadArtwork } from "@modules/ui/pictureInPicture/lyricsView";
 import { revealQueueAutoplaySection } from "@modules/ui/queueAutoplay";
 import {
@@ -58,48 +59,21 @@ let hasInitializedHomepageFullscreen = false;
 let hasInitializedAltHover = false;
 let hasInitializedLyrics = false;
 let metadataAbortController: AbortController | null = null;
-const ANIMATION_ENGINE_INTERVAL_MS = 20;
-let animationFrameRequest: number | null = null;
-let lastAnimationEngineRun = -Infinity;
-let latestPlayerPlaying = false;
-let latestPlayerTime = 0;
-let latestPlayerSnapshotTime = 0;
-let latestPlayerDuration = 0;
 
-function runAnimationEngine(now: number, force = false): void {
-  if (!force && (!latestPlayerPlaying || now - lastAnimationEngineRun < ANIMATION_ENGINE_INTERVAL_MS)) return;
+let recheck: number | undefined;
 
-  lastAnimationEngineRun = now;
-  const wallTime = Date.now();
-  const elapsedS = latestPlayerPlaying
-    ? (Math.max(0, wallTime - latestPlayerSnapshotTime) * AppState.playbackRate) / 1000
-    : 0;
-  const currentTime = Math.min(latestPlayerTime + elapsedS, latestPlayerDuration || Infinity);
-  if (AppState.suppressZeroTime < wallTime || currentTime !== 0) {
-    if (isKaraokeActive()) tickKaraoke(currentTime, wallTime, latestPlayerPlaying);
-    if (
-      AppState.areLyricsTicking &&
-      mainView.tick(currentTime, currentTickOptions(wallTime, latestPlayerPlaying)) === "lyrics-missing"
-    ) {
-      AppState.areLyricsTicking = false;
-    }
-  }
-}
+function syncPlayback(): void {
+  window.clearTimeout(recheck);
+  recheck = undefined;
+  const snapshot = AppState.playbackSnapshot;
+  if (!snapshot || (document.visibilityState !== "visible" && !AppState.isPictureInPictureOpen)) return;
 
-/**
- * Ticks on the engine's own interval from a timer rather than a standing requestAnimationFrame. A
- * standing frame request makes the main thread produce a frame on every vsync, and once the lyric
- * animations run on the compositor those frames have nothing to do but recalculate style for every
- * running animation. A tick that changes the DOM schedules its own frame.
- */
-function animationFrameLoop(): void {
-  runAnimationEngine(performance.now());
-  animationFrameRequest = window.setTimeout(animationFrameLoop, ANIMATION_ENGINE_INTERVAL_MS);
-}
-
-function startAnimationFrameLoop(): void {
-  if (animationFrameRequest !== null) return;
-  animationFrameRequest = window.setTimeout(animationFrameLoop, ANIMATION_ENGINE_INTERVAL_MS);
+  const karaoke = isKaraokeActive();
+  if (!karaoke && !AppState.areLyricsTicking) return;
+  const playback = currentPlayback();
+  const delay = karaoke ? tickKaraoke(playback) : Infinity;
+  tickMainView(playback);
+  if (snapshot.isPlaying) recheck = window.setTimeout(syncPlayback, Math.min(LYRICS_HOST_RECHECK_MS, delay));
 }
 
 async function requestWakeLock(): Promise<void> {
@@ -252,6 +226,7 @@ export function disableInertWhenFullscreen(): void {
               currentTab = 1;
               if (AppState.areLyricsLoaded) {
                 AppState.areLyricsTicking = true;
+                syncPlayback();
               }
             }
           }
@@ -307,12 +282,17 @@ export function lyricReloader(): void {
           tabRenderer.scrollTop = scrollPositions[i];
           // Don't start ticking until we set the height
           AppState.areLyricsTicking = AppState.areLyricsLoaded && i === 1;
+          if (i === 1) {
+            mainView.renderer?.setHidden(false);
+            syncPlayback();
+          }
         }, 0);
         currentTab = i;
 
         if (i !== 1) {
-          // stop ticking immediately
+          // The renderer advances its own clock between snapshots.
           AppState.areLyricsTicking = false;
+          mainView.renderer?.setHidden(true);
         }
         getResumeScrollElement().classList.toggle("blyrics-hidden", i !== 1);
       });
@@ -380,30 +360,23 @@ export function initializeLyrics(): void {
 
   document.addEventListener("fullscreenchange", refreshFullscreenThemes);
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "visible") {
-      runAnimationEngine(performance.now(), true);
-    }
+    syncPlayback();
   });
-
-  startAnimationFrameLoop();
 
   // @ts-ignore
   document.addEventListener("blyrics-send-player-time", (event: CustomEvent<PlayerDetails>) => {
     const detail = event.detail;
-    if (latestPlayerPlaying !== detail.playing) refreshInstrumentalFilter({ isPlaying: detail.playing });
-    latestPlayerPlaying = detail.playing;
-    latestPlayerTime = detail.currentTime;
-    latestPlayerSnapshotTime = detail.browserTime;
-    latestPlayerDuration = Number(detail.duration);
-    AppState.playbackRate = detail.playbackRate ?? 1;
-
-    updateFullscreenControlsSnapshot({
+    if ((AppState.playbackSnapshot?.isPlaying ?? false) !== detail.playing) {
+      refreshInstrumentalFilter({ isPlaying: detail.playing });
+    }
+    AppState.playbackSnapshot = {
       currentTimeS: detail.currentTime,
       durationS: Number(detail.duration),
-      playbackRate: AppState.playbackRate,
+      playbackRate: detail.playbackRate ?? 1,
       isPlaying: detail.playing,
       wallTime: detail.browserTime,
-    });
+    };
+    updateFullscreenControlsSnapshot(AppState.playbackSnapshot);
 
     const currentVideoId = detail.videoId;
     const currentVideoDetails = detail.song + " " + detail.artist;
@@ -474,13 +447,9 @@ export function initializeLyrics(): void {
       }
     }
 
-    // The only path that ticks while playback is paused, so it is what lands a pause on the running
-    // word animations. The floating window term is not about the window: an opener that owns one
-    // reports "hidden" for as long as it is open, however visible it actually is, so without it the
-    // side panel would keep sweeping the current line after the user hits pause.
-    if (document.visibilityState === "visible" || AppState.isPictureInPictureOpen) {
-      runAnimationEngine(performance.now(), true);
-    }
+    // Always deliver player changes immediately, including a pause while the opener
+    // reports itself hidden because it owns a Picture-in-Picture window.
+    syncPlayback();
   });
 }
 

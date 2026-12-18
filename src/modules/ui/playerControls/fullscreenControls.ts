@@ -134,6 +134,7 @@ export function createFullscreenControls(doc: Document): FullscreenControlsHandl
     },
     setSnapshot(next) {
       snapshot = next;
+      progress.refresh();
       if (next && next.isPlaying !== lastPlaying) {
         lastPlaying = next.isPlaying;
         setPlayIcon(next.isPlaying);

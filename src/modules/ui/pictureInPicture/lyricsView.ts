@@ -721,6 +721,7 @@ export class PictureInPictureLyricsView {
       wallTime: detail.browserTime,
     };
 
+    this.progressBar.refresh();
     this.updatePlayPauseButton(detail.isPlaying);
 
     if (detail.videoId !== this.currentVideoId) {
@@ -1262,7 +1263,8 @@ export class PictureInPictureLyricsView {
   }
 
   setProgressBarEnabled(enabled: unknown): void {
-    this.progressBar.element.hidden = enabled === false;
+    const hidden = enabled === false;
+    if (this.progressBar.element.hidden !== hidden) this.progressBar.element.hidden = hidden;
   }
 
   // -- Music video ---------------------------------

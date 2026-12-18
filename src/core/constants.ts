@@ -27,6 +27,9 @@ export const MODAL_OVERLAY_CLASS = "blyrics-modal-overlay" as const;
 export const MODAL_CLASS = "blyrics-modal" as const;
 
 // DOM Selectors
+export const PLAYER_PAGE_ID = "player-page" as const;
+export const PLAYER_UI_STATE_ATTRIBUTE = "player-ui-state" as const;
+export const LYRICS_TAB_INDEX = 1 as const;
 export const TAB_RENDERER_SELECTOR = "#tab-renderer" as const;
 export const LYRICS_PAGE_TYPE = "MUSIC_PAGE_TYPE_TRACK_LYRICS" as const;
 export const NO_LYRICS_TEXT_SELECTOR =
@@ -45,6 +48,10 @@ export const KARAOKE_ACTIVE_ATTR = "blyrics-karaoke" as const;
 export const THEMESONG_ACTIVE_ATTR = "blyrics-themesong" as const;
 export const THEMESONG_CONTAINER_ID = "ThemeSong-MainContainer" as const;
 export const PROGRESS_PAINT_STEPS_PER_DEVICE_PX = 4;
+export const PROGRESS_JUMP_GLIDE_THRESHOLD_S = 0.75;
+export const PROGRESS_FRAME_CUTOFF_MS = 34;
+export const LYRICS_HOST_RECHECK_MS = 125;
+export const PLAYBACK_WAKE_LEAD_MS = 18;
 export const HIDDEN_CLASS = "blyrics-hidden" as const;
 export const REPORT_MODAL = "blyrics-report-lyrics" as const;
 
@@ -244,6 +251,7 @@ export const PROVIDER_PIN_STORAGE_PREFIX = "blyricsProviderPin_";
 
 export const PLAYER_BAR_SELECTOR = "ytmusic-player-bar" as const;
 export const AD_PLAYING_ATTR = "is-advertisement" as const;
+export const AD_PLAYER_BAR_SELECTOR = `${PLAYER_BAR_SELECTOR}[${AD_PLAYING_ATTR}]` as const;
 export const LYRICS_AD_OVERLAY_ID = "blyrics-ad-overlay" as const;
 
 export type SyncType = "syllable" | "word" | "line" | "unsynced";
