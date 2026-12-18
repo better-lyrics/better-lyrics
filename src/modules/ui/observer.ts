@@ -182,18 +182,13 @@ export function enableLyricsTab(): void {
     lyricsTabObserver.disconnect();
   }
 
-  tabSelector.removeAttribute("disabled");
-  tabSelector.setAttribute("aria-disabled", "false");
-
-  lyricsTabObserver = new MutationObserver(mutations => {
-    mutations.forEach(mutation => {
-      if (mutation.attributeName === "disabled") {
-        tabSelector.removeAttribute("disabled");
-        tabSelector.setAttribute("aria-disabled", "false");
-      }
-    });
-  });
-  lyricsTabObserver.observe(tabSelector, { attributes: true });
+  const enable = () => {
+    tabSelector.removeAttribute("disabled");
+    tabSelector.setAttribute("aria-disabled", "false");
+  };
+  enable();
+  lyricsTabObserver = new MutationObserver(enable);
+  lyricsTabObserver.observe(tabSelector, { attributeFilter: ["disabled"] });
 }
 
 /**
@@ -213,27 +208,23 @@ export function disableInertWhenFullscreen(): void {
     inertObserver.disconnect();
   }
 
-  inertObserver = new MutationObserver(mutations => {
+  inertObserver = new MutationObserver(() => {
     onFullScreenDisabled(
       () => {},
-      () =>
-        mutations.forEach(mutation => {
-          if (mutation.attributeName === "inert") {
-            (mutation.target as HTMLElement).removeAttribute("inert");
-            const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1] as HTMLElement;
-            if (tabSelector && tabSelector.getAttribute("aria-selected") !== "true") {
-              selectLyricsTab(tabSelector);
-              currentTab = 1;
-              if (AppState.areLyricsLoaded) {
-                AppState.areLyricsTicking = true;
-                syncPlayback();
-              }
-            }
-          }
-        })
+      () => {
+        panelElem.removeAttribute("inert");
+        const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1] as HTMLElement;
+        if (!tabSelector || tabSelector.getAttribute("aria-selected") === "true") return;
+        selectLyricsTab(tabSelector);
+        currentTab = 1;
+        if (AppState.areLyricsLoaded) {
+          AppState.areLyricsTicking = true;
+          syncPlayback();
+        }
+      }
     );
   });
-  inertObserver.observe(panelElem, { attributes: true });
+  inertObserver.observe(panelElem, { attributeFilter: ["inert"] });
   panelElem.removeAttribute("inert");
 }
 
