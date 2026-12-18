@@ -167,14 +167,33 @@ export function toggleMute(doc: Document): void {
   doc.querySelector<HTMLElement>(MUTE_BUTTON)?.click();
 }
 
-export function observeVolume(doc: Document, onChange: () => void): () => void {
+function containsElement(nodes: NodeList): boolean {
+  for (const node of nodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) return true;
+  }
+  return false;
+}
+
+export function observeVolume(doc: Document, onChange: (labelsChanged: boolean) => void): () => void {
   const playerBar = getPlayerBar(doc);
   if (!playerBar) return () => {};
   const controls = `${VOLUME_SLIDER}, ${MUTE_BUTTON}`;
   const observer = new MutationObserver(records => {
-    if (records.some(record => record.type === "childList" || (record.target as Element).matches(controls))) {
-      onChange();
+    let valueChanged = false;
+    for (const record of records) {
+      if (record.type === "childList") {
+        if (!containsElement(record.addedNodes) && !containsElement(record.removedNodes)) continue;
+      } else {
+        if (!(record.target as Element).matches(controls)) continue;
+        if (record.attributeName === "value") {
+          valueChanged = true;
+          continue;
+        }
+      }
+      onChange(true);
+      return;
     }
+    if (valueChanged) onChange(false);
   });
   observer.observe(playerBar, { subtree: true, childList: true, attributeFilter: ["value", "aria-label"] });
   return () => observer.disconnect();
