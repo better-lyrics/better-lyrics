@@ -1,9 +1,8 @@
-import { DISABLE_EFFECTS_STYLE_ID, FOOTER_CLASS, PLAYER_TIME_EVENT } from "@constants";
+import { FOOTER_CLASS, PLAYER_TIME_EVENT } from "@constants";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
-import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
-import type { Lyric, LyricsRenderer } from "@braccato/core";
+import type { Lyric } from "@braccato/core";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
 import { VIDEO_QUALITY_BOOST_EVENT } from "@modules/settings/videoQuality";
 import { shouldShowWindowStage } from "@modules/karaoke/gate";
@@ -135,7 +134,7 @@ export function createPictureInPictureHost(
   environment: PictureInPictureHostEnvironment
 ): PictureInPictureController<Window> {
   let activeView: PictureInPictureLyricsView | null = null;
-  let activeRenderer: LyricsRenderer | null = null;
+  let activeRenderer: ReturnType<typeof createLyricsView> | null = null;
   let activeStage: KaraokeStage | null = null;
   let isStageShown = false;
   let isRescrollPending = false;
@@ -147,7 +146,7 @@ export function createPictureInPictureHost(
   let clonedFooterSource: Element | null = null;
   let buildCount = 0;
   let syncFrame: number | null = null;
-  let styleObserver: MutationObserver | null = null;
+  let appliedTheme: PictureInPictureLyricsPayload["theme"] | undefined;
   let isQualityBoosted = false;
   let syncedLyricsFlag: PictureInPictureLyricsSynced | null = null;
   let playerVideoId: string | null = null;
@@ -250,61 +249,15 @@ export function createPictureInPictureHost(
     document.dispatchEvent(new CustomEvent(VIDEO_QUALITY_BOOST_EVENT, { detail: JSON.stringify(next) }));
   }
 
-  function stopStyleMirror(): void {
-    styleObserver?.disconnect();
-    styleObserver = null;
-  }
-
-  /**
-   * Brings the two stylesheets that live in the opener's head into the window, which resolves its
-   * own computed styles.
-   *
-   * The theme goes through the renderer rather than being copied across as an element: the renderer
-   * owns the sheet it applies a theme through, and the settings declared in that sheet's comments
-   * are parsed as it goes, which is how this realm's copy of the settings registry gets filled at
-   * all. On Gecko the window runs in the page world, and nothing else here fills it.
-   *
-   * The sheet that switches stylized animations off is the extension's own, so it is still an
-   * element copy.
-   */
-  function mirrorOpenerStyles(pipWindow: Window, renderer: LyricsRenderer): void {
-    stopStyleMirror();
-
-    // Every head mutation lands here, and the page rewrites <title> on each play, pause and track
-    // change. Re-applying identical CSS is not free: the sheet is re-parsed, so every face the theme
-    // imports is re-resolved and the font event that follows re-arms the header marquee.
-    let appliedThemeCss: string | null = null;
-    const syncTheme = (): boolean => {
-      const css = document.getElementById(CUSTOM_THEME_STYLE_ID)?.textContent ?? "";
-      if (css === appliedThemeCss) return false;
-      // Recorded only once it is applied. A guard written first would go on claiming a theme that
-      // threw on the way in, and nothing else in the window's life reads that stylesheet again.
-      const needsLyricRebuild = renderer.setTheme(css);
-      activeStage?.setTheme(css);
-      activeView?.syncStageTextScale();
-      appliedThemeCss = css;
-      return needsLyricRebuild;
-    };
-    // The theme goes in ahead of the effects sheet, which is the order that decides anything: the
-    // effects sheet switches off what the theme declares. The marquee's own sheet is ahead of both,
-    // because the view is constructed first, and carries nothing but uniquely numbered generated
-    // keyframes. Run before the caller's first build, which is why the answer goes nowhere here.
-    syncTheme();
-
-    const effectsStyle = pipWindow.document.createElement("style");
-    effectsStyle.id = DISABLE_EFFECTS_STYLE_ID;
-    const syncEffects = (): void => {
-      const next = document.getElementById(DISABLE_EFFECTS_STYLE_ID)?.textContent ?? "";
-      if (next !== effectsStyle.textContent) effectsStyle.textContent = next;
-    };
-    syncEffects();
-    pipWindow.document.head.appendChild(effectsStyle);
-
-    styleObserver = new MutationObserver(() => {
-      if (syncTheme()) buildLyrics();
-      syncEffects();
-    });
-    styleObserver.observe(document.head, { childList: true, subtree: true, characterData: true });
+  function syncTheme() {
+    const theme = lyricsPayload?.theme;
+    if (!activeRenderer || !theme || (theme.css === appliedTheme?.css && theme.stylized === appliedTheme.stylized))
+      return false;
+    const rebuild = activeRenderer.applyProgram(theme);
+    activeStage?.setTheme(theme);
+    activeView?.syncStageTextScale();
+    appliedTheme = theme;
+    return rebuild;
   }
 
   function injectLyricStyles(pipWindow: Window): void {
@@ -543,10 +496,11 @@ export function createPictureInPictureHost(
 
   const unsubscribeLyrics = onLyrics(payload => {
     lyricsPayload = payload;
-    // An offset nudge republishes the same lines. Rebuilding on one would throw away the DOM the
-    // window is animating and restart the line it is part way through. A theme change republishes
-    // them too, and the rebuild that one wants is decided where the theme arrives instead.
-    if (!hasSameLines(builtLines, payload.lyrics) || !hasSameNames(builtSongwriters, payload.songwriters)) {
+    if (
+      syncTheme() ||
+      !hasSameLines(builtLines, payload.lyrics) ||
+      !hasSameNames(builtSongwriters, payload.songwriters)
+    ) {
       buildLyrics(activeView?.isSwitchingMode !== true);
       return;
     }
@@ -586,6 +540,7 @@ export function createPictureInPictureHost(
     activeStage = createKaraokeStage({
       doc: pipWindow.document,
       win: pipWindow,
+      stageScale: () => view.stageScale,
       overlay: {
         doc: pipWindow.document,
         mountParent: view.stageParent,
@@ -603,11 +558,11 @@ export function createPictureInPictureHost(
     activeRenderer = createLyricsView({
       document: pipWindow.document,
       window: pipWindow,
+      pip: true,
+      creditsLabel: environment.view.translate("lyrics_writtenBy"),
       host: createPictureInPictureLyricsHost(activeView, environment.view, () => isStageShown),
     });
-    // After the renderer, because the theme is applied through it, and before the build below,
-    // which reads the settings that theme declares.
-    mirrorOpenerStyles(pipWindow, activeRenderer);
+    syncTheme();
     applySettings(activeView);
     buildLyrics();
     startSyncLoop(pipWindow);
@@ -619,7 +574,7 @@ export function createPictureInPictureHost(
     document.documentElement.removeAttribute(PIP_OPEN_ATTRIBUTE);
     environment.onClosed();
     stopSyncLoop(pipWindow);
-    stopStyleMirror();
+    appliedTheme = undefined;
     activeMirror?.destroy();
     activeMirror = null;
     setQualityBoost(false);

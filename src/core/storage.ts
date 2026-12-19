@@ -1,3 +1,4 @@
+import { type PlaybackTheme, sourceSettings } from "@core/lyricsTheme/program";
 import {
   LYRIC_SOURCE_KEYS,
   OFFSET_STORAGE_PREFIX,
@@ -8,7 +9,7 @@ import {
 } from "@constants";
 import { syncTypeForLyric } from "@modules/unison/syncType";
 import { truncateSource } from "@utils";
-import { compileWithDetails } from "rics";
+import { compileTheme, prepareTheme } from "@core/lyricsTheme/compile";
 import { compressString, decompressString, isCompressed } from "./compression";
 import { errorCore, logCore, logError } from "@core/logger";
 
@@ -56,33 +57,29 @@ function isExpired(expiry: number | undefined, now = Date.now()): boolean {
   return Boolean(expiry && now >= expiry);
 }
 
-const COMPILE_TIMEOUT = 3000;
-const MAX_ITERATIONS = 10000;
 const HARD_TIMEOUT = 5000;
 
-export function compileRicsToStyles(sourceCode: string): string {
+export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackTheme | null> {
   try {
+    await prepareTheme(sourceCode);
     const startTime = performance.now();
-    const result = compileWithDetails(sourceCode, {
-      timeout: COMPILE_TIMEOUT,
-      maxIterations: MAX_ITERATIONS,
-    });
+    const result = compileTheme(sourceCode);
     const elapsed = performance.now() - startTime;
 
     if (elapsed > HARD_TIMEOUT) {
       logError(`rics compilation timeout: took ${elapsed.toFixed(0)}ms\nSource:\n${truncateSource(sourceCode)}`);
-      return sourceCode;
+      return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
 
     if (result.errors.length > 0) {
       logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
-      return sourceCode;
+      return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
-    return result.css;
+    return { css: result.css, rules: result.rules ?? [] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError(`rics compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
-    return sourceCode;
+    return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
   }
 }
 

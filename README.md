@@ -150,7 +150,7 @@ Settings are organized into tabs in the extension popup:
 
 ## Styling
 
-Custom styling for lyrics is available from Better Lyrics v1.7.0 onwards. This allows you to personalize the appearance of both lyrics and the entire YouTube Music interface. For detailed instructions on customizing styles, importing/exporting themes, and using pre-made themes, please consult our [Styling Guide](./STYLING.md).
+Write a lyrics theme in the RICS editor using `@lyrics`. The [styling guide](./STYLING.md) walks through fonts, line focus, scrolling and playback-driven animation. Explore the bundled [Default](./public/css/themes/Default.rics) and [Material Pulse](./public/css/themes/MaterialPulse.rics) themes for working examples.
 
 For AI agents creating themes, see the [Theme Creation Guide for AI Agents](./STYLING-SKILL.md).
 

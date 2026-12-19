@@ -31,7 +31,8 @@ import {
   tooltips,
 } from "@codemirror/view";
 import { materialDark } from "@fsegurai/codemirror-theme-material-dark";
-import { colorHighlighter, colorHighlighterStyles, ricsLanguage, ricsLinter } from "codemirror-lang-rics";
+import { colorHighlighter, colorHighlighterStyles, ricsLanguage } from "codemirror-lang-rics";
+import { themeLinter, themeCompletions } from "@/options/editor/features/compiler";
 import { rainbowBrackets } from "../features/syntax";
 import { onChange } from "../features/themes";
 import { editorStateManager } from "@/options/editor/core/state";
@@ -48,8 +49,6 @@ interface EditorOptions {
 }
 
 export const BRACKET_NESTING_LEVELS = 7;
-
-const RICS_LINTER_DELAY = 150;
 
 export function createEditorState(initialContents: string, options: EditorOptions = {}) {
   const { enableSearch = false } = options;
@@ -88,7 +87,8 @@ export function createEditorState(initialContents: string, options: EditorOption
       ...searchKeybindings,
     ]),
     ricsLanguage(),
-    ricsLinter({ delay: RICS_LINTER_DELAY }),
+    themeLinter,
+    EditorState.languageData.of(() => [{ autocomplete: themeCompletions }]),
     colorHighlighter(),
     colorHighlighterStyles,
     lintGutter(),

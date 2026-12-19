@@ -113,33 +113,17 @@
     "message": "스타일리시한 애니메이션 표시",
     "description": "Show stylized animations setting label"
   },
-  "options_display_letterWave": {
-    "message": "글자 물결 효과",
-    "description": "Label for the per-letter wave lyric animation toggle"
-  },
   "options_display_fullscreenControlsTooltipStates": {
     "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
     "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
   },
-  "options_display_letterWaveOff": {
+  "options_display_fullscreenControlsOff": {
     "message": "끔",
-    "description": "Spoken value of the letter wave three-way switch when the effect is off"
+    "description": "Spoken value of the fullscreen controls switch when it is off"
   },
-  "options_display_letterWaveOn": {
+  "options_display_fullscreenControlsOn": {
     "message": "켬",
-    "description": "Spoken value of the letter wave three-way switch when the effect is always on"
-  },
-  "options_display_letterWaveBadge": {
-    "message": "시험",
-    "description": "Badge shown next to the letter wave setting marking it as experimental"
-  },
-  "options_display_letterWaveTooltip": {
-    "message": "가사가 불릴 때 각 글자마다 부드럽게 구르는 애니메이션을 추가해 생동감을 더합니다. 기기에서 애니메이션이 부드럽지 않다면 끄세요.",
-    "description": "Tooltip explaining the letter wave animation and its performance impact"
-  },
-  "options_display_letterWaveTooltipStates": {
-    "message": "자동으로 두면 테마에서 켜지 않는 한 끕니다. 켜거나 끄면 테마의 설정을 덮어씁니다.",
-    "description": "Appended to the letter wave tooltip, explaining the three switch states"
+    "description": "Spoken value of the fullscreen controls switch when it is always on"
   },
   "options_display_passiveScroll": {
     "message": "동기화되지 않은 가사 자동 스크롤",

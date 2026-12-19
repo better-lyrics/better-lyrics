@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "extension.config.js",
     "src/index.ts",
     "src/pageWorld.ts",
     "src/videoQualityPage.ts",
@@ -17,6 +18,7 @@
     "tooling/**/*.ts"
   ],
   "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts"],
+  "ignoreBinaries": ["wasm-pack"],
   "ignoreDependencies": [
     "@codemirror/language",
     "@typescript/lib-dom"

@@ -47,7 +47,8 @@ import {
   publishPictureInPictureResources,
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles } from "@modules/ui/styleInjector";
-import { loadWebglRenderer } from "@modules/ui/webglRendererWasm";
+import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
+import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { applyLoggingSetting } from "@modules/settings/settings";
 import { logCore, logError } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
@@ -57,10 +58,11 @@ import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityB
  * This method orchestrates the setup of logging, DOM injection, observers, settings,
  * storage, and lyric providers.
  */
-async function modify(isDisposed: () => boolean): Promise<void> {
+async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): Promise<void> {
   applyLoggingSetting();
-  await injectHeadTags();
+  await Promise.all([injectHeadTags(), rendererReady]);
   if (isDisposed()) return;
+  document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
   observeThemeSong();
   await loadLocaleOverride();
   if (isDisposed()) return;
@@ -114,14 +116,14 @@ async function modify(isDisposed: () => boolean): Promise<void> {
  * Entry point for the BetterLyrics extension.
  */
 function init(): () => void {
-  loadWebglRenderer();
+  const rendererReady = loadLyricsRenderer();
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
   let disposed = false;
   let modifyStarted = false;
   const runModify = (): void => {
     if (modifyStarted || disposed) return;
     modifyStarted = true;
-    void modify(() => disposed);
+    void modify(() => disposed, rendererReady);
   };
 
   initializePictureInPictureAutoRestore();
@@ -145,6 +147,7 @@ function init(): () => void {
     cleanupPlayerBarReveal();
     disposeKaraoke();
     disposeThemeSongObserver();
+    disposeThemeTransitions();
   };
 }
 

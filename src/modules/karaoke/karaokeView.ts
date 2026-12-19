@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import { AppState } from "@core/appState";
 import { t } from "@core/i18n";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
@@ -172,8 +173,8 @@ export function syncKaraoke(): void {
   }
 }
 
-export function applyKaraokeTheme(css: string): void {
-  stage.setTheme(css);
+export function applyKaraokeTheme(theme: PlaybackTheme): void {
+  stage.setTheme(theme);
 }
 
 export function disposeKaraoke(): void {

@@ -7,72 +7,94 @@ import { dedupePopupBundle } from "./tooling/dedupePopupBundle.mjs";
 const require = createRequire(import.meta.url);
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
-// The renderer's stylesheets ship inside @braccato/core, but they emit at the paths
-// css/blyrics/index.css already imports, so the manifest and the two injection sites never learn
-// that the sources moved.
-//
-// Copied rather than imported, because both injection sites fetch them by extension URL at runtime
-// and css/blyrics/index.css imports them by name. A bundler import would inline them into a chunk,
-// where nothing that consumes them can reach them.
-// Resolved through the package's own `./styles/*.css` subpath rather than by appending `dist/styles`
-// to its root, so this reads the contract the package publishes instead of the layout behind it.
-const rendererStylesDir = dirname(require.resolve("@braccato/core/styles/lyrics.css"));
-const rendererStylesOutputDir = "css/blyrics";
-const extensionStylesDir = join(projectRoot, "public", "css", "blyrics");
-const bundledThemesDir = join(projectRoot, "public", "css", "themes");
-const bundledThemes = () => readdirSync(bundledThemesDir).filter(name => name.endsWith(".css"));
-
-// Asserted flat because the emit is flat and css/blyrics/index.css imports by bare name. A subpath
-// pattern matches across a slash, so the package may legally nest a stylesheet; this reads one level,
-// so nesting one would drop it from the build. Failing loudly beats shipping lyrics with no styles.
-const rendererStylesheets = () => {
-  const entries = readdirSync(rendererStylesDir, { withFileTypes: true });
-
-  const nested = entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
-  if (nested.length > 0) {
-    throw new Error(
-      `[BetterLyrics] @braccato/core/dist/styles/ ships flat at ${rendererStylesOutputDir}/, so nothing may nest under it: ${nested.join(", ")}`
-    );
-  }
-
-  const stylesheets = entries
-    .filter(entry => entry.isFile() && entry.name.endsWith(".css"))
-    .map(entry => ({ name: entry.name, path: join(rendererStylesDir, entry.name) }));
-
-  // Both halves emit into one flat directory, so a shared basename is one asset overwriting the
-  // other: the build report describes the file that lost and the artifact is the file that won.
-  const shadowed = stylesheets.filter(({ name }) => existsSync(join(extensionStylesDir, name))).map(({ name }) => name);
-  if (shadowed.length > 0) {
-    throw new Error(
-      `[BetterLyrics] ${shadowed.join(", ")} exists in both @braccato/core/dist/styles/ and public/${rendererStylesOutputDir}/, and both emit to ${rendererStylesOutputDir}/; rename one`
-    );
-  }
-
-  return stylesheets;
+const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => {
+  const output = `css/blyrics/${name}`;
+  if (existsSync(join(projectRoot, "public", output))) throw new Error(`Duplicate renderer style: ${output}`);
+  return [output, require.resolve(`@braccato/core/styles/${name}`)];
+});
+const rendererAssets = [
+  ["wasm/renderer.wasm", require.resolve("@braccato/core/wasm")],
+  ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
+];
+const fontLicenses = {
+  "noto-sans": require.resolve("@fontsource-variable/noto-sans/LICENSE"),
+  "noto-sans-arabic": require.resolve("@fontsource-variable/noto-sans-arabic/LICENSE"),
+  "noto-sans-armenian": require.resolve("@fontsource-variable/noto-sans-armenian/LICENSE"),
+  "noto-sans-bengali": require.resolve("@fontsource-variable/noto-sans-bengali/LICENSE"),
+  "noto-sans-devanagari": require.resolve("@fontsource-variable/noto-sans-devanagari/LICENSE"),
+  "noto-sans-ethiopic": require.resolve("@fontsource-variable/noto-sans-ethiopic/LICENSE"),
+  "noto-sans-georgian": require.resolve("@fontsource-variable/noto-sans-georgian/LICENSE"),
+  "noto-sans-gujarati": require.resolve("@fontsource-variable/noto-sans-gujarati/LICENSE"),
+  "noto-sans-gurmukhi": require.resolve("@fontsource-variable/noto-sans-gurmukhi/LICENSE"),
+  "noto-sans-hebrew": require.resolve("@fontsource-variable/noto-sans-hebrew/LICENSE"),
+  "noto-sans-jp": require.resolve("@fontsource-variable/noto-sans-jp/LICENSE"),
+  "noto-sans-kannada": require.resolve("@fontsource-variable/noto-sans-kannada/LICENSE"),
+  "noto-sans-khmer": require.resolve("@fontsource-variable/noto-sans-khmer/LICENSE"),
+  "noto-sans-kr": require.resolve("@fontsource-variable/noto-sans-kr/LICENSE"),
+  "noto-sans-lao": require.resolve("@fontsource-variable/noto-sans-lao/LICENSE"),
+  "noto-sans-malayalam": require.resolve("@fontsource-variable/noto-sans-malayalam/LICENSE"),
+  "noto-sans-sc": require.resolve("@fontsource-variable/noto-sans-sc/LICENSE"),
+  "noto-sans-sinhala": require.resolve("@fontsource-variable/noto-sans-sinhala/LICENSE"),
+  "noto-sans-tamil": require.resolve("@fontsource-variable/noto-sans-tamil/LICENSE"),
+  "noto-sans-tc": require.resolve("@fontsource-variable/noto-sans-tc/LICENSE"),
+  "noto-sans-telugu": require.resolve("@fontsource-variable/noto-sans-telugu/LICENSE"),
+  "noto-sans-thai": require.resolve("@fontsource-variable/noto-sans-thai/LICENSE"),
 };
+const cjkFamilies = ["jp", "kr", "sc", "tc"];
+const addFonts = (family, subsets) => {
+  const license = fontLicenses[family];
+  const dir = dirname(license);
+  rendererAssets.push([`fonts/lyrics/${family}-LICENSE.txt`, license]);
+  for (const subset of subsets) {
+    rendererAssets.push([`fonts/lyrics/${subset}.woff2`, join(dir, "files", `${family}-${subset}-wght-normal.woff2`)]);
+  }
+  return dir;
+};
+addFonts("noto-sans", ["greek", "greek-ext", "cyrillic", "cyrillic-ext", "vietnamese", "latin-ext"]);
+for (const family of Object.keys(fontLicenses)) {
+  const script = family.slice("noto-sans-".length);
+  if (script && !cjkFamilies.includes(script)) addFonts(family, [script]);
+}
+for (const script of cjkFamilies) {
+  const family = `noto-sans-${script}`;
+  const dir = addFonts(family, []);
+  const index = join(dir, "unicode.json");
+  rendererAssets.push([`fonts/lyrics/${script}.json`, index]);
+  for (const range of Object.keys(JSON.parse(readFileSync(index, "utf8")))) {
+    if (!/^\[\d+\]$/.test(range)) continue;
+    const number = range.slice(1, -1);
+    rendererAssets.push([
+      `fonts/lyrics/${script}-${number}.woff2`,
+      join(dir, "files", `${family}-${number}-wght-normal.woff2`),
+    ]);
+  }
+}
+const bundledThemesDir = join(projectRoot, "public", "css", "themes");
+const bundledThemes = () =>
+  readdirSync(bundledThemesDir).filter(name => name.endsWith(".css") || name.endsWith(".rics"));
 
 // Emitted from the emit hook rather than from a processAssets stage so the CSS minimizer leaves
 // them byte for byte as authored, which is how the copies under public/ arrive too.
 const emitRendererStyles = {
   apply: compiler => {
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
-      // A stylesheet added or removed is a change to the directory, not to any file watch already
-      // holds, so without this a new one never reaches a running watch.
-      compilation.contextDependencies.add(rendererStylesDir);
+      for (const [, path] of rendererAssets) compilation.fileDependencies.add(path);
+      compilation.hooks.processAssets.tap(
+        { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
+        () => {
+          for (const [name, path] of rendererAssets) {
+            compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
+          }
+        }
+      );
       compilation.contextDependencies.add(bundledThemesDir);
       for (const name of bundledThemes()) compilation.fileDependencies.add(join(bundledThemesDir, name));
-      for (const { path } of rendererStylesheets()) {
-        compilation.fileDependencies.add(path);
-      }
+      for (const [, path] of rendererStyles) compilation.fileDependencies.add(path);
     });
 
     compiler.hooks.emit.tap("EmitRendererStyles", compilation => {
-      for (const { name, path } of rendererStylesheets()) {
-        const contents = readFileSync(path);
-        compilation.emitAsset(`${rendererStylesOutputDir}/${name}`, {
-          source: () => contents,
-          size: () => contents.length,
-        });
+      for (const [name, path] of rendererStyles) {
+        compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
       }
       for (const name of bundledThemes()) {
         const contents = readFileSync(join(bundledThemesDir, name));
@@ -151,14 +173,7 @@ const config = {
     const shouldBuildSourcemaps = isDevelopment || process.env.SOURCEMAPS_ENABLED === "true";
 
     rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
-    // @braccato/core's WebAssembly is inlined into the scripts that import it, so it compiles from
-    // bytes already in memory: fetching it by extension URL from a content script works, but Chrome
-    // logs every such fetch as an unsafe load. Its loader's own default, a `new URL(...,
-    // import.meta.url)`, is never taken, so the bundler need not emit a copy for it either.
-    rspackConfig.module.rules.push(
-      { test: /braccato_core_rs_bg\.wasm$/, type: "asset/inline" },
-      { test: /braccato_core_rs\.js$/, parser: { url: false } }
-    );
+    rspackConfig.module.rules.push({ test: /(?:braccato_core_rs|lyrics_theme)\.js$/, parser: { url: false } });
 
     if (!isDevelopment) {
       console.log(

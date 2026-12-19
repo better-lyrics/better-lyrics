@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import type { LyricDecorations, SyncType } from "@modules/lyrics/injectLyrics";
 import type { LyricContributor } from "@modules/lyrics/providers/shared";
 import type { Lyric } from "@braccato/core";
@@ -45,6 +46,7 @@ interface PictureInPictureMetadataPayload {
  * Everything the floating window needs to build and animate its own lyrics.
  */
 export interface PictureInPictureLyricsPayload {
+  readonly theme: PlaybackTheme;
   /**
    * Null when there are no lyrics to show, which is the loader case.
    */

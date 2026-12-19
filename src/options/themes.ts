@@ -1,3 +1,4 @@
+import { DEFAULT_THEME_FILE } from "@core/lyricsTheme/defaults";
 import { getLocalStorage } from "@core/storage";
 
 export interface Theme {
@@ -21,7 +22,18 @@ const themes: Theme[] = [
   {
     name: "Default",
     author: "BetterLyrics",
-    path: "Default.css",
+    path: DEFAULT_THEME_FILE,
+  },
+  {
+    name: "Material Pulse",
+    author: "BetterLyrics",
+    path: "MaterialPulse.rics",
+    link: "https://github.com/adidotzip/Material3",
+  },
+  {
+    name: "Sunset FM",
+    author: "BetterLyrics",
+    path: "SunsetFM.rics",
   },
   {
     name: "Spotlight",
