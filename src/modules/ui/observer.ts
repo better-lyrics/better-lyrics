@@ -1,3 +1,4 @@
+import { playbackSnapshot } from "@modules/ui/playerControls/playhead";
 import {
   AUTO_SWITCH_ENABLED_LOG,
   FULLSCREEN_BUTTON_SELECTOR,
@@ -359,13 +360,7 @@ export function initializeLyrics(): void {
     if ((AppState.playbackSnapshot?.isPlaying ?? false) !== detail.playing) {
       refreshInstrumentalFilter({ isPlaying: detail.playing });
     }
-    AppState.playbackSnapshot = {
-      currentTimeS: detail.currentTime,
-      durationS: Number(detail.duration),
-      playbackRate: detail.playbackRate ?? 1,
-      isPlaying: detail.playing,
-      wallTime: detail.browserTime,
-    };
+    AppState.playbackSnapshot = playbackSnapshot(detail);
     updateFullscreenControlsSnapshot(AppState.playbackSnapshot);
 
     const currentVideoId = detail.videoId;

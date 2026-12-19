@@ -1,3 +1,4 @@
+import type { PlayerDetails } from "@core/appState";
 import { PROGRESS_JUMP_GLIDE_THRESHOLD_S } from "@constants";
 
 export interface PlaybackSnapshot {
@@ -6,6 +7,16 @@ export interface PlaybackSnapshot {
   playbackRate: number;
   isPlaying: boolean;
   wallTime: number;
+}
+
+export function playbackSnapshot(detail: PlayerDetails): PlaybackSnapshot {
+  return {
+    currentTimeS: detail.currentTime,
+    durationS: Number(detail.duration),
+    playbackRate: detail.playbackRate ?? 1,
+    isPlaying: detail.playing,
+    wallTime: detail.browserTime,
+  };
 }
 
 export function clamp01(x: number): number {

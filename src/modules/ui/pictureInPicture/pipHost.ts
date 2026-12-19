@@ -296,15 +296,15 @@ export function createPictureInPictureHost(
     builtSongwriters = lyricsPayload?.songwriters;
     const build = ++buildCount;
 
+    const showLoader = (transition = false): void => {
+      view.showSearching(transition);
+      renderer.clear();
+      pendingStage = null;
+      activeStage?.clear();
+    };
     if (!lines || lines.length === 0) {
       clonedFooterSource = null;
-      const showLoader = (): void => {
-        view.showSearching(animate);
-        renderer.clear();
-        pendingStage = null;
-        activeStage?.clear();
-      };
-      if (!animate || !view.holdLyrics(showLoader)) showLoader();
+      if (!animate || !view.holdLyrics(() => showLoader(animate))) showLoader(animate);
       return;
     }
 
@@ -314,10 +314,7 @@ export function createPictureInPictureHost(
       if (build !== buildCount || activeView !== view) return;
       if (videoId !== null && view.videoId !== videoId) {
         builtLines = null;
-        view.showSearching();
-        renderer.clear();
-        pendingStage = null;
-        activeStage?.clear();
+        showLoader();
         return;
       }
       // The container the copy hung off is about to go, so the next sync makes a fresh one.
