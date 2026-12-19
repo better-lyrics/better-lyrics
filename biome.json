@@ -3,6 +3,7 @@
   "files": {
     "includes": [
       "**/*.js",
+      "tooling/{bl,prepare,live}.mjs",
       "**/*.ts",
       "**/*.jsx",
       "**/*.tsx",

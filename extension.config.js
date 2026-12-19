@@ -7,14 +7,16 @@ import { dedupePopupBundle } from "./tooling/dedupePopupBundle.mjs";
 
 const require = createRequire(import.meta.url);
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+const localCore = process.env.BL_LOCAL_CORE;
+const rendererRequire = localCore ? createRequire(join(localCore, "package.json")) : require;
 
 const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => {
   const output = `css/blyrics/${name}`;
   if (existsSync(join(projectRoot, "public", output))) throw new Error(`Duplicate renderer style: ${output}`);
-  return [output, require.resolve(`@braccato/core/styles/${name}`)];
+  return [output, rendererRequire.resolve(`@braccato/core/styles/${name}`)];
 });
 const rendererAssets = [
-  ["wasm/renderer.wasm", require.resolve("@braccato/core/wasm")],
+  ["wasm/renderer.wasm", rendererRequire.resolve("@braccato/core/wasm")],
   ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
 ];
 const rendererPackage = dirname(require.resolve("@braccato/core/wasm"));
@@ -241,6 +243,14 @@ const config = {
     },
   },
   config: rspackConfig => {
+    if (localCore) {
+      const { name, exports } = rendererRequire("./package.json");
+      if (name !== "@braccato/core") throw new Error("BL_LOCAL_CORE must point to packages/core-rs");
+      const aliases = (rspackConfig.resolve.alias ??= {});
+      for (const [key, entry] of Object.entries(exports)) {
+        if (entry.import) aliases[name + key.slice(1) + "$"] = join(localCore, entry.import);
+      }
+    }
     const isCanaryRelease = process.env.RELEASE_TYPE === "canary";
     const isDevelopment = rspackConfig.mode !== "production";
     const shouldBuildSourcemaps = isDevelopment || process.env.SOURCEMAPS_ENABLED === "true";

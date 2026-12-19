@@ -51,9 +51,11 @@ There is no test runner. `npm run selfcheck` discovers every `**/*.selfcheck.ts`
 `tooling/` and executes each as a standalone `tsx` script; a non-zero exit fails the run. They use
 `node:assert/strict`, and `jsdom` plus hand-rolled fake clocks for anything DOM- or timer-shaped.
 
+Use `npm run selfcheck -- --jobs 2 ui-guards` for a focused run. The gate runs all paths.
+
 ### Do not write new self-checks by default
 
-There are already 53 of them and they cover the invariants that actually break. Every one is a
+Existing checks cover the invariants that actually break. Every one is a
 separate `tsx` process in CI, and a test that restates its implementation costs real time on every
 run while proving nothing. **Adding coverage is not part of "finishing" a change here.** Ship the
 change, run the gates, and leave the suite alone.
@@ -104,7 +106,8 @@ The lyrics renderer, highlight engine, and format parsers are the
 [braccato](https://github.com/better-lyrics/braccato) repo, consumed here as exact-pinned
 `@braccato/core`, `@braccato/highlight`, and `@braccato/parsers`. Renderer behaviour, timing, and the
 lyrics CSS are **not** editable from this repo — change them upstream and bump the version.
-CONTRIBUTING.md has the `npm link` loop for working against a local checkout. Dependabot bumps on
+Use `npm run bl -- dev` to test a sibling checkout and `npm run bl -- smoke --published`
+to check the pin. See CONTRIBUTING.md for the browser setup. Dependabot bumps on
 `*/braccato-*` branches auto-merge once Build and the quality workflow pass.
 
 ## Content script worlds

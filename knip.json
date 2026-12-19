@@ -17,8 +17,7 @@
     "src/**/*.selfcheck.ts",
     "tooling/**/*.ts"
   ],
-  "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts"],
-  "ignoreBinaries": ["wasm-pack"],
+  "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts", "tooling/**/*.mjs"],
   "ignoreDependencies": [
     "@codemirror/language",
     "@typescript/lib-dom"
