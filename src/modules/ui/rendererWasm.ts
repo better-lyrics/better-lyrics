@@ -14,24 +14,14 @@ function rendererBytes(): Promise<ArrayBuffer> {
 export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
   const fontAsset = (name: string) => new URL("lyrics/" + name, base).href;
   const subset = (name: string, match: RegExp) => ({ url: fontAsset(name + ".woff2"), match });
-  const indexes = new Map<string, Promise<Map<number, string>>>();
-  function scriptIndex(script: string): Promise<Map<number, string>> {
+  type Index = Record<number, number[]>;
+  const indexes = new Map<string, Promise<Index>>();
+  function scriptIndex(script: string): Promise<Index> {
     const cached = indexes.get(script);
     if (cached) return cached;
-    const pending = fetch(fontAsset(script + ".json")).then(async response => {
+    const pending = fetch(fontAsset(script + ".json")).then(response => {
       if (!response.ok) throw new Error("Could not load packaged font index");
-      const ranges: Record<string, string> = await response.json();
-      const codes = new Map<number, string>();
-      for (const [range, group] of Object.entries(ranges)) {
-        if (!/^\[\d+\]$/.test(range)) continue;
-        const url = fontAsset(script + "-" + range.slice(1, -1) + ".woff2");
-        for (const code of group.split(",")) {
-          const [first, last = first] = code.trim().replace(/^U\+/i, "").split("-");
-          const end = Number.parseInt(last, 16);
-          for (let i = Number.parseInt(first, 16); i <= end; i++) codes.set(i, url);
-        }
-      }
-      return codes;
+      return response.json() as Promise<Index>;
     });
     indexes.set(script, pending);
     void pending.catch(() => indexes.delete(script));
@@ -45,24 +35,24 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
     if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) || language?.startsWith("ja")) scripts.add("jp");
     if (/\p{Script=Hangul}/u.test(text) || language?.startsWith("ko")) scripts.add("kr");
     if (!scripts.size || language?.startsWith("zh")) scripts.add(/hant|tw|hk|mo/i.test(language ?? "") ? "tc" : "sc");
-    const urls = new Set<string>();
-    const remaining = new Set(text);
-    for (const script of [...scripts, "sc", "tc", "jp"]) {
+    scripts.add("sc").add("tc").add("jp");
+    const remaining = new Set<number>();
+    for (const char of text) if (cjk.test(char)) remaining.add(char.codePointAt(0)!);
+    const urls: string[] = [];
+    for (const script of scripts) {
       if (!remaining.size) break;
       const index = await scriptIndex(script);
-      for (const char of remaining) {
-        if (!cjk.test(char)) {
-          remaining.delete(char);
-          continue;
-        }
-        const url = index.get(char.codePointAt(0) ?? 0);
-        if (url) {
-          urls.add(url);
-          remaining.delete(char);
+      const needed = new Set<number>();
+      for (const point of remaining) {
+        const group = index[point >>> 8]?.[point & 255];
+        if (group >= 0) {
+          needed.add(group);
+          remaining.delete(point);
         }
       }
+      for (const group of needed) urls.push(fontAsset(script + "-" + group + ".woff2"));
     }
-    return [...urls];
+    return urls;
   }
 
   return {

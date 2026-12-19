@@ -49,7 +49,12 @@ import {
   type FullscreenControlsHandle,
   wrapSongInfoWithActions,
 } from "@modules/ui/playerControls/fullscreenControls";
-import { activateBylineLink, getBylineLinks, observeByline } from "@modules/ui/playerControls/playerBarControls";
+import {
+  activateBylineLink,
+  getBylineLinks,
+  isPrimaryPlayerAdPlaying,
+  observeByline,
+} from "@modules/ui/playerControls/playerBarControls";
 import type { PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { getResumeScrollElement } from "@modules/ui/resumeScrollButton";
 import { getRequest, setRequest } from "@modules/unison/lyricsRequestTracker";
@@ -61,7 +66,7 @@ import { requestLyrics } from "@modules/unison/unisonApi";
 import { reflow, toMs } from "@braccato/core/util";
 import { generatePetName } from "@/core/keyIdentity";
 import { byId, deleteVote, type UnisonData, vote } from "../lyrics/providers/unison";
-import { buildControlsSegment, buildSourceSlot, closeSourceMenu } from "./lyricsDock/controls";
+import { buildControlsSegment, buildSourceSlot, closeSourceMenu, getOpenSourceMenu } from "./lyricsDock/controls";
 import { parseSvgString, syncTypeColors, syncTypeIcons } from "./lyricsDock/icons";
 import { loadSavedOffset } from "./lyricsDock/offset";
 import { scrollEventHandler } from "./observer";
@@ -468,7 +473,7 @@ function showPlayerBarOnDockHover(): void {
   dockHoverActive = true;
   ensureLayoutAttrObserver();
   const layout = document.getElementById("layout");
-  if (layout?.hasAttribute("player-fullscreened")) {
+  if (layout?.hasAttribute("player-fullscreened") && layout.getAttribute("show-fullscreen-controls") !== "") {
     layout.setAttribute("show-fullscreen-controls", "");
   }
 }
@@ -686,7 +691,7 @@ function setDockNear(inner: HTMLElement, near: boolean): void {
       clearTimeout(dockLeaveTimer);
       dockLeaveTimer = null;
     }
-    inner.classList.add(DOCK_EXPANDED_CLASS);
+    if (!inner.classList.contains(DOCK_EXPANDED_CLASS)) inner.classList.add(DOCK_EXPANDED_CLASS);
   } else if (inner.classList.contains(DOCK_EXPANDED_CLASS) && !dockLeaveTimer) {
     dockLeaveTimer = setTimeout(() => {
       dockLeaveTimer = null;
@@ -715,7 +720,7 @@ function isCursorNearBottom(event: MouseEvent): boolean {
   if (!layout?.hasAttribute("player-fullscreened")) return false;
   let threshold = window.innerHeight - BOTTOM_REVEAL_ZONE;
   if (layout.hasAttribute("show-fullscreen-controls")) {
-    const bar = document.querySelector(PLAYER_BAR_SELECTOR)?.getBoundingClientRect();
+    const bar = document.getElementsByTagName(PLAYER_BAR_SELECTOR)[0]?.getBoundingClientRect();
     if (bar && bar.height > 0) threshold = Math.min(threshold, bar.top);
   }
   return event.clientY >= threshold;
@@ -723,20 +728,22 @@ function isCursorNearBottom(event: MouseEvent): boolean {
 
 function evaluateDockProximity(event: MouseEvent): void {
   const barNear = isCursorNearBottom(event);
-  const inner = document.getElementsByClassName(`${DOCK_CLASS}__inner`)[0] as HTMLElement | undefined;
+  const name = `${DOCK_CLASS}__inner`;
+  const inner = (document.getElementById("side-panel")?.getElementsByClassName(name)[0] ??
+    document.getElementsByClassName(name)[0]) as HTMLElement | undefined;
   if (!inner) {
     setPlayerBarShown(barNear);
     return;
   }
 
-  const rect = inner.getBoundingClientRect();
-  const dock = inner.parentElement as HTMLElement | null;
-  const dockActive =
-    rect.width > 0 &&
-    !dock?.classList.contains(`${DOCK_CLASS}--hidden`) &&
-    !dock?.classList.contains(`${DOCK_CLASS}--idle-hidden`);
+  const dock = inner.parentElement;
+  if (dock?.classList.contains(`${DOCK_CLASS}--hidden`) || dock?.classList.contains(`${DOCK_CLASS}--idle-hidden`)) {
+    setPlayerBarShown(barNear);
+    return;
+  }
 
-  if (!dockActive) {
+  const rect = inner.getBoundingClientRect();
+  if (rect.width <= 0) {
     setPlayerBarShown(barNear);
     return;
   }
@@ -745,10 +752,12 @@ function evaluateDockProximity(event: MouseEvent): void {
   let { left, right, top, bottom } = rect;
   if (position.includes("right")) left -= DOCK_PROXIMITY;
   if (position.includes("left")) right += DOCK_PROXIMITY;
-  if (position.startsWith("top")) {
-    bottom += DOCK_PROXIMITY;
-  } else {
-    top -= DOCK_PROXIMITY;
+  const fromTop = position.startsWith("top");
+  if (fromTop) bottom += DOCK_PROXIMITY;
+  else top -= DOCK_PROXIMITY;
+
+  const inRange = event.clientX >= left && event.clientX <= right && event.clientY >= top;
+  if (inRange && !fromTop) {
     // Activating a bottom dock translates it up by --dock-y-shift, which would carry this
     // zone off the cursor and oscillate. Extend the zone down to the dock's resting edge so
     // the shift can never eject the cursor. The live matrix stays exact mid-slide and follows
@@ -758,12 +767,12 @@ function evaluateDockProximity(event: MouseEvent): void {
     bottom -= shiftY;
   }
 
-  let dockNear = event.clientX >= left && event.clientX <= right && event.clientY >= top && event.clientY <= bottom;
+  let dockNear = inRange && event.clientY <= bottom;
 
   // While the source dropdown is open, treat its bounds (plus a bridging margin) as
   // part of the dock so moving onto it does not collapse the dock or drop the player bar.
   if (!dockNear) {
-    const menu = document.querySelector(`.${DOCK_CLASS}__menu--open`);
+    const menu = getOpenSourceMenu();
     if (menu) {
       const m = menu.getBoundingClientRect();
       const pad = 32;
@@ -1358,8 +1367,7 @@ export function isLoaderActive(): boolean {
  * @returns True if an ad is playing
  */
 export function isAdPlaying(): boolean {
-  const playerBar = document.querySelector(PLAYER_BAR_SELECTOR);
-  return playerBar?.hasAttribute(AD_PLAYING_ATTR) ?? false;
+  return isPrimaryPlayerAdPlaying(document);
 }
 
 /**

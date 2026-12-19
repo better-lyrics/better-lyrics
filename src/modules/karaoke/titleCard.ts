@@ -10,12 +10,18 @@ interface TitleCardInput {
   timeS: number;
 }
 
-export function isTitleCardVisible({ firstSungLineStartS, introNote, timeS }: TitleCardInput): boolean {
-  const clearAt = introNote ? firstSungLineStartS / 2 : firstSungLineStartS - TITLE_CARD_CLEAR_S;
-  return (
-    firstSungLineStartS >= TITLE_CARD_MIN_INTRO_S &&
-    Number.isFinite(firstSungLineStartS) &&
-    timeS >= TITLE_CARD_START_S &&
-    timeS < clearAt
-  );
+function clearTime({ firstSungLineStartS, introNote }: TitleCardInput): number {
+  if (!Number.isFinite(firstSungLineStartS) || firstSungLineStartS < TITLE_CARD_MIN_INTRO_S) return 0;
+  return introNote ? firstSungLineStartS / 2 : firstSungLineStartS - TITLE_CARD_CLEAR_S;
+}
+
+export function isTitleCardVisible(input: TitleCardInput): boolean {
+  return input.timeS >= TITLE_CARD_START_S && input.timeS < clearTime(input);
+}
+
+export function nextTitleCardDelay(input: TitleCardInput, rate: number): number {
+  const end = clearTime(input);
+  if (!end || input.timeS >= end || !(rate > 0)) return Infinity;
+  const next = input.timeS < TITLE_CARD_START_S ? TITLE_CARD_START_S : end;
+  return Math.ceil(((next - input.timeS) * 1000) / rate);
 }

@@ -40,21 +40,6 @@ export interface PictureInPictureViewDependencies {
   readonly log: (...args: unknown[]) => void;
 }
 
-/**
- * The last player snapshot the window saw, kept so its own animation frame loop can interpolate a
- * playback time between the ~100ms events rather than only rendering when one arrives.
- */
-export interface PictureInPicturePlaybackSnapshot {
-  readonly currentTimeS: number;
-  readonly durationS: number;
-  readonly playbackRate: number;
-  readonly isPlaying: boolean;
-  /**
-   * Wall clock time the page world took the snapshot at, in milliseconds.
-   */
-  readonly wallTime: number;
-}
-
 export interface PictureInPictureToggle {
   isSupported(): boolean;
   isOpen(): boolean;

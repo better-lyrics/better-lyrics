@@ -77,19 +77,19 @@ export function createVolumeControl({ doc, sourceDoc }: VolumeControlOptions): V
     applyControlLabel(button, sourceDoc, "mute");
   };
 
-  const render = (): void => {
+  const renderLevel = (): void => {
     const tier = volumeTier(level);
     element.dataset.level = tier;
     element.toggleAttribute("data-muted", tier === "muted");
     element.style.setProperty("--blyrics-volume-level", String(level / 100));
     bar.setAttribute("aria-valuenow", String(level));
     bar.setAttribute("aria-valuetext", `${level}%`);
-    syncLabels();
   };
 
   const commit = (next: number): void => {
     level = clampVolume(next);
-    render();
+    renderLevel();
+    syncLabels();
     setVolume(sourceDoc, level);
   };
 
@@ -205,19 +205,17 @@ export function createVolumeControl({ doc, sourceDoc }: VolumeControlOptions): V
 
   // -- Sync with YouTube Music --------------------------
 
-  const stopObserving = observeVolume(sourceDoc, () => {
+  const stopObserving = observeVolume(sourceDoc, labelsChanged => {
+    if (labelsChanged) syncLabels();
     if (dragging) return;
     const next = getVolume(sourceDoc);
-    if (next === null) return;
-    if (next !== level) {
-      level = next;
-      render();
-    } else {
-      syncLabels();
-    }
+    if (next === null || next === level) return;
+    level = next;
+    renderLevel();
   });
 
-  render();
+  renderLevel();
+  syncLabels();
 
   return {
     element,
