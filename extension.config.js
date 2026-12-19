@@ -7,16 +7,11 @@ import { dedupePopupBundle } from "./tooling/dedupePopupBundle.mjs";
 const require = createRequire(import.meta.url);
 const projectRoot = dirname(fileURLToPath(import.meta.url));
 
-// The renderer's stylesheets ship inside @braccato/core, but they emit at the paths
-// css/blyrics/index.css already imports, so the manifest and the two injection sites never learn
-// that the sources moved.
-//
-// Copied rather than imported, because both injection sites fetch them by extension URL at runtime
-// and css/blyrics/index.css imports them by name. A bundler import would inline them into a chunk,
-// where nothing that consumes them can reach them.
-// Resolved through the package's own `./styles/*.css` subpath rather than by appending `dist/styles`
-// to its root, so this reads the contract the package publishes instead of the layout behind it.
-const rendererStylesDir = dirname(require.resolve("@braccato/core/styles/lyrics.css"));
+const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => {
+  const output = `css/blyrics/${name}`;
+  if (existsSync(join(projectRoot, "public", output))) throw new Error(`Duplicate renderer style: ${output}`);
+  return [output, require.resolve(`@braccato/core/styles/${name}`)];
+});
 const rendererAssets = [
   ["wasm/renderer.wasm", require.resolve("@braccato/core/wasm")],
   ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
@@ -74,48 +69,15 @@ for (const script of cjkFamilies) {
     ]);
   }
 }
-const rendererStylesOutputDir = "css/blyrics";
-const extensionStylesDir = join(projectRoot, "public", "css", "blyrics");
 const bundledThemesDir = join(projectRoot, "public", "css", "themes");
 const bundledThemes = () =>
   readdirSync(bundledThemesDir).filter(name => name.endsWith(".css") || name.endsWith(".rics"));
-
-// Asserted flat because the emit is flat and css/blyrics/index.css imports by bare name. A subpath
-// pattern matches across a slash, so the package may legally nest a stylesheet; this reads one level,
-// so nesting one would drop it from the build. Failing loudly beats shipping lyrics with no styles.
-const rendererStylesheets = () => {
-  const entries = readdirSync(rendererStylesDir, { withFileTypes: true });
-
-  const nested = entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
-  if (nested.length > 0) {
-    throw new Error(
-      `[BetterLyrics] @braccato/core/dist/styles/ ships flat at ${rendererStylesOutputDir}/, so nothing may nest under it: ${nested.join(", ")}`
-    );
-  }
-
-  const stylesheets = entries
-    .filter(entry => entry.isFile() && entry.name.endsWith(".css"))
-    .map(entry => ({ name: entry.name, path: join(rendererStylesDir, entry.name) }));
-
-  // Both halves emit into one flat directory, so a shared basename is one asset overwriting the
-  // other: the build report describes the file that lost and the artifact is the file that won.
-  const shadowed = stylesheets.filter(({ name }) => existsSync(join(extensionStylesDir, name))).map(({ name }) => name);
-  if (shadowed.length > 0) {
-    throw new Error(
-      `[BetterLyrics] ${shadowed.join(", ")} exists in both @braccato/core/dist/styles/ and public/${rendererStylesOutputDir}/, and both emit to ${rendererStylesOutputDir}/; rename one`
-    );
-  }
-
-  return stylesheets;
-};
 
 // Emitted from the emit hook rather than from a processAssets stage so the CSS minimizer leaves
 // them byte for byte as authored, which is how the copies under public/ arrive too.
 const emitRendererStyles = {
   apply: compiler => {
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
-      // A stylesheet added or removed is a change to the directory, not to any file watch already
-      // holds, so without this a new one never reaches a running watch.
       for (const [, path] of rendererAssets) compilation.fileDependencies.add(path);
       compilation.hooks.processAssets.tap(
         { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
@@ -125,21 +87,14 @@ const emitRendererStyles = {
           }
         }
       );
-      compilation.contextDependencies.add(rendererStylesDir);
       compilation.contextDependencies.add(bundledThemesDir);
       for (const name of bundledThemes()) compilation.fileDependencies.add(join(bundledThemesDir, name));
-      for (const { path } of rendererStylesheets()) {
-        compilation.fileDependencies.add(path);
-      }
+      for (const [, path] of rendererStyles) compilation.fileDependencies.add(path);
     });
 
     compiler.hooks.emit.tap("EmitRendererStyles", compilation => {
-      for (const { name, path } of rendererStylesheets()) {
-        const contents = readFileSync(path);
-        compilation.emitAsset(`${rendererStylesOutputDir}/${name}`, {
-          source: () => contents,
-          size: () => contents.length,
-        });
+      for (const [name, path] of rendererStyles) {
+        compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
       }
       for (const name of bundledThemes()) {
         const contents = readFileSync(join(bundledThemesDir, name));

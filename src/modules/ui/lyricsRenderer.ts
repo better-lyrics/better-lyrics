@@ -84,8 +84,14 @@ function hardwareAccelerationHint(): string {
   }
 }
 
-function createUnavailableView(doc: Document, mount?: HTMLElement): LyricsRenderer {
+type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
+
+function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
+  function clear() {
+    container?.remove();
+    container = null;
+  }
   return {
     setLyrics(_lyrics, lyricsOptions) {
       mount = lyricsOptions?.mount ?? mount;
@@ -106,17 +112,9 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): LyricsRender
     setTheme: () => false,
     tick: () => "ok",
     relayout() {},
-    clear() {
-      container?.remove();
-      container = null;
-    },
-    destroy() {
-      container?.remove();
-      container = null;
-    },
+    clear,
+    destroy: clear,
     noteUserScroll() {},
-    noteVisibilityChange() {},
-    resumeAutoscroll() {},
     clearOnScreenLyrics: () => false,
     scheduleLyricPositionUpdate() {},
     retickFromPlaybackClock: () => "ok",
@@ -145,8 +143,8 @@ interface ViewOptions extends LyricsRendererOptions {
 
 export function createLyricsView(
   options: ViewOptions
-): LyricsRenderer & { applyProgram(theme: PlaybackTheme): boolean } {
-  let active: LyricsRenderer | null = null;
+): Omit<View, "setTheme"> & { applyProgram(theme: PlaybackTheme): boolean } {
+  let active: View | null = null;
   let theme: PlaybackTheme | undefined;
   let applied = "";
   let scoped = false;
@@ -261,7 +259,7 @@ export function createLyricsView(
     active?.relayout();
   }
 
-  function current(): LyricsRenderer {
+  function current(): View {
     if (active !== null) return active;
     if (ensureLoaded() && options.window.navigator.gpu) {
       active = createLyricsRenderer(options);
@@ -294,7 +292,7 @@ export function createLyricsView(
   return {
     setLyrics(lyrics, lyricsOptions) {
       state.sync = sourceSync(lyrics);
-      if (scoped || scopesFullscreen) state.fullscreen = fullscreen(options.document);
+      if (scoped) state.fullscreen = fullscreen(options.document);
       if (scoped) updateSettings();
       const view = current();
       const next = lyricsOptions?.mount ?? mount;
@@ -308,7 +306,6 @@ export function createLyricsView(
       updateAttributes();
     },
     applyProgram,
-    setTheme: css => applyProgram({ css, rules: [] }),
     setLanguage: language => active?.setLanguage(language),
     tick(currentTimeS, tickOptions) {
       playback(tickOptions.isPlaying);
@@ -331,8 +328,6 @@ export function createLyricsView(
       active?.destroy();
     },
     noteUserScroll: () => active?.noteUserScroll(),
-    noteVisibilityChange: () => active?.noteVisibilityChange(),
-    resumeAutoscroll: () => active?.resumeAutoscroll(),
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
     retickFromPlaybackClock: buildOptions =>

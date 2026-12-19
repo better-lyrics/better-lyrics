@@ -380,7 +380,6 @@ export function initializeLyrics(): void {
 
   document.addEventListener("fullscreenchange", refreshFullscreenThemes);
   document.addEventListener("visibilitychange", () => {
-    mainView.noteVisibilityChange();
     if (document.visibilityState === "visible") {
       runAnimationEngine(performance.now(), true);
     }

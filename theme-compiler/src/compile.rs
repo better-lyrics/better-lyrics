@@ -695,7 +695,6 @@ impl Style {
 pub struct Compiler {
     pub issues: Vec<Issue>,
     pub rules: Vec<Rule>,
-    serial: usize,
 }
 impl Compiler {
     fn report(&mut self, issue: Issue) {
@@ -751,7 +750,7 @@ impl Compiler {
         parent: Option<&Motion>,
         ancestors: &[&Block],
     ) -> String {
-        if self.serial >= 256 {
+        if self.rules.len() >= 256 {
             self.report(error(&root.span, "LY005", "Too many conditional sections"));
             return String::new();
         }
@@ -760,11 +759,10 @@ impl Compiler {
         let mut style = Style::default();
         let slot = self.rules.len();
         self.rules.push(Rule::default());
-        style.motion.index = self.serial;
+        style.motion.index = slot;
         if let Some(parent) = parent {
             style.motion.names.clone_from(&parent.names);
         }
-        self.serial += 1;
         if let Some(f) = root.fields.first() {
             self.report(
                 error(&f.span, "LY001", "Put properties inside a lyrics section")

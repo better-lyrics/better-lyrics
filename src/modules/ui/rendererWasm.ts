@@ -38,11 +38,9 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
     return pending;
   }
 
+  const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
   async function lyricSubsets(text: string, language?: string): Promise<string[]> {
-    if (
-      !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u.test(text)
-    )
-      return [];
+    if (!cjk.test(text)) return [];
     const scripts = new Set<string>();
     if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) || language?.startsWith("ja")) scripts.add("jp");
     if (/\p{Script=Hangul}/u.test(text) || language?.startsWith("ko")) scripts.add("kr");
@@ -53,11 +51,7 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
       if (!remaining.size) break;
       const index = await scriptIndex(script);
       for (const char of remaining) {
-        if (
-          !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u.test(
-            char
-          )
-        ) {
+        if (!cjk.test(char)) {
           remaining.delete(char);
           continue;
         }
