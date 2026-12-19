@@ -60,7 +60,7 @@ export async function launch(output, first, { headed, video, software }) {
       throw new Error("Browser launch interrupted");
     }
     context.on("close", closed);
-    page = context.pages()[0] ?? (await context.newPage());
+    const nextPage = context.pages()[0] ?? (await context.newPage());
     const worker =
       context.serviceWorkers().find(w => w.url().startsWith("chrome-extension://")) ??
       (await context.waitForEvent("serviceworker", {
@@ -89,18 +89,21 @@ export async function launch(output, first, { headed, video, software }) {
       await tab.close();
     }
 
-    await page.addInitScript(() => {
+    await nextPage.addInitScript(() => {
       document.addEventListener("blyrics-send-player-time", event => {
         if (event.detail.playing) window.blPlayingId = event.detail.videoId;
       });
     });
 
-    const response = await page.goto(target, { waitUntil: "domcontentloaded", timeout: 45000 });
-    if (!response?.ok() || new URL(page.url()).origin !== "https://music.youtube.com") {
+    const response = await nextPage.goto(target, { waitUntil: "domcontentloaded", timeout: 45000 });
+    if (!response?.ok() || new URL(nextPage.url()).origin !== "https://music.youtube.com") {
       throw new Error("YouTube Music unavailable or redirected to consent/sign-in (" + response?.status() + ")");
     }
+    page = nextPage;
   };
   const url = "https://music.youtube.com/" + (video ? "watch?v=" + video : "");
+  let target = url;
+  let time;
   try {
     await start(first, url);
     return {
@@ -123,12 +126,17 @@ export async function launch(output, first, { headed, video, software }) {
         console.log("Playback bridge, lyrics tab, canvas and transcript verified.");
       },
       async reload(build) {
-        const current = page.url();
-        const time = await page.evaluate(() => document.querySelector("video")?.currentTime);
+        // Keep the last good session until a replacement page has loaded.
+        if (page && !page.isClosed()) {
+          const current = page.url();
+          target = current.startsWith("https://music.youtube.com/") ? current : url;
+          time = await page.evaluate(() => document.querySelector("video")?.currentTime).catch(() => undefined);
+        }
+        page = undefined;
         context.off("close", closed);
         await context.close();
-        await start(build, current.startsWith("https://music.youtube.com/") ? current : url);
-        if (time && current.includes("/watch")) {
+        await start(build, target);
+        if (time && target.includes("/watch") && !closing) {
           await page.waitForFunction(() => document.querySelector("video")?.readyState >= 1, null, { timeout: 15000 });
           await page.evaluate(value => {
             document.querySelector("video").currentTime = value;

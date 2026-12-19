@@ -37,18 +37,32 @@ const sharedInputs = [
 ];
 const requireRust = { BRACCATO_REQUIRE_RUST: "1" };
 
+// Windows package managers often install .cmd shims. Only fixed setup
+// commands go through cmd.exe. Forward user arguments directly to Node.
+function setup(cwd, command, env) {
+  if (process.platform === "win32") {
+    run(cwd, process.env.ComSpec || "cmd.exe", ["/d", "/c", command], env);
+  } else {
+    const [program, ...args] = command.split(" ");
+    run(cwd, program, args, env);
+  }
+}
+
 function dependencies(published) {
   if (!published && !existsSync(join(local, "Cargo.toml")))
     throw new Error("Set BRACCATO_DIR to the matching Braccato checkout or use --published");
   if (!existsSync(join(root, "node_modules/playwright-core/package.json")))
-    run(root, "npm", [existsSync(join(root, "node_modules")) ? "install" : "ci", "--no-audit", "--no-fund"]);
+    setup(
+      root,
+      existsSync(join(root, "node_modules")) ? "npm install --no-audit --no-fund" : "npm ci --no-audit --no-fund"
+    );
   if (!published && !existsSync(join(repo, "node_modules/.bin/turbo")))
-    run(repo, "pnpm", ["install", "--frozen-lockfile"], { CI: "true" });
+    setup(repo, "pnpm install --frozen-lockfile", { CI: "true" });
 }
 
 function renderer() {
   prepare("renderer-shared", sharedInputs, [join(local, "dist"), join(repo, "packages/core/dist")], () => {
-    run(repo, "pnpm", ["exec", "turbo", "build", "--filter=@braccato/core-dom..."], requireRust);
+    setup(repo, "pnpm exec turbo build --filter=@braccato/core-dom...", requireRust);
     run(local, process.execPath, ["scripts/shared.mjs"]);
   });
   prepare(
@@ -76,10 +90,12 @@ function build(published) {
     "wasm/renderer.wasm": hash(join(core, "pkg/braccato_core_rs_bg.wasm")),
     "wasm/theme.wasm": hash(join(root, "theme-compiler/pkg/lyrics_theme_bg.wasm")),
   };
+  const extension = join(root, "node_modules/extension");
+  const entry = join(extension, json(join(extension, "package.json")).bin.extension);
   run(
     root,
-    join(root, "node_modules/.bin/extension"),
-    ["build", "--browser", "chrome", "--silent", ...(command === "dev" ? ["--no-minify"] : [])],
+    process.execPath,
+    [entry, "build", "--browser", "chrome", "--silent", ...(command === "dev" ? ["--no-minify"] : [])],
     {
       BL_LOCAL_CORE: published ? "" : local,
     }
@@ -139,13 +155,15 @@ Set BRACCATO_DIR for a non-sibling checkout or CHROME_PATH for Chromium.`);
   if (command === "test") {
     dependencies(true);
     run(root, process.execPath, ["--import", "tsx", "tooling/generate-locales.ts"]);
-    run(root, "npm", ["run", "selfcheck", "--", ...args]);
+    prepareTheme();
+    run(root, process.execPath, ["--import", "tsx", "tooling/run-selfchecks.ts", ...args]);
     return;
   }
   if (command === "browser" || command === "compare") {
     dependencies(false);
     renderer();
-    if (command === "compare") run(repo, "pnpm", ["compare", ...args]);
+    if (command === "compare")
+      run(repo, process.execPath, ["--import", "tsx", "tooling/bench.ts", "--compare", ...args]);
     else {
       if (!args.length) throw new Error("Choose browser checks, e.g. bl browser stage song-switch");
       for (const name of args) {
