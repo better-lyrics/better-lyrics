@@ -331,7 +331,7 @@ export function createPictureInPictureHost(
       applyDecorations();
       syncSourceFooter();
       // The decorations and the footer both land after the build measured itself, and both add height.
-      measureLyrics();
+      activeRenderer?.relayout();
       requestSync();
       if (animate) {
         tickLyrics(false);
@@ -430,10 +430,6 @@ export function createPictureInPictureHost(
       activeStage?.applyDecorations(decorations, () => tickLyrics(false));
   }
 
-  function measureLyrics(): void {
-    activeRenderer?.relayout();
-  }
-
   function tickLyrics(smoothScroll = true): number {
     const view = activeView;
     const renderer = activeRenderer;
@@ -476,7 +472,7 @@ export function createPictureInPictureHost(
     const delay = isStageShown && activeStage ? activeStage.tick(currentTime, tickOptions) : Infinity;
     if (isRescrollPending) {
       isRescrollPending = false;
-      measureLyrics();
+      activeRenderer?.relayout();
       tickOptions.smoothScroll = false;
     }
     renderer.tick(currentTime, tickOptions);
@@ -493,7 +489,7 @@ export function createPictureInPictureHost(
       syncFrame = null;
       let delay = Infinity;
       try {
-        if (syncSourceFooter()) measureLyrics();
+        if (syncSourceFooter()) activeRenderer?.relayout();
         delay = tickLyrics();
       } catch (error) {
         environment.reportFailure("Document Picture-in-Picture sync failed", error);
@@ -531,7 +527,7 @@ export function createPictureInPictureHost(
     // A translation or romanization batch lands on the same lines, so nothing above rebuilds and
     // the new text has to be hung off the DOM that is already up. The lines grow, so re-measure.
     applyDecorations();
-    measureLyrics();
+    activeRenderer?.relayout();
   });
 
   function renderLoadingShell(pipWindow: Window): void {
@@ -636,7 +632,7 @@ export function createPictureInPictureHost(
       revealWhenStyled(pipWindow, () => {
         if (activeWindow !== pipWindow) return;
         activeView?.syncStageTextScale();
-        measureLyrics();
+        activeRenderer?.relayout();
       });
     },
     closeWindow: pipWindow => {

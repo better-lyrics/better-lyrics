@@ -350,9 +350,7 @@ export function initializeLyrics(): void {
   hasInitializedLyrics = true;
 
   document.addEventListener("fullscreenchange", refreshFullscreenThemes);
-  document.addEventListener("visibilitychange", () => {
-    syncPlayback();
-  });
+  document.addEventListener("visibilitychange", syncPlayback);
 
   // @ts-ignore
   document.addEventListener("blyrics-send-player-time", (event: CustomEvent<PlayerDetails>) => {
