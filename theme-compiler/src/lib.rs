@@ -80,11 +80,13 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
         if let Some((key, _)) = doc.pending.split_once(':') {
             let key = key.trim();
             let section = path.join(" ");
-            if schema::accepts_color(key)
-                && schema::fields(&section)
-                    .iter()
-                    .any(|(name, _)| *name == key)
+            if !schema::fields(&section)
+                .iter()
+                .any(|(name, _)| *name == key)
             {
+                return vec![];
+            }
+            if schema::accepts_color(key) {
                 return vec!["album.primary"];
             }
             if let Some(target) = path.first() {
@@ -94,11 +96,7 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
                         || matches!(key, "animation" | "animation-timeline" | "glow-radius")))
                     || ((*target == "line" && (path.len() == 1 || path.get(1) == Some(&"focus")))
                         && compile::LINE_EFFECTS.contains(&key));
-                if can_animate
-                    && schema::fields(&section)
-                        .iter()
-                        .any(|(name, _)| *name == key)
-                {
+                if can_animate {
                     return expression::inputs(target).collect();
                 }
             }
