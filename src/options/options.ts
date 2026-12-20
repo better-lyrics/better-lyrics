@@ -724,7 +724,9 @@ function mountDropdownFields(): void {
 async function showRendererStatus() {
   const notice = document.getElementById("renderer-compatibility");
   if (!notice) return;
-  const tabs = await chrome.tabs.query({ url: "https://music.youtube.com/*" });
+  const url = "https://music.youtube.com/*";
+  const [current] = await chrome.tabs.query({ url, active: true, currentWindow: true });
+  const tabs = current ? [current] : await chrome.tabs.query({ url });
   const tab = tabs.find(tab => tab.active) ?? tabs.find(tab => tab.audible) ?? tabs[0];
   if (tab?.id == null) return;
   const port = chrome.tabs.connect(tab.id, { name: RENDERER_PORT });
