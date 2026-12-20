@@ -66,7 +66,7 @@ export function prepare(name, inputs, outputs, build, rust = false) {
     outputs.every(file => existsSync(file)) &&
     readFileSync(stamp, "utf8") === signature()
   ) {
-    console.log(name + " up to date");
+    console.error(name + " up to date");
     return;
   }
   build();
