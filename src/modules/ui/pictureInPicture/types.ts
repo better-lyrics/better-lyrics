@@ -59,7 +59,7 @@ export interface PictureInPictureHostEnvironment {
   // Read at request time, so it only shapes the next window rather than resizing an open one.
   readonly windowLayout: () => unknown;
   readonly windowTitle: () => string;
-  readonly stylesheetUrls: () => { readonly lyrics: string; readonly fonts: readonly string[] };
+  readonly lyricsStylesheetUrl: () => string;
   readonly loadStylesheet: () => Promise<string>;
   readonly injectStylesheet: (pipWindow: Window, stylesheet: string) => void;
   readonly onOpened: () => void;

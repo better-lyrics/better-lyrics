@@ -4,7 +4,6 @@ import {
   DISCORD_INVITE_URL,
   DISCORD_LOGO_SRC,
   DOCK_CLASS,
-  FONT_LINK,
   FOOTER_CLASS,
   FOOTER_NOT_VISIBLE_LOG,
   GENIUS_LOGO_SRC,
@@ -21,7 +20,6 @@ import {
   LYRICS_WRAPPER_CREATED_LOG,
   LYRICS_WRAPPER_ID,
   NO_LYRICS_TEXT_SELECTOR,
-  NOTO_SANS_UNIVERSAL_LINK,
   PLAYER_BAR_SELECTOR,
   PROVIDER_CONFIGS,
   ROMANIZED_LYRICS_CLASS,
@@ -1654,14 +1652,6 @@ export async function injectHeadTags(): Promise<void> {
     imagePreload.as = "image";
     imagePreload.href = imgURL;
     document.head.appendChild(imagePreload);
-  }
-
-  for (const href of [FONT_LINK, NOTO_SANS_UNIVERSAL_LINK]) {
-    if (document.head.querySelector(`link[rel="stylesheet"][href="${href}"]`)) continue;
-    const fontLink = document.createElement("link");
-    fontLink.href = href;
-    fontLink.rel = "stylesheet";
-    document.head.appendChild(fontLink);
   }
 
   const cssFiles = ["css/ytmusic/index.css", "css/blyrics/index.css", "css/themesong.css"];

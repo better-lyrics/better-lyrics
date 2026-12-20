@@ -264,14 +264,11 @@ export function createPictureInPictureHost(
   }
 
   function injectLyricStyles(pipWindow: Window): void {
-    const { lyrics, fonts } = environment.stylesheetUrls();
-    for (const href of [lyrics, ...fonts]) {
-      const link = pipWindow.document.createElement("link");
-      link.rel = "stylesheet";
-      link.href = href;
-      void whenStylesheetSettled(link);
-      pipWindow.document.head.appendChild(link);
-    }
+    const link = pipWindow.document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = environment.lyricsStylesheetUrl();
+    void whenStylesheetSettled(link);
+    pipWindow.document.head.appendChild(link);
   }
 
   function applySettings(view: PictureInPictureLyricsView): void {

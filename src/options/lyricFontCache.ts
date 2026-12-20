@@ -1,9 +1,9 @@
-import * as core from "@braccato/core";
+import { isThemeFont } from "@modules/ui/lyricFont";
 import { warnBackground } from "@core/logger";
 
 const LIMIT = 48 * 1024 * 1024;
 const pending = new Map<string, Promise<string>>();
-type Slice = { url: string; sha256: string };
+type Slice = { url: string; sha256?: string };
 type Usage = { key: string; size: number; time: number };
 type Entry = { bytes: Uint8Array<ArrayBuffer>; digest: string };
 let database: Promise<IDBDatabase> | undefined;
@@ -104,40 +104,79 @@ async function download(slice: Slice) {
       signal: AbortSignal.timeout(15000),
     });
     if (!response.ok) throw new Error(`Font request failed (${response.status})`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if ((await digest(bytes)) === slice.sha256) {
-      await cache(slice.url, { bytes, digest: slice.sha256 }).catch(() => undefined);
+    if (!response.body || Number(response.headers.get("content-length")) > 4 * 1024 * 1024) {
+      await response.body?.cancel();
+      throw new Error("Invalid font size");
+    }
+    const reader = response.body.getReader();
+    const chunks = [];
+    let size = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.length;
+      if (size > 4 * 1024 * 1024) {
+        await reader.cancel();
+        throw new Error("Oversized font");
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
+    const hash = await digest(bytes);
+    if (!slice.sha256 || hash === slice.sha256) {
+      await cache(slice.url, { bytes, digest: hash }).catch(() => undefined);
       return bytes;
     }
   }
   throw new Error("Font integrity check failed");
 }
 
-let decoder: Promise<void> | undefined;
-async function loadSlice(id: string) {
+async function loadDecoder() {
+  const { load, ...features } = await import("@braccato/core");
+  if (!("decodeWebFont" in features) || typeof features.decodeWebFont !== "function")
+    throw new Error("Font decoder unavailable");
+  await load(chrome.runtime.getURL("wasm/renderer.wasm"));
+  return features.decodeWebFont;
+}
+
+let decoder: ReturnType<typeof loadDecoder> | undefined;
+
+async function resolveSlice(id: string): Promise<Slice> {
+  if (isThemeFont(id)) return { url: id };
   const match = /^(jp|kr|sc|tc)-(\d{1,3})$/.exec(id);
-  if (!match) throw new Error("Invalid font slice");
-  const [, script, number] = match;
+  if (!match && !/^[a-z]+(?:-ext)?$/.test(id)) throw new Error("Invalid font slice");
+  const script = match?.[1] ?? "scripts";
+  const number = match?.[2] ?? id;
   let index = indexes.get(script);
   if (!index) {
     index = fetch(chrome.runtime.getURL(`fonts/lyrics/${script}-urls.json`)).then(response => response.json());
     indexes.set(script, index);
     void index.catch(() => indexes.delete(script));
   }
-  const slice = (await index)[number];
-  if (!slice) throw new Error("Unknown font slice");
+  const slices = await index;
+  if (!Object.hasOwn(slices, number)) throw new Error("Unknown font slice");
+  return slices[number];
+}
+
+async function loadSlice(id: string) {
+  const slice = await resolveSlice(id);
   const key = "ttf:" + slice.url;
   const hit = await cached(key);
   if (hit) return base64(hit);
   const compressed = (await cached(slice.url, slice.sha256)) ?? (await download(slice));
-  decoder ??= core.load(chrome.runtime.getURL("wasm/renderer.wasm")).catch(error => {
+  decoder ??= loadDecoder().catch(error => {
     decoder = undefined;
     throw error;
   });
-  await decoder;
-  if (!("decodeWebFont" in core) || typeof core.decodeWebFont !== "function")
-    throw new Error("Font decoder unavailable");
-  const bytes = new Uint8Array(core.decodeWebFont(compressed));
+  const decode = await decoder;
+  let bytes;
+  try {
+    if (new DataView(compressed.buffer).getUint32(16) > 8 * 1024 * 1024) throw new Error("Oversized font");
+    bytes = new Uint8Array(decode(compressed));
+  } catch (error) {
+    await cache(slice.url, null).catch(() => undefined);
+    throw error;
+  }
   await cache(key, { bytes, digest: await digest(bytes) }).catch(() => undefined);
   return base64(bytes);
 }

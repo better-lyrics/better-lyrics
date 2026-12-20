@@ -1,5 +1,10 @@
-/* The extension loads these families from Google Fonts, and published themes select on the stack by
-   name, so it stays on this side of the renderer boundary. */
+@font-face {
+	font-family: "Satoshi";
+	src: url("../../fonts/Satoshi-Variable.woff2") format("woff2");
+	font-weight: 300 900;
+	font-display: swap;
+}
+
 :root {
 	--noto-sans-cjk: "Noto Sans HK", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", "Noto Sans TC";
 	--noto-sans-universal:

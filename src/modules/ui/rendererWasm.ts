@@ -1,4 +1,4 @@
-import { readLyricFont } from "@modules/ui/lyricFont";
+import { isThemeFont, readLyricFont } from "@modules/ui/lyricFont";
 import { load } from "@braccato/core";
 import { RENDERER_WASM_LOAD_FAILED_LOG } from "@constants";
 import { logCore } from "@core/logger";
@@ -14,7 +14,32 @@ function rendererBytes(): Promise<ArrayBuffer> {
 
 export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset = readLyricFont) {
   const fontAsset = (name: string) => new URL("lyrics/" + name, base).href;
-  const subset = (name: string, match: RegExp) => ({ url: fontAsset(name + ".woff2"), match });
+  const script = (name: string, match: RegExp) => ({ name, match });
+  const scriptsByText = [
+    script("arabic", /\p{Script=Arabic}/u),
+    script("hebrew", /\p{Script=Hebrew}/u),
+    script("devanagari", /\p{Script=Devanagari}/u),
+    script("thai", /\p{Script=Thai}/u),
+    script("bengali", /\p{Script=Bengali}/u),
+    script("tamil", /\p{Script=Tamil}/u),
+    script("telugu", /\p{Script=Telugu}/u),
+    script("kannada", /\p{Script=Kannada}/u),
+    script("malayalam", /\p{Script=Malayalam}/u),
+    script("gujarati", /\p{Script=Gujarati}/u),
+    script("gurmukhi", /\p{Script=Gurmukhi}/u),
+    script("sinhala", /\p{Script=Sinhala}/u),
+    script("khmer", /\p{Script=Khmer}/u),
+    script("lao", /\p{Script=Lao}/u),
+    script("armenian", /\p{Script=Armenian}/u),
+    script("georgian", /\p{Script=Georgian}/u),
+    script("ethiopic", /\p{Script=Ethiopic}/u),
+    script("greek", /[\u0370-\u03ff]/u),
+    script("greek-ext", /[\u1f00-\u1fff]/u),
+    script("cyrillic", /[\u0400-\u045f\u0490-\u0491\u04b0-\u04b1]/u),
+    script("cyrillic-ext", /[\u0460-\u052f\u1c80-\u1c8a\u2de0-\u2dff\ua640-\ua69f]/u),
+    script("vietnamese", /[\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/u),
+    script("latin-ext", /[\u0180-\u01a0\u01a2-\u01ae\u01b1-\u024f\u1e00-\u1e9f]/u),
+  ];
   type Index = Record<number, number[]>;
   const indexes = new Map<string, Promise<Index>>();
   function scriptIndex(script: string): Promise<Index> {
@@ -31,7 +56,8 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
 
   const cjk = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u3000-\u303f\uff00-\uffef]/u;
   async function lyricSubsets(text: string, language?: string): Promise<string[]> {
-    if (!cjk.test(text)) return [];
+    const urls = scriptsByText.filter(({ match }) => match.test(text)).map(({ name }) => name);
+    if (!cjk.test(text)) return urls;
     const scripts = new Set<string>();
     if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text) || language?.startsWith("ja")) scripts.add("jp");
     if (/\p{Script=Hangul}/u.test(text) || language?.startsWith("ko")) scripts.add("kr");
@@ -39,7 +65,7 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
     scripts.add("sc").add("tc").add("jp");
     const remaining = new Set<number>();
     for (const char of text) if (cjk.test(char)) remaining.add(char.codePointAt(0)!);
-    const urls: string[] = [];
+
     for (const script of scripts) {
       if (!remaining.size) break;
       const index = await scriptIndex(script);
@@ -61,34 +87,10 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
       fontOrigins: ["https://fonts.gstatic.com", "https://cdn.fontshare.com"],
       stylesheetOrigins: ["https://fonts.googleapis.com", "https://api.fontshare.com"],
     },
-    fonts: [
-      { url: new URL("Satoshi-Variable.woff2", base).href },
-      subset("arabic", /\p{Script=Arabic}/u),
-      subset("hebrew", /\p{Script=Hebrew}/u),
-      subset("devanagari", /\p{Script=Devanagari}/u),
-      subset("thai", /\p{Script=Thai}/u),
-      subset("bengali", /\p{Script=Bengali}/u),
-      subset("tamil", /\p{Script=Tamil}/u),
-      subset("telugu", /\p{Script=Telugu}/u),
-      subset("kannada", /\p{Script=Kannada}/u),
-      subset("malayalam", /\p{Script=Malayalam}/u),
-      subset("gujarati", /\p{Script=Gujarati}/u),
-      subset("gurmukhi", /\p{Script=Gurmukhi}/u),
-      subset("sinhala", /\p{Script=Sinhala}/u),
-      subset("khmer", /\p{Script=Khmer}/u),
-      subset("lao", /\p{Script=Lao}/u),
-      subset("armenian", /\p{Script=Armenian}/u),
-      subset("georgian", /\p{Script=Georgian}/u),
-      subset("ethiopic", /\p{Script=Ethiopic}/u),
-      subset("greek", /[\u0370-\u03ff]/u),
-      subset("greek-ext", /[\u1f00-\u1fff]/u),
-      subset("cyrillic", /[\u0400-\u045f\u0490-\u0491\u04b0-\u04b1]/u),
-      subset("cyrillic-ext", /[\u0460-\u052f\u1c80-\u1c8a\u2de0-\u2dff\ua640-\ua69f]/u),
-      subset("vietnamese", /[\u01a0\u01a1\u01af\u01b0\u1ea0-\u1ef9]/u),
-      subset("latin-ext", /[\u0180-\u01a0\u01a2-\u01ae\u01b1-\u024f\u1e00-\u1e9f]/u),
-    ],
+    fonts: [{ url: new URL("Satoshi-Variable.woff2", base).href }],
     subsets: lyricSubsets,
     readSubset,
+    readThemeFont: (url: string) => (isThemeFont(url) ? readSubset(url) : undefined),
     dictionaryUrl: (name: string) => fontAsset(name + ".bin"),
     onError: logCore,
   };
