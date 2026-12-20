@@ -618,11 +618,25 @@ impl Style {
                 .any(|token| {
                     !token.is_empty() && expression::inputs("letter").any(|name| name == token)
                 });
+            let mut depth = 0_u32;
             let arithmetic = v.starts_with("calc(")
-                || [" + ", " - ", " * ", " / "].iter().any(|op| v.contains(op));
+                || v.split_ascii_whitespace().any(|token| {
+                    if depth == 0 && matches!(token, "+" | "-" | "*" | "/") {
+                        return true;
+                    }
+                    for byte in token.bytes() {
+                        match byte {
+                            b'(' => depth += 1,
+                            b')' => depth = depth.saturating_sub(1),
+                            _ => {}
+                        }
+                    }
+                    false
+                });
             let css_units = ["var(", "rem", "vw", "vh", "cqw", "cqh"]
                 .iter()
-                .any(|s| v.contains(s));
+                .any(|s| v.contains(s))
+                || v.starts_with("calc(") && (v.contains("px") || v.contains("em"));
             if !scroll_calc
                 && !crate::schema::accepts_color(name)
                 && (name.ends_with("timeline") || uses_input || arithmetic && !css_units)

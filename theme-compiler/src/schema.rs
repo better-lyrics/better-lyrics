@@ -11,6 +11,7 @@ pub fn accepts_color(name: &str) -> bool {
     matches!(
         name,
         "color"
+            | "inactive-color"
             | "unsung-color"
             | "past-color"
             | "upcoming-color"

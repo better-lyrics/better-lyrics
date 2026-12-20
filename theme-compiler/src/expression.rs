@@ -353,7 +353,16 @@ fn parse(
         samples,
         terms: 0,
     };
-    let term = formula.comparison()?;
+    let mut term = formula.comparison()?;
+    if term.unit.is_empty()
+        && term.values == [0.]
+        && matches!(
+            field.name.as_str(),
+            "translate-x" | "translate-y" | "letter-spacing" | "glow-radius"
+        )
+    {
+        term.unit = "px";
+    }
     if !formula.rest.trim().is_empty() {
         return Err(formula.problem("Unexpected formula token"));
     }

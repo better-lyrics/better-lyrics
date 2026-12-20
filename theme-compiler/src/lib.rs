@@ -580,6 +580,46 @@ mod tests {
     }
 
     #[test]
+    fn preserve_css_calculations() {
+        let result = compile("@lyrics { line { gap: calc(1em + 2px); } backing { inactive-color: color(display-p3 1 1 1 / 0.3); } line:hover { active-text-shadow: 0 0 14px rgb(255 255 255 / 0.75); } }");
+        assert!(result.errors.is_empty());
+        assert_eq!(
+            result.rules[0].values["--blyrics-padding"],
+            "calc(1em + 2px)"
+        );
+    }
+
+    #[test]
+    fn accept_zero_in_dynamic_length_tracks() {
+        for property in [
+            "translate-x",
+            "translate-y",
+            "letter-spacing",
+            "glow-radius",
+        ] {
+            let result = compile(&format!("@lyrics {{ @keyframes move {{ from {{ {property}: 0; }} to {{ {property}: 2px * expression.intensity; }} }} letter {{ animation: move; }} }}"));
+            assert!(result.errors.is_empty(), "{property}");
+            let frames = result.rules[0].keyframes.values().next().unwrap();
+            assert_eq!(
+                frames[0].values[property],
+                format!("formula({property} px 0)")
+            );
+        }
+    }
+
+    #[test]
+    fn constant_arithmetic_in_keyframes() {
+        let result = compile("@lyrics { @keyframes grow { to { width: combine(0.05 + 0.05); scale: max(1, 1.2); } } letter { animation: grow; } }");
+        assert!(result.errors.is_empty());
+        let frames = result.rules[0].keyframes.values().next().unwrap();
+        assert_eq!(
+            frames[0].values["width"],
+            "formula(+width number 0.05 0.05 add)"
+        );
+        assert!(frames[0].values["scale"].ends_with("max)"));
+    }
+
+    #[test]
     fn timeline_settings_and_combined_clips() {
         let result = compile(
             r#"@lyrics {

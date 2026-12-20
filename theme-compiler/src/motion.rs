@@ -220,8 +220,15 @@ impl Motion {
             .flat_map(|stop| &stop.fields)
             .filter(|f| {
                 FRAME.contains(&f.name.as_str())
-                    && f.name != "easing"
-                    && (expression::needs_program(&f.value, "") || f.value.contains("calc("))
+                    && !matches!(f.name.as_str(), "easing" | "transform")
+                    && {
+                        let value = combined(f, &f.value).ok().flatten().unwrap_or(&f.value);
+                        let scalar = ["px", "em", "deg"]
+                            .iter()
+                            .find_map(|unit| value.strip_suffix(unit))
+                            .unwrap_or(value);
+                        number(scalar).is_none()
+                    }
             })
             .map(|f| f.name.as_str())
             .collect::<BTreeSet<_>>();
