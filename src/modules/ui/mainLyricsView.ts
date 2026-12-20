@@ -1,6 +1,8 @@
+import { t } from "@core/i18n";
 import { AppState } from "@core/appState";
+import { lyricTime } from "@modules/ui/playerControls/playhead";
 import { ytmHost } from "@modules/ui/lyricsHost";
-import type { LyricsRenderer, TickOptions } from "@braccato/core";
+import type { TickOptions } from "@braccato/core";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
 
 // -- The side panel's view --------------------------
@@ -12,7 +14,12 @@ import { createLyricsView } from "@modules/ui/lyricsRenderer";
  * Handed out without `destroy`, because destruction is final and there is no path back: this view
  * lives for as long as the tab does, and seven modules can reach it.
  */
-export const mainView: Omit<LyricsRenderer, "destroy"> = createLyricsView({ document, window, host: ytmHost });
+export const mainView: Omit<ReturnType<typeof createLyricsView>, "destroy"> = createLyricsView({
+  document,
+  window,
+  creditsLabel: t("lyrics_writtenBy"),
+  host: ytmHost,
+});
 
 // -- Tick options --------------------------
 
@@ -30,8 +37,21 @@ export function currentTickOptions(eventCreationTime: number, isPlaying: boolean
     richsyncOffsetTrim: AppState.richsyncOffsetTrim,
     lineOffsetTrim: AppState.lineOffsetTrim,
     passiveScrollEnabled: AppState.isPassiveScrollEnabled,
-    playbackRate: AppState.playbackRate,
+    playbackRate: AppState.playbackSnapshot?.playbackRate ?? 1,
   };
+}
+
+export function currentPlayback(wallTime = Date.now()) {
+  const snapshot = AppState.playbackSnapshot;
+  if (!snapshot) return null;
+  const timeS = lyricTime(snapshot, wallTime);
+  if (timeS === 0 && AppState.suppressZeroTime >= wallTime) return null;
+  return { timeS, options: currentTickOptions(wallTime, snapshot.isPlaying) };
+}
+
+export function tickMainView(playback = currentPlayback()): void {
+  if (!playback || !AppState.areLyricsTicking) return;
+  if (mainView.tick(playback.timeS, playback.options) === "lyrics-missing") AppState.areLyricsTicking = false;
 }
 
 // -- Re-sync on layout change --------------------------

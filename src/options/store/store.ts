@@ -1,3 +1,10 @@
+import { compatibilityMessage } from "@/options/store/compatibility";
+import {
+  isThemeCompatible,
+  isOlderBuild,
+  lowestBuildFloor,
+  targetsOldLayout,
+} from "@/options/store/themeBuildResolver";
 import { formatCreators } from "@core/customCss";
 import { t, uiLocale } from "@core/i18n";
 import { formatTimeAgo } from "@core/relativeTime";
@@ -10,26 +17,21 @@ let gridAnimationController: AnimationController | null = null;
 let gridAnimationGeneration = 0;
 
 import { getDisplayName, hasCertificate } from "@core/keyIdentity";
-import { showConfirm } from "../editor/ui/feedback";
+
 import { fetchAllStats, fetchUserRatings, submitRating, trackInstall } from "./themeStoreApi";
 import {
-  applyStoreTheme,
   clearActiveStoreTheme,
   getActiveStoreTheme,
   getInstalledStoreThemes,
   getInstalledTheme,
   type InstallOptions,
   installTheme,
-  isAnyBuildCompatible,
-  isOlderBuild,
-  isThemeInstalled,
-  isVersionCompatible,
-  lowestBuildFloor,
+  getCompatibleInstalledThemes,
   performSilentUpdates,
   refreshUrlThemesMetadata,
   removeTheme,
   ThemeStorageFullError,
-} from "./themeStoreManager";
+} from "@/options/store/themeStoreManager";
 import {
   checkUrlInstallPermissions,
   fetchAllStoreThemes,
@@ -39,7 +41,7 @@ import {
   parseGitHubRepoUrl,
   requestUrlInstallPermissions,
   validateThemeRepo,
-} from "./themeStoreService";
+} from "@/options/store/themeStoreService";
 import { cleanupTurnstile, getTurnstileToken } from "./turnstile";
 import { errorStore, warnStore } from "@core/logger";
 import { attachDeclaredScrollFades, attachScrollFade } from "@/ui/scrollFade";
@@ -140,7 +142,6 @@ interface FilterState {
   sortDirection: "desc" | "asc";
   showFilter: "all" | "installed" | "not-installed";
   hasShaders: boolean;
-  versionCompatible: boolean;
 }
 
 let currentFilters: FilterState = {
@@ -149,31 +150,11 @@ let currentFilters: FilterState = {
   sortDirection: "desc",
   showFilter: "all",
   hasShaders: false,
-  versionCompatible: true,
 };
 
-const EXTENSION_VERSION = chrome.runtime.getManifest().version;
-
-/**
- * Builds-aware compatibility: a theme is usable when any build qualifies for the
- * running extension. Legacy themes (no builds[]) fall back to their single minVersion.
- */
-function isThemeCompatible(theme: StoreTheme): boolean {
-  if (theme.builds && theme.builds.length > 0) {
-    return isAnyBuildCompatible(theme.builds, EXTENSION_VERSION);
-  }
-  return isVersionCompatible(theme.minVersion, EXTENSION_VERSION);
-}
-
-/**
- * The lowest version floor to surface in "Requires Better Lyrics vX+" copy. For builds-aware
- * themes this is the lowest build floor; legacy themes keep their single minVersion.
- */
 function themeFloorVersion(theme: StoreTheme): string {
-  if (theme.builds && theme.builds.length > 0) {
-    return lowestBuildFloor(theme.builds) ?? theme.minVersion;
-  }
-  return theme.minVersion;
+  const native = theme.builds?.filter(build => !targetsOldLayout(build.minVersion));
+  return lowestBuildFloor(native ?? []) ?? theme.minVersion;
 }
 
 const INITIAL_BATCH_SIZE = 30;
@@ -654,7 +635,6 @@ function setupMarketplaceFilters(): void {
   const sortChips = document.querySelectorAll(".marketplace-filter-chip--sort");
   const showRadios = document.querySelectorAll('input[name="store-filter-show"]');
   const shaderCheckbox = document.getElementById("store-filter-shaders") as HTMLInputElement;
-  const compatibleCheckbox = document.getElementById("store-filter-compatible") as HTMLInputElement;
 
   searchInput?.addEventListener("input", () => {
     currentFilters.searchQuery = searchInput.value.trim().toLowerCase();
@@ -706,11 +686,6 @@ function setupMarketplaceFilters(): void {
 
   shaderCheckbox?.addEventListener("change", () => {
     currentFilters.hasShaders = shaderCheckbox.checked;
-    applyFiltersToGrid();
-  });
-
-  compatibleCheckbox?.addEventListener("change", () => {
-    currentFilters.versionCompatible = compatibleCheckbox.checked;
     applyFiltersToGrid();
   });
 
@@ -774,15 +749,6 @@ function setShowFilter(value: "all" | "installed" | "not-installed"): void {
   if (radio && !radio.checked) {
     radio.checked = true;
     currentFilters.showFilter = value;
-    applyFiltersToGrid();
-  }
-}
-
-function toggleCheckboxFilter(id: string, filterKey: "hasShaders" | "versionCompatible"): void {
-  const checkbox = document.getElementById(id) as HTMLInputElement;
-  if (checkbox) {
-    checkbox.checked = !checkbox.checked;
-    currentFilters[filterKey] = checkbox.checked;
     applyFiltersToGrid();
   }
 }
@@ -854,11 +820,7 @@ function setupMarketplaceKeyboardListeners(): void {
         break;
       case "s":
         e.preventDefault();
-        toggleCheckboxFilter("store-filter-shaders", "hasShaders");
-        break;
-      case "c":
-        e.preventDefault();
-        toggleCheckboxFilter("store-filter-compatible", "versionCompatible");
+        document.getElementById("store-filter-shaders")?.click();
         break;
       case "1":
         e.preventDefault();
@@ -890,24 +852,16 @@ async function loadMarketplace(): Promise<void> {
   try {
     const [themes, installedThemes, statsResult, activeThemeId] = await Promise.all([
       fetchAllStoreThemes(),
-      getInstalledStoreThemes(),
+      getCompatibleInstalledThemes(),
       fetchAllStats(),
       getActiveStoreTheme(),
     ]);
 
-    storeThemesCache = [...themes, ...getTestThemes()];
+    storeThemesCache = [...themes, ...getTestThemes()].filter(isThemeCompatible);
     storeStatsCache = { ...statsResult.data, ...getTestStats() };
     const installedIds = new Set(installedThemes.map(t => t.id));
 
     if (loading) loading.style.display = "none";
-
-    if (storeThemesCache.length === 0) {
-      const emptyMsg = document.createElement("p");
-      emptyMsg.className = "store-empty";
-      emptyMsg.textContent = t("marketplace_emptyStore");
-      grid.appendChild(emptyMsg);
-      return;
-    }
 
     storeThemesCache.forEach(theme => {
       const themeStats = storeStatsCache[theme.id];
@@ -1042,7 +996,7 @@ async function applyFiltersToGrid(): Promise<void> {
   const grid = document.getElementById("store-modal-grid");
   if (!grid) return;
 
-  const installedThemes = await getInstalledStoreThemes();
+  const installedThemes = await getCompatibleInstalledThemes();
   const installedIds = new Set(installedThemes.map(t => t.id));
   const marketplaceIds = new Set(storeThemesCache.map(t => t.id));
   const urlOnlyThemes = getUrlOnlyThemes(installedThemes, marketplaceIds);
@@ -1053,9 +1007,8 @@ async function applyFiltersToGrid(): Promise<void> {
     const matchesSearch = matchesSearchQuery(theme, currentFilters.searchQuery);
     const matchesShowFilter = matchesInstallFilter(theme.id, installedIds, currentFilters.showFilter);
     const matchesShaderFilter = !currentFilters.hasShaders || theme.hasShaders;
-    const matchesVersionFilter = !currentFilters.versionCompatible || isThemeCompatible(theme);
 
-    const matchesFilters = matchesSearch && matchesShowFilter && matchesShaderFilter && matchesVersionFilter;
+    const matchesFilters = matchesSearch && matchesShowFilter && matchesShaderFilter;
 
     const card =
       (grid.querySelector(`.store-card[data-theme-id="${theme.id}"]`) as HTMLElement | null) ||
@@ -1075,10 +1028,9 @@ async function applyFiltersToGrid(): Promise<void> {
       const storeTheme = installedThemeToStoreTheme(installed);
       const matchesSearch = matchesSearchQuery(storeTheme, currentFilters.searchQuery);
       const matchesShaderFilter = !currentFilters.hasShaders || storeTheme.hasShaders;
-      const matchesVersionFilter = !currentFilters.versionCompatible || isThemeCompatible(storeTheme);
 
       let card = urlOnlyThemeCards.get(installed.id);
-      if (!matchesSearch || !matchesShaderFilter || !matchesVersionFilter) {
+      if (!matchesSearch || !matchesShaderFilter) {
         if (card?.parentElement) card.remove();
         return;
       }
@@ -1126,10 +1078,11 @@ async function applyFiltersToGrid(): Promise<void> {
   const existingEmpty = grid.querySelector(".store-empty");
   if (existingEmpty) existingEmpty.remove();
 
-  if (visibleCards.length === 0 && storeThemesCache.length > 0) {
+  if (visibleCards.length === 0) {
     const emptyMsg = document.createElement("p");
     emptyMsg.className = "store-empty";
-    emptyMsg.textContent = t("marketplace_noThemesMatch");
+    emptyMsg.textContent =
+      storeThemesCache.length || urlOnlyThemes.length ? t("marketplace_noThemesMatch") : t("theme_picker_empty");
     grid.appendChild(emptyMsg);
     setSentinelVisible(false);
     return;
@@ -1258,8 +1211,6 @@ function createStoreThemeCard(
     card.dataset.urlTheme = "true";
   }
 
-  const isCompatible = isThemeCompatible(theme);
-
   const coverImg = document.createElement("img");
   coverImg.className = "store-card-cover";
   coverImg.src = theme.coverUrl;
@@ -1286,12 +1237,6 @@ function createStoreThemeCard(
 
   const actionBtn = document.createElement("button");
   setInstallButtonState(actionBtn, isInstalled);
-
-  // Incompatible themes stay installable: the button is never disabled, but it carries a hint
-  // and the install handler confirms with the user first.
-  if (!isCompatible && !isInstalled) {
-    actionBtn.dataset.tooltip = t("marketplace_requiresVersion", themeFloorVersion(theme));
-  }
 
   actionBtn.addEventListener("click", async e => {
     e.stopPropagation();
@@ -1385,26 +1330,7 @@ function createStoreThemeCard(
     card.appendChild(createGitHubBadge("ui-badge store-card-badge store-card-badge-url", title));
   }
 
-  if (!isCompatible) {
-    const floor = themeFloorVersion(theme);
-    const incompatBadge = document.createElement("span");
-    incompatBadge.className = "ui-badge ui-badge--warning store-card-badge-warn";
-    incompatBadge.dataset.tooltip = t("marketplace_requiresVersion", floor);
-
-    const warnIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    warnIcon.setAttribute("viewBox", "0 0 24 24");
-    warnIcon.setAttribute("fill", "currentColor");
-    const warnPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    warnPath.setAttribute(
-      "d",
-      "m21.171 15.398l-5.912-9.854C14.483 4.251 13.296 3.511 12 3.511s-2.483.74-3.259 2.031l-5.912 9.856c-.786 1.309-.872 2.705-.235 3.83C3.23 20.354 4.472 21 6 21h12c1.528 0 2.77-.646 3.406-1.771s.551-2.521-.235-3.831M12 17.549c-.854 0-1.55-.695-1.55-1.549c0-.855.695-1.551 1.55-1.551s1.55.696 1.55 1.551c0 .854-.696 1.549-1.55 1.549m1.633-7.424c-.011.031-1.401 3.468-1.401 3.468c-.038.094-.13.156-.231.156s-.193-.062-.231-.156l-1.391-3.438a1.8 1.8 0 0 1-.129-.655c0-.965.785-1.75 1.75-1.75a1.752 1.752 0 0 1 1.633 2.375"
-    );
-    warnIcon.appendChild(warnPath);
-
-    incompatBadge.appendChild(warnIcon);
-    incompatBadge.appendChild(document.createTextNode(`v${floor}+`));
-    content.appendChild(incompatBadge);
-  } else if (theme.builds && theme.latestVersion && isOlderBuild(theme.version, theme.builds)) {
+  if (theme.builds && theme.latestVersion && isOlderBuild(theme.version, theme.builds)) {
     content.appendChild(createOlderBuildBadge(theme.version, theme.latestVersion, theme.latestMinVersion));
   }
 
@@ -1445,22 +1371,6 @@ function createOlderBuildBadge(
   return badge;
 }
 
-/**
- * Warns before installing or updating a theme with no qualifying build. Returns true when the
- * user wants to proceed (best-effort legacy/latest install) and false when they cancel.
- * Compatible themes skip the prompt and return true immediately.
- */
-async function confirmIncompatibleInstall(theme: StoreTheme): Promise<boolean> {
-  if (isThemeCompatible(theme)) return true;
-  const floor = themeFloorVersion(theme);
-  return showConfirm(
-    t("marketplace_install"),
-    t("marketplace_incompatibleConfirm", floor),
-    false,
-    t("marketplace_install")
-  );
-}
-
 function themeActionFailedMessage(err: unknown, removing: boolean, title: string): string {
   if (err instanceof ThemeStorageFullError) return t("marketplace_alert_storageFull");
   return t(removing ? "marketplace_alert_removeFailed" : "marketplace_alert_installFailed", title);
@@ -1487,9 +1397,6 @@ async function handleThemeAction(theme: StoreTheme, button: HTMLButtonElement): 
       }
       showRemovedToast(theme);
     } else {
-      if (!(await confirmIncompatibleInstall(theme))) {
-        return;
-      }
       const installedTheme = await installTheme(theme, { source: "marketplace" });
       setInstallButtonState(button, true);
 
@@ -1619,13 +1526,13 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
   if (metaRow) {
     metaRow.replaceChildren();
     const floor = themeFloorVersion(theme);
-    if (floor && floor !== "0.0.0") {
+    if (floor) {
       const requiresChip = document.createElement("span");
       requiresChip.className = "detail-meta-chip";
       requiresChip.appendChild(createTagIcon());
       const requiresText = document.createElement("span");
       requiresText.className = "detail-meta-text";
-      requiresText.textContent = t("marketplace_requiresVersion", [floor]);
+      requiresText.textContent = compatibilityMessage(floor);
       requiresChip.appendChild(requiresText);
       metaRow.appendChild(requiresChip);
     }
@@ -1697,7 +1604,8 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
     ricsBadge.classList.toggle("visible", isRics);
   }
 
-  const initialInstalled = await isThemeInstalled(theme.id);
+  const saved = await getInstalledTheme(theme.id);
+  const initialInstalled = !!saved && isThemeCompatible(saved);
 
   let updateRatingEnabled: ((enabled: boolean) => void) | null = null;
 
@@ -1876,9 +1784,6 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
           updateRatingEnabled?.(false);
           updateDetailApplyBtn(false, false);
         } else {
-          if (!(await confirmIncompatibleInstall(theme))) {
-            return;
-          }
           const installedTheme = await installTheme(theme, { source: "marketplace" });
           setInstallButtonState(actionBtn, true, "I");
           updateDetailApplyBtn(true, false);
@@ -2180,7 +2085,7 @@ function createYourThemesRow(theme: InstalledStoreTheme, isActive: boolean): HTM
 }
 
 async function yourThemesItems(): Promise<ActionMenuItem[]> {
-  const installed = await getInstalledStoreThemes();
+  const installed = await getCompatibleInstalledThemes();
   const storedActiveThemeId = await getActiveStoreTheme();
   const syncData = await getSyncStorage<{ themeName?: string }>(["themeName"]);
   const currentThemeName = syncData.themeName;
@@ -2217,19 +2122,9 @@ function showRemovedToast(theme: StoreTheme): void {
 
 async function handleApplyTheme(theme: InstalledStoreTheme): Promise<boolean> {
   try {
-    const css = await applyStoreTheme(theme.id);
-
-    const success = await applyStoreThemeComplete({
-      themeId: theme.id,
-      css,
-      title: theme.title,
-      creators: theme.creators,
-      source: theme.source,
-    });
-
-    if (!success) {
-      throw new Error("Failed to apply theme");
-    }
+    const installed = await getInstalledTheme(theme.id);
+    if (!installed) throw new Error("Theme is no longer installed");
+    if (!(await applyStoreThemeComplete(installed))) return false;
 
     toast.success(t("builtin_applied", theme.title));
     yourThemesMenu?.close();
@@ -2261,7 +2156,6 @@ function resetFilters(): void {
     sortDirection: "desc",
     showFilter: "all",
     hasShaders: false,
-    versionCompatible: true,
   };
 
   const searchInput = document.getElementById("store-search-input") as HTMLInputElement;
@@ -2276,14 +2170,11 @@ function resetFilters(): void {
   const shaderCheckbox = document.getElementById("store-filter-shaders") as HTMLInputElement;
   if (shaderCheckbox) shaderCheckbox.checked = false;
 
-  const compatibleCheckbox = document.getElementById("store-filter-compatible") as HTMLInputElement;
-  if (compatibleCheckbox) compatibleCheckbox.checked = true;
-
   updateSortChipsUI(false);
 }
 
 async function refreshStoreCards(): Promise<void> {
-  const [installedThemes, activeThemeId] = await Promise.all([getInstalledStoreThemes(), getActiveStoreTheme()]);
+  const [installedThemes, activeThemeId] = await Promise.all([getCompatibleInstalledThemes(), getActiveStoreTheme()]);
   const installedIds = new Set(installedThemes.map(t => t.id));
 
   const cards = document.querySelectorAll(".store-card");

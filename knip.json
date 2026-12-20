@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@5/schema.json",
   "entry": [
+    "extension.config.js",
     "src/index.ts",
     "src/pageWorld.ts",
     "src/videoQualityPage.ts",
@@ -16,7 +17,7 @@
     "src/**/*.selfcheck.ts",
     "tooling/**/*.ts"
   ],
-  "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts"],
+  "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts", "tooling/**/*.mjs"],
   "ignoreDependencies": [
     "@codemirror/language",
     "@typescript/lib-dom"

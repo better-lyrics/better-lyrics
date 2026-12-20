@@ -1,15 +1,5 @@
+import { DEFAULT_THEME_FILE } from "@core/lyricsTheme/defaults";
 import { getLocalStorage } from "@core/storage";
-
-export interface Theme {
-  name: string;
-  author: string;
-  link?: string;
-  /**
-   * Path relative to public/css/themes/
-   */
-  path?: string;
-  storeId?: string;
-}
 
 interface CustomTheme {
   name: string;
@@ -17,43 +7,7 @@ interface CustomTheme {
   timestamp: number;
 }
 
-const themes: Theme[] = [
-  {
-    name: "Default",
-    author: "BetterLyrics",
-    path: "Default.css",
-  },
-  {
-    name: "Spotlight",
-    author: "BetterLyrics",
-    link: "https://twitter.com/boidushya",
-    storeId: "spotlight",
-  },
-  {
-    name: "Even Better Lyrics Plus",
-    author: "Noah & BetterLyrics",
-    link: "",
-    storeId: "eblp",
-  },
-  {
-    name: "Minimal",
-    author: "Semicolonhope",
-    link: "",
-    storeId: "minimal",
-  },
-  {
-    name: "Dynamic Background",
-    author: "chengg",
-    link: "https://github.com/chengggit/Youtube-Music-Dynamic-Theme",
-    storeId: "dynamic-background",
-  },
-  {
-    name: "Apple Music",
-    author: "tposejank",
-    link: "https://x.com/tposejank",
-    storeId: "apple-music",
-  },
-];
+export const defaultTheme = { name: "Default", author: "BetterLyrics", path: DEFAULT_THEME_FILE };
 
 export async function getCustomThemes(): Promise<CustomTheme[]> {
   const result = await getLocalStorage<{ customThemes?: CustomTheme[] }>(["customThemes"]);
@@ -110,5 +64,3 @@ export async function renameCustomTheme(oldName: string, newName: string): Promi
 
   await chrome.storage.local.set({ customThemes });
 }
-
-export default themes;

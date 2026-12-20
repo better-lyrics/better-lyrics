@@ -1,6 +1,6 @@
 # Privacy Policy for Better Lyrics
 
-**Last Updated:** October 4, 2025
+**Last Updated:** December 19, 2026
 
 Thank you for using Better Lyrics! This Privacy Policy outlines how we collect, use, and protect your information when you use our browser extension. We are committed to protecting your privacy and being transparent about our data practices.
 
@@ -46,6 +46,7 @@ We do not sell, rent, or lease your personal information. We only share informat
 Better Lyrics uses the following third-party services:
 
 * **Cloudflare:** For API hosting, analytics, and security. You can find their privacy policy here: [https://www.cloudflare.com/privacypolicy/](https://www.cloudflare.com/privacypolicy/)
+* **Google Fonts** supplies versioned script-specific subsets and theme fonts from `fonts.gstatic.com`. Default reuses the Satoshi font included for the options pages. The extension selects slices locally and omits credentials and the referrer. Google receives the IP address and requested file names, which can reveal the script and character ranges used in a song. These requests contain no lyrics, song title or video ID. The extension caches downloaded and decoded fonts locally, up to 48 MiB.
 * **LRCLib:** As an optional, fallback source for lyrics. You can find their privacy information here: [https://lrclib.net/](https://lrclib.net/)
 
 ## 6. Data Retention

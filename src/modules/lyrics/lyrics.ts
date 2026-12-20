@@ -1,3 +1,4 @@
+import type { Rule } from "@core/lyricsTheme/program";
 /**
  * @fileoverview Main lyrics handling module for
  * Manages lyrics fetching, caching, processing, and rendering.
@@ -33,10 +34,37 @@ import { getSegmentMapTimeShiftMs, retimeToSegmentMap } from "@modules/lyrics/se
 import { clearCache as clearTranslationCache } from "./translation";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { resetPlaybackClock, resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
-import { registerThemeSetting } from "@braccato/core/themeSettings";
+import { fullscreen, matchedViewport, viewportQueries, instrumentalFilter, sourceSync } from "@core/lyricsTheme/state";
 import { logCore } from "@core/logger";
 
-const hideInstrumentalOnly = registerThemeSetting("blyrics-hide-instrumental-only", false, true);
+let filterRules: Rule[] = [];
+let playing = false;
+let filterQueries = new Map<string, MediaQueryList>();
+let hiddenInstrumentals = instrumentalFilter([], false, false);
+
+function onViewportChange() {
+  refreshInstrumentalFilter();
+}
+
+export function refreshInstrumentalFilter({
+  isPlaying = playing,
+  rules = filterRules,
+}: {
+  isPlaying?: boolean;
+  rules?: Rule[];
+} = {}) {
+  playing = isPlaying;
+  if (rules !== filterRules) {
+    for (const query of filterQueries.values()) query.removeEventListener("change", onViewportChange);
+    filterRules = rules;
+    filterQueries = viewportQueries(rules, window);
+    for (const query of filterQueries.values()) query.addEventListener("change", onViewportChange);
+  }
+  const next = instrumentalFilter(rules, playing, fullscreen(document), matchedViewport(filterQueries));
+  if (next.size === hiddenInstrumentals.size && [...next].every(sync => hiddenInstrumentals.has(sync))) return;
+  hiddenInstrumentals = next;
+  if (activeSession && !activeSession.signal.aborted) activeSession.selection.refreshVisibility();
+}
 
 /** The song whose lyrics are being chosen or shown; late Unison answers are fed back into it. */
 let activeSession: {
@@ -128,7 +156,6 @@ function applySegmentMapToLyrics(lyricData: LyricsData | null, lines: readonly L
         lyric.lyricElement.dataset.time = String(lyric.time);
         lyric.parts.forEach(part => {
           part.time = part.time + changeS;
-          part.lyricElement.dataset.time = String(part.time);
         });
       }
     }
@@ -416,9 +443,37 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         false
       );
 
+    // A source the listener picked by hand is shown whatever the checks say; they only withhold the rest.
+    let savedOverridingPick = false;
+    const manuallySelected = (provider: LyricSourceKey): boolean => {
+      if (pinnedProvider && keepsPin(pinnedProvider, provider)) {
+        // Picking the top source saves no pin, since it normally shows by itself. One that only shows
+        // because the pick overrode a check has to be remembered, or it is withheld again next time.
+        if (!savedOverridingPick && pinnedProvider === AppState.manualProviderKey) {
+          savedOverridingPick = true;
+          void saveProviderPin(detail.videoId, {
+            key: pinnedProvider,
+            unisonLyricsId: AppState.availableUnisonLyricsId,
+          });
+        }
+        return true;
+      }
+      return false;
+    };
+
     let hasShownLyrics = false;
     const selection = createSelection<LyricSourceKey, LyricSourceResult>({
       order: orderedProviders,
+      isVisible: (provider, result) => {
+        const lines = result.lyrics;
+        return (
+          !hiddenInstrumentals.size ||
+          !lines ||
+          !isInstrumentalOnly(lines) ||
+          !hiddenInstrumentals.has(sourceSync(lines)) ||
+          manuallySelected(provider)
+        );
+      },
       display: (provider, sourceLyrics) => {
         ytLyricsEarlyInjectAbortController.abort("Lyrics are ready");
         show(provider, sourceLyrics, hasShownLyrics || keepsLinesOnScreen);
@@ -431,32 +486,10 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     const ytMismatches = new Map<LyricSourceKey, LyricSourceResult>();
     let hasYtMatch = false;
 
-    // A source the listener picked by hand is shown whatever the checks say; they only withhold the rest.
-    let savedOverridingPick = false;
-    const withhold = (provider: LyricSourceKey): boolean => {
-      if (pinnedProvider && keepsPin(pinnedProvider, provider)) {
-        // Picking the top source saves no pin, since it normally shows by itself. One that only shows
-        // because the pick overrode a check has to be remembered, or it is withheld again next time.
-        if (!savedOverridingPick && pinnedProvider === AppState.manualProviderKey) {
-          savedOverridingPick = true;
-          void saveProviderPin(detail.videoId, {
-            key: pinnedProvider,
-            unisonLyricsId: AppState.availableUnisonLyricsId,
-          });
-        }
-        return false;
-      }
-      selection.report(provider, { kind: "rejected" });
-      return true;
-    };
-
     const evaluate = async (provider: LyricSourceKey): Promise<void> => {
       const sourceLyrics = sourceMap[provider].lyricSourceResult as LyricSourceResult | null;
       if (!sourceLyrics?.lyrics || sourceLyrics.lyrics.length === 0) {
         selection.report(provider, { kind: "rejected" });
-        return;
-      }
-      if (hideInstrumentalOnly.getBooleanValue() && isInstrumentalOnly(sourceLyrics.lyrics) && withhold(provider)) {
         return;
       }
       if (signal.aborted) return;
@@ -472,7 +505,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         return;
       }
       ytMismatches.set(provider, sourceLyrics);
-      const withheld = withhold(provider);
+      const withheld = !manuallySelected(provider);
+      if (withheld) selection.report(provider, { kind: "rejected" });
       logCore(
         `Got lyrics from ${sourceLyrics.source}, but they don't match YT lyrics. ` +
           (withheld ? "Rejecting." : "Keeping them, as this source was picked manually.")

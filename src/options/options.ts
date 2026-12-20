@@ -4,6 +4,7 @@ import {
   DOCK_CONTROL_ORDER_DEFAULT,
   DOCK_DEFAULT_POSITION,
   GITHUB_REPO_URL,
+  RENDERER_PORT,
   ROMANIZATION_LANGUAGES,
   type SyncType,
   UNISON_API_BASE_URL,
@@ -41,7 +42,6 @@ import {
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
 import { syncTypeColors } from "@modules/ui/lyricsDock/icons";
 import { type FullscreenControlsPref, migrateFullscreenControlsPref } from "@modules/settings/fullscreenControls";
-import { migrateLetterWavePref, type LetterWavePref } from "@modules/settings/letterWave";
 import { mergePreferredProviders } from "@modules/lyrics/providers/providerList";
 import { fetchOwnGamification, renderIdentityStats } from "@modules/unison/gamificationRender";
 import type Sortable from "sortablejs";
@@ -93,7 +93,6 @@ interface Options extends VideoQualitySettings {
   isFullScreenDisabled: boolean;
   fullscreenControlsPref: FullscreenControlsPref;
   isStylizedAnimationsEnabled: boolean;
-  letterWavePref: LetterWavePref;
   isPassiveScrollEnabled: boolean;
   isPictureInPictureEnabled: boolean;
   isPictureInPictureAutoRestoreEnabled: boolean;
@@ -165,7 +164,6 @@ const getOptionsFromForm = (): Options => {
     isFullScreenDisabled: (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked,
     fullscreenControlsPref: getTriSwitchState("fullscreenControlsSwitch"),
     isStylizedAnimationsEnabled: (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked,
-    letterWavePref: getTriSwitchState("letterWaveSwitch"),
     isPassiveScrollEnabled: (document.getElementById("isPassiveScrollEnabled") as HTMLInputElement).checked,
     isPictureInPictureEnabled: (document.getElementById("isPictureInPictureEnabled") as HTMLInputElement).checked,
     isPictureInPictureAutoRestoreEnabled: (
@@ -355,7 +353,6 @@ const restoreOptions = (): void => {
     isFullScreenDisabled: false,
     fullscreenControlsPref: "auto",
     isStylizedAnimationsEnabled: true,
-    letterWavePref: "auto",
     isPassiveScrollEnabled: true,
     isPictureInPictureEnabled: true,
     isPictureInPictureAutoRestoreEnabled: false,
@@ -407,7 +404,6 @@ const restoreOptions = (): void => {
 
   const readKeys = [
     ...Object.keys(defaultOptions),
-    "isLetterWaveEnabled",
     "isFullscreenControlsEnabled",
     "isUnisonPinnedDockEnabled",
     "unisonPinnedDockPosition",
@@ -418,7 +414,6 @@ const restoreOptions = (): void => {
     setOptionsInForm({
       ...defaultOptions,
       ...(raw as Options),
-      letterWavePref: migrateLetterWavePref(raw),
       fullscreenControlsPref: migrateFullscreenControlsPref(raw),
       isControlsDockEnabled:
         raw.isControlsDockEnabled ?? raw.isUnisonPinnedDockEnabled ?? defaultOptions.isControlsDockEnabled,
@@ -454,7 +449,6 @@ const setOptionsInForm = (items: Options): void => {
   (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked =
     items.isStylizedAnimationsEnabled;
   syncFullscreenDependents();
-  setTriSwitchState("letterWaveSwitch", items.letterWavePref);
   (document.getElementById("isPassiveScrollEnabled") as HTMLInputElement).checked = items.isPassiveScrollEnabled;
   (document.getElementById("isPictureInPictureEnabled") as HTMLInputElement).checked = items.isPictureInPictureEnabled;
   (document.getElementById("isPictureInPictureAutoRestoreEnabled") as HTMLInputElement).checked =
@@ -650,9 +644,9 @@ type TriSwitchState = "off" | "auto" | "on";
 const TRI_SWITCH_ORDER: TriSwitchState[] = ["off", "auto", "on"];
 
 const TRI_SWITCH_STATE_KEYS: Record<TriSwitchState, string> = {
-  off: "options_display_letterWaveOff",
+  off: "options_display_fullscreenControlsOff",
   auto: "options_display_videoQualityAuto",
-  on: "options_display_letterWaveOn",
+  on: "options_display_fullscreenControlsOn",
 };
 
 function getTriSwitchState(id: string): TriSwitchState {
@@ -727,6 +721,24 @@ function mountDropdownFields(): void {
 }
 
 // Event listeners
+async function showRendererStatus() {
+  const notice = document.getElementById("renderer-compatibility");
+  if (!notice) return;
+  const url = "https://music.youtube.com/*";
+  const [current] = await chrome.tabs.query({ url, active: true, currentWindow: true });
+  const tabs = current ? [current] : await chrome.tabs.query({ url });
+  const tab = tabs.find(tab => tab.active) ?? tabs.find(tab => tab.audible) ?? tabs[0];
+  if (tab?.id == null) return;
+  const port = chrome.tabs.connect(tab.id, { name: RENDERER_PORT });
+  port.onMessage.addListener(active => {
+    notice.hidden = active !== true;
+  });
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    notice.hidden = true;
+  });
+}
+
 const localeReady = new Promise<void>(resolve => {
   document.addEventListener("DOMContentLoaded", () => resolve(), { once: true });
 }).then(async () => {
@@ -746,11 +758,11 @@ document.addEventListener("DOMContentLoaded", async () => {
   initRefreshLyricsButton(() => toast.error(t("options_alert_refreshFailed")));
   mountDropdownFields();
   initTooltips(document.body);
-  initTriSwitch("letterWaveSwitch");
   initTriSwitch("fullscreenControlsSwitch");
   document.getElementById("isFullScreenDisabled")?.addEventListener("change", syncFullscreenDependents);
   restoreOptions();
   initPopupCards();
+  void showRendererStatus();
   initPopupScrollFades();
   initPopupTabs(page => pageCard(page)?.place(true));
   initAboutToggle(page => pageCard(page)?.place(true));

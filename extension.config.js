@@ -1,86 +1,170 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { dedupePopupBundle } from "./tooling/dedupePopupBundle.mjs";
+import { rendererFiles } from "./tooling/rendererFiles.mjs";
 
 const require = createRequire(import.meta.url);
 const projectRoot = dirname(fileURLToPath(import.meta.url));
+const localCore = process.env.BL_LOCAL_CORE;
+const rendererRequire = localCore ? createRequire(join(localCore, "package.json")) : require;
 
-// The renderer's stylesheets ship inside @braccato/core, but they emit at the paths
-// css/blyrics/index.css already imports, so the manifest and the two injection sites never learn
-// that the sources moved.
-//
-// Copied rather than imported, because both injection sites fetch them by extension URL at runtime
-// and css/blyrics/index.css imports them by name. A bundler import would inline them into a chunk,
-// where nothing that consumes them can reach them.
-// Resolved through the package's own `./styles/*.css` subpath rather than by appending `dist/styles`
-// to its root, so this reads the contract the package publishes instead of the layout behind it.
-const rendererStylesDir = dirname(require.resolve("@braccato/core/styles/lyrics.css"));
-const rendererStylesOutputDir = "css/blyrics";
-const extensionStylesDir = join(projectRoot, "public", "css", "blyrics");
-const bundledThemesDir = join(projectRoot, "public", "css", "themes");
-const bundledThemes = () => readdirSync(bundledThemesDir).filter(name => name.endsWith(".css"));
-
-// Asserted flat because the emit is flat and css/blyrics/index.css imports by bare name. A subpath
-// pattern matches across a slash, so the package may legally nest a stylesheet; this reads one level,
-// so nesting one would drop it from the build. Failing loudly beats shipping lyrics with no styles.
-const rendererStylesheets = () => {
-  const entries = readdirSync(rendererStylesDir, { withFileTypes: true });
-
-  const nested = entries.filter(entry => entry.isDirectory()).map(entry => entry.name);
-  if (nested.length > 0) {
-    throw new Error(
-      `[BetterLyrics] @braccato/core/dist/styles/ ships flat at ${rendererStylesOutputDir}/, so nothing may nest under it: ${nested.join(", ")}`
-    );
-  }
-
-  const stylesheets = entries
-    .filter(entry => entry.isFile() && entry.name.endsWith(".css"))
-    .map(entry => ({ name: entry.name, path: join(rendererStylesDir, entry.name) }));
-
-  // Both halves emit into one flat directory, so a shared basename is one asset overwriting the
-  // other: the build report describes the file that lost and the artifact is the file that won.
-  const shadowed = stylesheets.filter(({ name }) => existsSync(join(extensionStylesDir, name))).map(({ name }) => name);
-  if (shadowed.length > 0) {
-    throw new Error(
-      `[BetterLyrics] ${shadowed.join(", ")} exists in both @braccato/core/dist/styles/ and public/${rendererStylesOutputDir}/, and both emit to ${rendererStylesOutputDir}/; rename one`
-    );
-  }
-
-  return stylesheets;
+const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => {
+  const output = `css/blyrics/${name}`;
+  if (existsSync(join(projectRoot, "public", output))) throw new Error(`Duplicate renderer style: ${output}`);
+  return [output, rendererRequire.resolve(`@braccato/core/styles/${name}`)];
+});
+const rendererAssets = [
+  ...rendererFiles(rendererRequire.resolve("@braccato/core/wasm")),
+  ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
+];
+const fontLicenses = {
+  "noto-sans": require.resolve("@fontsource-variable/noto-sans/LICENSE"),
+  "noto-sans-arabic": require.resolve("@fontsource-variable/noto-sans-arabic/LICENSE"),
+  "noto-sans-armenian": require.resolve("@fontsource-variable/noto-sans-armenian/LICENSE"),
+  "noto-sans-bengali": require.resolve("@fontsource-variable/noto-sans-bengali/LICENSE"),
+  "noto-sans-devanagari": require.resolve("@fontsource-variable/noto-sans-devanagari/LICENSE"),
+  "noto-sans-ethiopic": require.resolve("@fontsource-variable/noto-sans-ethiopic/LICENSE"),
+  "noto-sans-georgian": require.resolve("@fontsource-variable/noto-sans-georgian/LICENSE"),
+  "noto-sans-gujarati": require.resolve("@fontsource-variable/noto-sans-gujarati/LICENSE"),
+  "noto-sans-gurmukhi": require.resolve("@fontsource-variable/noto-sans-gurmukhi/LICENSE"),
+  "noto-sans-hebrew": require.resolve("@fontsource-variable/noto-sans-hebrew/LICENSE"),
+  "noto-sans-jp": require.resolve("@fontsource-variable/noto-sans-jp/LICENSE"),
+  "noto-sans-kannada": require.resolve("@fontsource-variable/noto-sans-kannada/LICENSE"),
+  "noto-sans-khmer": require.resolve("@fontsource-variable/noto-sans-khmer/LICENSE"),
+  "noto-sans-kr": require.resolve("@fontsource-variable/noto-sans-kr/LICENSE"),
+  "noto-sans-lao": require.resolve("@fontsource-variable/noto-sans-lao/LICENSE"),
+  "noto-sans-malayalam": require.resolve("@fontsource-variable/noto-sans-malayalam/LICENSE"),
+  "noto-sans-sc": require.resolve("@fontsource-variable/noto-sans-sc/LICENSE"),
+  "noto-sans-sinhala": require.resolve("@fontsource-variable/noto-sans-sinhala/LICENSE"),
+  "noto-sans-tamil": require.resolve("@fontsource-variable/noto-sans-tamil/LICENSE"),
+  "noto-sans-tc": require.resolve("@fontsource-variable/noto-sans-tc/LICENSE"),
+  "noto-sans-telugu": require.resolve("@fontsource-variable/noto-sans-telugu/LICENSE"),
+  "noto-sans-thai": require.resolve("@fontsource-variable/noto-sans-thai/LICENSE"),
 };
+const cjkFamilies = ["jp", "kr", "sc", "tc"];
+const fontPaths = {
+  arabic: "notosansarabic/v33/nwpCtLGrOAZMl5nJ_wfgRg3DrWFZWsnVBJ_sS6tlqHHFlj4wv4r4xA.woff2",
+  armenian: "notosansarmenian/v47/ZgN7jOZKPa7CHqq0h37c7ReDUubm2SEdFXp7ig73qtTY5idbxZhVoDur.woff2",
+  bengali: "notosansbengali/v33/Cn-fJsCGWQxOjaGwMQ6fIiMywrNJIky6nvd8BjzVMvJx2mc4I3mYvNY.woff2",
+  cyrillic: "notosans/v42/o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5ardu2ui.woff2",
+  "cyrillic-ext": "notosans/v42/o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aPdu2ui.woff2",
+  devanagari: "notosansdevanagari/v33/TuG7UUFzXI5FBtUq5a8bjKYTZjtRU6Sgv3NaV_SNmI0b8QQCQmHN5TV_9qo.woff2",
+  ethiopic: "notosansethiopic/v50/7cHAv50vjIepfJVOZZgcpQ5B9FBTH9KGNfhSTgtoow1KVnIv4gckut2Q.woff2",
+  georgian: "notosansgeorgian/v49/PlIVFke5O6RzLfvNNVSitxkr76PRHBC4Ytyq-Gof7PUs4S7zcGyUkdjo.woff2",
+  greek: "notosans/v42/o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5a3du2ui.woff2",
+  "greek-ext": "notosans/v42/o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aLdu2ui.woff2",
+  gujarati: "notosansgujarati/v27/wlpZgx_HC1ti5ViekvcxnhMlCVo3f5pv17ivlzsUB14gg1TMbXaYEL-C.woff2",
+  gurmukhi: "notosansgurmukhi/v29/w8gyH3EvQP81sInb43inmyN9zZ7hb7ATbSWo4q8dJ74a3cVrSnsXn2CP.woff2",
+  hebrew: "notosanshebrew/v50/or30Q7v33eiDljA1IufXTtVf7V6RvEEdhQlk0LlGxCyaePiWTNzENg.woff2",
+  kannada: "notosanskannada/v32/8vIh7xs32H97qzQKnzfeXycxXZyUmySvZWItmf1fe6TVmgoD4F-Yo3w.woff2",
+  khmer: "notosanskhmer/v29/ijwCs5roRME5LLRxjsRb-gssOenAyendxrgV2c-Zw-9vR1IFeh7j.woff2",
+  lao: "notosanslao/v33/bx6QNx2Ol_ixgdYWLm9BwxM3NW6BOkuf763Clj73Cg46D6ELWw.woff2",
+  "latin-ext": "notosans/v42/o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aDdu2ui.woff2",
+  malayalam: "notosansmalayalam/v29/sJov3K5XjsSdcnzn071rL37lpAOsUThnDZIfPdbeSNzVakglNOWE6zDy5A.woff2",
+  sinhala: "notosanssinhala/v36/yMJ7MJBya43H0SUF_WmcBEEf4rQVO2P524V5N_MxQzQtb-t19Pqq4-E.woff2",
+  tamil: "notosanstamil/v31/ieVp2YdFI3GCY6SyQy1KfStzYKZgzN1z4LKDbeZce-048cFpwEFI.woff2",
+  telugu: "notosanstelugu/v30/0FlCVOGZlE2Rrtr-HmgkMWJNjJ5_RyT8o8c7fHkeg-esVARN5IjvvA.woff2",
+  thai: "notosansthai/v29/iJWQBXeUZi_OHPqn4wq6hQ2_hbJ1xyN9wd43SofNWcdfKI2hX2g.woff2",
+  vietnamese: "notosans/v42/o-0bIpQlx3QUlC5A4PNB6Ryti20_6n1iPHjc5aHdu2ui.woff2",
+};
+const scriptFonts = {};
+for (const [name, path] of Object.entries(fontPaths)) {
+  const id = path.startsWith("notosans/") ? "noto-sans" : `noto-sans-${name}`;
+  const dir = dirname(fontLicenses[id]);
+  const { version } = JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8"));
+  if (!path.includes(`/${version}/`)) throw new Error(`Update the pinned Google Fonts URL for ${id}`);
+  const bytes = readFileSync(join(dir, "files", `${id}-${name}-wght-normal.woff2`));
+  const sha256 = createHash("sha256").update(bytes).digest("base64");
+  scriptFonts[name] = { url: `https://fonts.gstatic.com/s/${path}`, sha256 };
+}
+
+function buildFontSubsetPages(source) {
+  const pages = {};
+  for (const [range, group] of Object.entries(JSON.parse(source))) {
+    if (!/^\[\d+\]$/.test(range)) continue;
+    const subset = Number(range.slice(1, -1));
+    for (const code of group.split(",")) {
+      const [first, last = first] = code.trim().replace(/^U\+/i, "").split("-");
+      const end = Number.parseInt(last, 16);
+      for (let point = Number.parseInt(first, 16); point <= end; point++) {
+        const page = (pages[point >>> 8] ??= Array(256).fill(-1));
+        page[point & 255] = subset;
+      }
+    }
+  }
+  return JSON.stringify(pages);
+}
+
+const slicePrefixes = {
+  jp: "https://fonts.gstatic.com/s/notosansjp/v57/-F62fjtqLzI2JPCgQBnw7HFow2oe2EcP5pp0erwTqsSWs9Jezazjcb4",
+  kr: "https://fonts.gstatic.com/s/notosanskr/v40/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4",
+  sc: "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V",
+  tc: "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2wohFbTp9iFOkMQAewlpbGXhhyYs0QF3kPVyLylzU95vTq1Ltj5xQez1g",
+};
+
+for (const script of cjkFamilies) {
+  const family = `noto-sans-${script}`;
+  const dir = dirname(fontLicenses[family]);
+  const index = join(dir, "unicode.json");
+  const prefix = slicePrefixes[script];
+  const { version } = JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8"));
+  if (!prefix.includes(`/${version}/`)) throw new Error(`Update the pinned Google Fonts URL for ${family}`);
+  rendererAssets.push([`fonts/lyrics/${script}.json`, index, buildFontSubsetPages]);
+  rendererAssets.push([
+    `fonts/lyrics/${script}-urls.json`,
+    index,
+    source => {
+      const slices = {};
+      for (const range of Object.keys(JSON.parse(source))) {
+        if (!/^\[\d+\]$/.test(range)) continue;
+        const number = range.slice(1, -1);
+        const file = readFileSync(join(dir, "files", `${family}-${number}-wght-normal.woff2`));
+        slices[number] = {
+          url: `${prefix}.${number}.woff2`,
+          sha256: createHash("sha256").update(file).digest("base64"),
+        };
+      }
+      return JSON.stringify(slices);
+    },
+  ]);
+}
+const defaultThemePath = join(projectRoot, "public/css/themes/Default.rics");
 
 // Emitted from the emit hook rather than from a processAssets stage so the CSS minimizer leaves
 // them byte for byte as authored, which is how the copies under public/ arrive too.
 const emitRendererStyles = {
   apply: compiler => {
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
-      // A stylesheet added or removed is a change to the directory, not to any file watch already
-      // holds, so without this a new one never reaches a running watch.
-      compilation.contextDependencies.add(rendererStylesDir);
-      compilation.contextDependencies.add(bundledThemesDir);
-      for (const name of bundledThemes()) compilation.fileDependencies.add(join(bundledThemesDir, name));
-      for (const { path } of rendererStylesheets()) {
-        compilation.fileDependencies.add(path);
-      }
+      for (const [, path] of rendererAssets) compilation.fileDependencies.add(path);
+      compilation.hooks.processAssets.tap(
+        { name: "EmitRendererBinaries", stage: compiler.webpack.Compilation.PROCESS_ASSETS_STAGE_ADDITIONAL },
+        () => {
+          compilation.emitAsset(
+            "fonts/lyrics/scripts-urls.json",
+            new compiler.webpack.sources.RawSource(JSON.stringify(scriptFonts))
+          );
+          for (const [name, path, transform] of rendererAssets) {
+            const contents = transform ? transform(readFileSync(path, "utf8")) : readFileSync(path);
+            compilation.emitAsset(name, new compiler.webpack.sources.RawSource(contents));
+          }
+        }
+      );
+      compilation.fileDependencies.add(defaultThemePath);
+      for (const [, path] of rendererStyles) compilation.fileDependencies.add(path);
     });
 
     compiler.hooks.emit.tap("EmitRendererStyles", compilation => {
-      for (const { name, path } of rendererStylesheets()) {
-        const contents = readFileSync(path);
-        compilation.emitAsset(`${rendererStylesOutputDir}/${name}`, {
-          source: () => contents,
-          size: () => contents.length,
-        });
+      for (const [name, path] of rendererStyles) {
+        compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
       }
-      for (const name of bundledThemes()) {
-        const contents = readFileSync(join(bundledThemesDir, name));
-        const asset = { source: () => contents, size: () => contents.length };
-        const path = `css/themes/${name}`;
-        if (compilation.getAsset(path)) compilation.updateAsset(path, asset);
-        else compilation.emitAsset(path, asset);
-      }
+      const contents = readFileSync(defaultThemePath);
+      const asset = { source: () => contents, size: () => contents.length };
+      const path = "css/themes/Default.rics";
+      if (compilation.getAsset(path)) compilation.updateAsset(path, asset);
+      else compilation.emitAsset(path, asset);
     });
   },
 };
@@ -146,19 +230,22 @@ const config = {
     },
   },
   config: rspackConfig => {
+    if (localCore) {
+      const { name, exports } = rendererRequire("./package.json");
+      if (name !== "@braccato/core") throw new Error("BL_LOCAL_CORE must point to packages/core-rs");
+      const aliases = (rspackConfig.resolve.alias ??= {});
+      for (const [key, entry] of Object.entries(exports)) {
+        if (entry.import) aliases[name + key.slice(1) + "$"] = join(localCore, entry.import);
+      }
+    }
     const isCanaryRelease = process.env.RELEASE_TYPE === "canary";
     const isDevelopment = rspackConfig.mode !== "production";
     const shouldBuildSourcemaps = isDevelopment || process.env.SOURCEMAPS_ENABLED === "true";
 
+    rspackConfig.module.rules.push({ test: /[\\/]js[\\/](?:fallback|fonts)\.js$/, parser: { url: false } });
+    rspackConfig.module.rules.push({ test: /lyricFontCache\.ts$/, parser: { dynamicImportMode: "eager" } });
     rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
-    // @braccato/core's WebAssembly is inlined into the scripts that import it, so it compiles from
-    // bytes already in memory: fetching it by extension URL from a content script works, but Chrome
-    // logs every such fetch as an unsafe load. Its loader's own default, a `new URL(...,
-    // import.meta.url)`, is never taken, so the bundler need not emit a copy for it either.
-    rspackConfig.module.rules.push(
-      { test: /braccato_core_rs_bg\.wasm$/, type: "asset/inline" },
-      { test: /braccato_core_rs\.js$/, parser: { url: false } }
-    );
+    rspackConfig.module.rules.push({ test: /(?:braccato_core_rs|lyrics_theme)\.js$/, parser: { url: false } });
 
     if (!isDevelopment) {
       console.log(

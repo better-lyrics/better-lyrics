@@ -35,12 +35,15 @@ verification gates and the attribution required on agent-authored PRs.
 
 - Node.js 22.12+ (see `engines` in `package.json`)
 - npm
+- Rust stable with the `wasm32-unknown-unknown` target and `wasm-pack` 0.15.1 for the theme compiler
 
 ### Getting Started
 
 ```bash
 git clone https://github.com/better-lyrics/better-lyrics.git
 cd better-lyrics
+rustup target add wasm32-unknown-unknown
+cargo install wasm-pack --version 0.15.1 --locked
 npm install
 npm run build
 ```
@@ -56,50 +59,53 @@ npm run lint      # Run linter & formatter
 npm run typecheck # TypeScript type check
 ```
 
+### Working on the theme compiler
+
+The [lyrics language](STYLING.md#writing-a-lyrics-theme) lives in `theme-compiler/`. The dev, typecheck and build commands generate its Wasm and JavaScript bindings. After editing Rust, run `npm run theme:test` to rebuild and check the Rust compiler and the RICS integration. The extension loads this module only when it encounters `@lyrics`. The compiler and renderer have separate binaries.
+
 ### Working on the renderer
 
-The lyrics renderer and the format parsers live in their own repo,
-[braccato](https://github.com/better-lyrics/braccato), and get pulled in here as the published
-`@braccato/core` and `@braccato/parsers` packages.
-
-For most renderer work you don't need this extension at all. braccato ships a demo page with Vite and
-hot reload, so run `pnpm -C demo dev`, open `http://localhost:5173/`, and timing or CSS changes show
-up as you type. Come back here when you need to check the parts the demo can't show you: the lyrics
-tab, fullscreen, the floating window, a real song's timings.
-
-For that, symlink your local checkout over the installed copy. Build braccato and register the link:
+For the fastest standalone loop use the [Braccato demo](https://github.com/better-lyrics/braccato).
+For real-site checks put a matching Braccato checkout beside this repo, or set `BRACCATO_DIR`
+to its root. Install pnpm as specified in Braccato's package.json. The helper installs missing
+Node dependencies and needs the Rust tools above. For live tests install Chrome for Testing
+once with `npx playwright-core install chromium --no-shell`, or point `CHROME_PATH` at a
+Chromium executable that supports unpacked extensions.
 
 ```bash
-git clone https://github.com/better-lyrics/braccato.git
-cd braccato
-pnpm install
-pnpm build:packages
-cd packages/core && npm link   # or packages/parsers
+npm run bl -- dev                       # Watch both repos and open YouTube Music
+npm run bl -- build                     # Just prepare dist/chrome
+npm run bl -- build --published         # Use the installed exact pin
+npm run bl -- test --jobs 2 ui-guards   # Match self-check paths in this repo
+npm run bl -- browser stage song-switch # Run Braccato browser checks by filename stem
+npm run bl -- compare --headless        # Braccato's offline visual report
+npm run bl -- smoke --published         # Check the real site with the pinned renderer
+npm run bl -- smoke --video VIDEO_ID    # Also check playback and lyrics for an 11-character ID
 ```
 
-Then point this repo at it:
+Local mode resolves the renderer, shared modules, CSS and Wasm from `packages/core-rs`.
+Other packages stay pinned. There are no global links. Regular release builds use installed
+packages. The helper prints a build ID visible in Chrome's extension version and writes both
+revisions, the renderer source and asset hashes to `dist/chrome/build-info.json`. Live commands
+check the loaded manifest, font indexes and assets and compile the packaged Wasm modules
+in a separate verification tab. When the renderer ships a WebGL fallback and dictionaries,
+the helper verifies those files too. The player still loads them on demand. Run one Chrome
+build at a time per worktree because these commands share the output directory.
 
-```bash
-cd better-lyrics
-npm link @braccato/core
-npm run dev
-```
+`dev` watches extension and renderer sources, including Rust, shaders, styles and themes.
+It reopens Chromium with the same temporary profile and restores the YouTube Music URL
+and playback time when possible. Stop it with Ctrl+C. `smoke` uses a fresh muted browser
+offscreen. Use `--headed` to observe it or `--no-headed` for unattended development. A
+consent page, unavailable song, ad or missing lyrics can prevent a live check from passing.
+Use a public track with known lyrics. On a Linux host without WebGPU, `--software` opts
+into Chromium's experimental SwiftShader WebGPU flags for this test profile only.
+Keep the browser sandbox enabled and use this mode only for functional checks.
 
-`npm run dev` opens Chrome on YouTube Music with the extension loaded. The link lives only in
-`node_modules`, so `package.json` and `package-lock.json` stay clean and it can't sneak into a commit.
-
-After each edit to the renderer, rebuild braccato so the extension has something new to pick up:
-
-```bash
-pnpm build:packages
-```
-
-That rebuild on its own won't reload anything, because the dev server ignores every path with `dist`
-in it and that's where the linked package's output lands. Save any file in `src/` afterwards and the
-resulting rebuild will pull in the fresh package output.
-
-When you're done, `npm install` puts the published copy back. Avoid `npm unlink`, which removes the
-dependency from `package.json` instead of just dropping the symlink.
+The default self-check suite runs up to four isolated processes at once. Pass one or more
+path fragments to `npm run selfcheck --` to run their union. Each fragment must match.
+Use `--jobs 1` to debug serially. Run the full suite before submitting changes.
+The theme compiler, default theme and local renderer have separate content caches under
+`node_modules/.cache/blyrics`. Set `BL_REBUILD=1` to bypass these caches.
 
 ## Code Guidelines
 

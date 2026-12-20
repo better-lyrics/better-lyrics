@@ -1,9 +1,11 @@
-/* The extension loads these families from Google Fonts, and published themes select on the stack by
-   name, so it stays on this side of the renderer boundary. */
-:root,
-.blyrics--line,
-.blyrics--translated,
-.blyrics--romanized {
+@font-face {
+	font-family: "Satoshi";
+	src: url("../../fonts/Satoshi-Variable.woff2") format("woff2");
+	font-weight: 300 900;
+	font-display: swap;
+}
+
+:root {
 	--noto-sans-cjk: "Noto Sans HK", "Noto Sans JP", "Noto Sans KR", "Noto Sans SC", "Noto Sans TC";
 	--noto-sans-universal:
 		"Noto Sans", var(--noto-sans-cjk), "Noto Sans Arabic", "Noto Sans Armenian",
@@ -16,33 +18,6 @@
 		"Noto Sans Takri", "Noto Sans Tamil", "Noto Sans Telugu",
 		"Noto Sans Thai Looped", "Noto Sans Thai", "Noto Sans Vithkuqi",
 		"Noto Sans Warang Citi";
-}
-
-/* CJK web fonts are region-specific subsets: lang alone cannot replace their glyphs. */
-:where(.blyrics--line, .blyrics--translated, .blyrics--romanized):lang(ja) {
-	--noto-sans-cjk: "Noto Sans JP", "Hiragino Sans", Meiryo;
-}
-
-:where(.blyrics--line, .blyrics--translated, .blyrics--romanized):lang(ko) {
-	--noto-sans-cjk: "Noto Sans KR", "Malgun Gothic", "Apple SD Gothic Neo";
-}
-
-:where(.blyrics--line, .blyrics--translated, .blyrics--romanized):lang(zh) {
-	--noto-sans-cjk: "Noto Sans SC", "Microsoft YaHei", "PingFang SC";
-}
-
-:where(.blyrics--line, .blyrics--translated, .blyrics--romanized):is(:lang(zh-TW), :lang(zh-Hant)) {
-	--noto-sans-cjk: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC";
-}
-
-:where(.blyrics--line, .blyrics--translated, .blyrics--romanized):is(
-	:lang(zh-HK), :lang(zh-MO), :lang(zh-Hant-HK), :lang(zh-Hant-MO), :lang(yue)
-) {
-	--noto-sans-cjk: "Noto Sans HK", "PingFang HK", "Microsoft JhengHei";
-}
-
-:where(.blyrics--line, .blyrics--translated, .blyrics--romanized):is(:lang(zh-Hans), :lang(yue-Hans)) {
-	--noto-sans-cjk: "Noto Sans SC", "Microsoft YaHei", "PingFang SC";
 }
 
 .blyrics-hidden {
@@ -65,7 +40,7 @@
 	word-break: break-word;
 }
 
-/* In place of the lyrics where the browser cannot draw them (no WebGL2). */
+/* In place of the lyrics where the browser cannot draw them (no WebGPU). */
 .blyrics-renderer-unavailable-hint {
 	color: var(--blyrics-error-color);
 	font-family: var(--blyrics-font-family, var(--blyrics-default-font-family));

@@ -1,14 +1,15 @@
 import {
-  DISABLE_EFFECTS_STYLE_ID,
   DOCK_CLASS,
   DOCK_CONTROL_ORDER_DEFAULT,
   DOCK_DEFAULT_POSITION,
   FULLSCREEN_CONTROLS_DISABLED_ATTR,
   FULLSCREEN_CONTROLS_PINNED_ATTR,
+  FULLSCREEN_IDLE_MS,
   LYRICS_DISABLED_ATTR,
+  RENDERER_PORT,
 } from "@constants";
 import { AppState, refreshCurrentSong, reloadLyrics } from "@core/appState";
-import { compileRicsToStyles, getStorage } from "@core/storage";
+import { getStorage } from "@core/storage";
 import { configureLogging, logContent } from "@core/logger";
 import { syncKaraoke } from "@modules/karaoke/karaokeView";
 import { loadKaraokeSettings } from "@modules/karaoke/settings";
@@ -16,10 +17,11 @@ import { migrateFullscreenControlsPref } from "@modules/settings/fullscreenContr
 import { clearCache as clearTranslationCache } from "@modules/lyrics/translation";
 import { mountDock, mountVotingSegment, reloadAlbumArt, unmountDock, updateDockPosition } from "@modules/ui/dom";
 import { applyGlobalOffsets } from "@modules/ui/lyricsDock/offset";
+import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { isPlayerFullscreened, onFullscreenChange } from "@modules/ui/observer";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
-import { applyCustomStyles, getAndApplyCustomStyles } from "@modules/ui/styleInjector";
+import { applyThemeSource, getAndApplyCustomStyles, setStylizedAnimations } from "@modules/ui/styleInjector";
 
 let hasInitializedMessageListener = false;
 
@@ -62,21 +64,8 @@ export function handleSettings(): void {
   applyFullscreenControlsPref();
 
   onStylizedAnimationsEnabled(
-    () => {
-      document.getElementById(DISABLE_EFFECTS_STYLE_ID)?.remove();
-    },
-    async () => {
-      let styleElem = document.getElementById(DISABLE_EFFECTS_STYLE_ID);
-      if (!styleElem) {
-        styleElem = document.createElement("style");
-        styleElem.id = DISABLE_EFFECTS_STYLE_ID;
-
-        styleElem.textContent = await fetch(chrome.runtime.getURL("css/disablestylizedanimations.css")).then(res =>
-          res.text()
-        );
-        document.head.appendChild(styleElem);
-      }
-    }
+    () => setStylizedAnimations(true),
+    () => setStylizedAnimations(false)
   );
 }
 
@@ -146,53 +135,60 @@ function onAutoHideCursor(
   });
 }
 
-let mouseTimer: number | null = null;
-let cursorEventListener: ((this: Document, ev: MouseEvent) => any) | null = null;
+function trackPointerIdle(show: () => void, hide: (defer: () => void) => void) {
+  let timer: number | null = null;
+  let deadline = 0;
+
+  function check(): void {
+    timer = null;
+    const remaining = deadline - performance.now();
+    if (remaining > 0) timer = window.setTimeout(check, Math.ceil(remaining));
+    else hide(defer);
+  }
+
+  function defer(): void {
+    deadline = performance.now() + FULLSCREEN_IDLE_MS;
+    timer ??= window.setTimeout(check, FULLSCREEN_IDLE_MS);
+  }
+
+  function wake(): void {
+    show();
+    defer();
+  }
+
+  function stop(): void {
+    document.removeEventListener("mousemove", wake);
+    if (timer !== null) window.clearTimeout(timer);
+  }
+
+  document.addEventListener("mousemove", wake);
+  return { wake, stop };
+}
+
+let cursorIdle: ReturnType<typeof trackPointerIdle> | null = null;
 let cursorAutoHideSettingEnabled = false;
 let fullscreenCursorHandlersRegistered = false;
-let cursorVisible = true;
 
 function detachCursorListener(): void {
-  if (mouseTimer) {
-    window.clearTimeout(mouseTimer);
-    mouseTimer = null;
-  }
-  if (cursorEventListener) {
-    document.removeEventListener("mousemove", cursorEventListener);
-    cursorEventListener = null;
-  }
+  cursorIdle?.stop();
+  cursorIdle = null;
   document.getElementById("layout")?.removeAttribute("cursor-hidden");
-  cursorVisible = true;
 }
 
 function attachCursorListener(): void {
-  if (cursorEventListener) return;
-
-  cursorVisible = true;
-  document.getElementById("layout")?.removeAttribute("cursor-hidden");
-
-  function disappearCursor(): void {
-    mouseTimer = null;
-    if (cursorVisible) {
+  if (cursorIdle) return;
+  let visible = false;
+  cursorIdle = trackPointerIdle(
+    () => {
+      if (!visible) document.getElementById("layout")?.removeAttribute("cursor-hidden");
+      visible = true;
+    },
+    () => {
       document.getElementById("layout")?.setAttribute("cursor-hidden", "");
+      visible = false;
     }
-    cursorVisible = false;
-  }
-
-  function handleMouseMove(): void {
-    if (mouseTimer) {
-      window.clearTimeout(mouseTimer);
-    }
-    if (!cursorVisible) {
-      document.getElementById("layout")?.removeAttribute("cursor-hidden");
-      cursorVisible = true;
-    }
-    mouseTimer = window.setTimeout(disappearCursor, 3000);
-  }
-
-  cursorEventListener = handleMouseMove;
-  document.addEventListener("mousemove", handleMouseMove);
-  mouseTimer = window.setTimeout(disappearCursor, 3000);
+  );
+  cursorIdle.wake();
 }
 
 function syncCursorListener(): void {
@@ -227,16 +223,19 @@ export function listenForPopupMessages(): void {
   }
   hasInitializedMessageListener = true;
 
+  chrome.runtime.onConnect.addListener(port => {
+    if (port.name !== RENDERER_PORT) return;
+    const unsubscribe = observeRendererCompatibility(active => port.postMessage(active));
+    port.onDisconnect.addListener(unsubscribe);
+  });
+
   chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
     logContent("Received message:", request.action);
     if (request.action === "applyStyles") {
       logContent("Processing applyStyles, RICS length:", request.ricsSource?.length);
       if (request.ricsSource) {
         logContent("Compiling RICS and applying styles");
-        const compiledCSS = compileRicsToStyles(request.ricsSource);
-        applyCustomStyles(compiledCSS);
-        mainView.relayout();
-        logContent("Styles applied successfully");
+        void applyThemeSource(request.ricsSource).then(() => mainView.relayout());
       } else {
         logContent("Loading styles from storage");
         getAndApplyCustomStyles().then(() => {
@@ -356,14 +355,12 @@ function syncDock(): void {
 
 const DOCK_IDLE_HIDDEN_CLASS = `${DOCK_CLASS}--idle-hidden`;
 
-let dockIdleTimer: number | null = null;
-let dockMouseListener: ((this: Document, ev: MouseEvent) => any) | null = null;
-let wakeDockIdleFn: (() => void) | null = null;
+let dockIdle: ReturnType<typeof trackPointerIdle> | null = null;
 
 // Re-shows the dock and restarts the idle timer, for non-mouse interactions (keyboard
 // offset shortcuts) that should keep the dock visible in fullscreen.
 export function wakeDockIdle(): void {
-  wakeDockIdleFn?.();
+  dockIdle?.wake();
 }
 
 function setDockIdleHidden(hidden: boolean): void {
@@ -373,47 +370,27 @@ function setDockIdleHidden(hidden: boolean): void {
 }
 
 export function hideDockOnIdleInFullscreen(): void {
-  if (dockMouseListener) {
-    document.removeEventListener("mousemove", dockMouseListener);
-    dockMouseListener = null;
-  }
-  if (dockIdleTimer) {
-    window.clearTimeout(dockIdleTimer);
-    dockIdleTimer = null;
-  }
+  dockIdle?.stop();
+  dockIdle = null;
   setDockIdleHidden(false);
-  wakeDockIdleFn = null;
-
   if (!AppState.isControlsDockAutoHideInFullscreenEnabled) return;
 
-  let dockVisible = true;
-
-  function hideDock() {
-    dockIdleTimer = null;
-    if (!dockVisible) return;
-    if (!document.getElementById("layout")?.hasAttribute("player-fullscreened")) return;
-    // Keep it up while the cursor is engaging the dock (clicking without moving the
-    // mouse would otherwise let this idle timer hide the dock mid-interaction).
-    if (document.querySelector(`.${DOCK_CLASS}__inner--expanded`)) {
-      dockIdleTimer = window.setTimeout(hideDock, 3000);
-      return;
+  let visible = true;
+  dockIdle = trackPointerIdle(
+    () => {
+      if (!visible) setDockIdleHidden(false);
+      visible = true;
+    },
+    defer => {
+      if (!document.getElementById("layout")?.hasAttribute("player-fullscreened")) return;
+      if (document.getElementsByClassName(`${DOCK_CLASS}__inner--expanded`)[0]) {
+        defer();
+        return;
+      }
+      setDockIdleHidden(true);
+      visible = false;
     }
-    setDockIdleHidden(true);
-    dockVisible = false;
-  }
-
-  function handleMouseMove() {
-    if (dockIdleTimer) window.clearTimeout(dockIdleTimer);
-    if (!dockVisible) {
-      setDockIdleHidden(false);
-      dockVisible = true;
-    }
-    dockIdleTimer = window.setTimeout(hideDock, 3000);
-  }
-
-  wakeDockIdleFn = handleMouseMove;
-  dockMouseListener = handleMouseMove;
-  document.addEventListener("mousemove", handleMouseMove);
+  );
 }
 
 /**

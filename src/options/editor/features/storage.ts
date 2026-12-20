@@ -1,10 +1,13 @@
+import { editableTheme } from "@core/lyricsTheme/defaults";
 import { decompressString, isCompressed } from "@core/compression";
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, loadChunkedStyles } from "@core/storage";
+import { compatibilityMessage } from "@/options/store/compatibility";
+import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { setActiveStoreTheme } from "@/options/store/themeStoreManager";
 import type { InstalledStoreTheme } from "@/options/store/types";
 import { editorStateManager } from "../core/state";
-import { ricsCompiler } from "./compiler";
+import { compileEditorTheme } from "@/options/editor/features/compiler";
 import { setThemeName, showThemeName, themeSourceToEditorSource } from "./themes";
 import { t } from "@core/i18n";
 import { errorEditor, logEditor, warnEditor } from "@core/logger";
@@ -58,13 +61,8 @@ async function loadCustomCSS(): Promise<string> {
     }
   }
 
-  if (!css) return "";
-
-  if (compressed || isCompressed(css)) {
-    return decompressString(css);
-  }
-
-  return css;
+  if (css && (compressed || isCompressed(css))) css = decompressString(css);
+  return editableTheme(css ?? "");
 }
 
 const SAVE_TOAST_ID = "editor-save";
@@ -103,9 +101,13 @@ export function showSyncError(error: unknown, save: number): void {
 export async function broadcastRICSToTabs(ricsSource: string, strategy: "local" | "sync" | "chunked"): Promise<void> {
   logEditor(`Broadcasting RICS to tabs, source length: ${ricsSource.length}, strategy: ${strategy}`);
 
-  if (!ricsCompiler.isValidRics(ricsSource)) {
-    const state = ricsCompiler.getLastCompilationState();
-    warnEditor("RICS validation failed, broadcasting anyway:", state?.errors);
+  const { errors, lyrics } = await compileEditorTheme(ricsSource);
+  if (errors.length) {
+    if (lyrics) {
+      warnEditor("Keeping the last valid lyrics theme", errors);
+      return;
+    }
+    warnEditor("RICS validation failed, broadcasting anyway:", errors);
   }
 
   try {
@@ -126,16 +128,12 @@ export async function broadcastRICSToTabs(ricsSource: string, strategy: "local" 
   }
 }
 
-interface ApplyStoreThemeOptions {
-  themeId: string;
-  css: string;
-  title: string;
-  creators: string[];
-  source?: "marketplace" | "url";
-}
-
-export async function applyStoreThemeComplete(options: ApplyStoreThemeOptions): Promise<boolean> {
-  const { themeId, css, title, creators, source } = options;
+export async function applyStoreThemeComplete(theme: InstalledStoreTheme): Promise<boolean> {
+  if (!isThemeCompatible(theme)) {
+    toast.error(compatibilityMessage(theme.minVersion));
+    return false;
+  }
+  const { id: themeId, css, title, creators, source } = theme;
   const themeContent = buildStoreThemeContent(title, creators, css);
 
   try {
@@ -276,7 +274,7 @@ class StorageManager {
     if ((await getAppliedStoreThemeId()) !== themeId) return;
 
     const newTheme = change.newValue;
-    if (!newTheme?.css || !newTheme?.title) return;
+    if (!newTheme?.css || !newTheme?.title || !isThemeCompatible(newTheme)) return;
 
     if (change.oldValue?.version === newTheme.version && change.oldValue?.css === newTheme.css) {
       logEditor("Store theme unchanged, skipping");

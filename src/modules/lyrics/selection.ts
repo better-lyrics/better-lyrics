@@ -16,6 +16,7 @@ interface SelectionOptions<K, R> {
   /** Providers best first. */
   order: readonly K[];
   display: (key: K, result: R) => void;
+  isVisible?: (key: K, result: R) => boolean;
   /** What was shown was withdrawn and every provider has answered without anything to replace it. */
   displayNone?: () => void;
   quietMs?: number;
@@ -25,6 +26,7 @@ interface SelectionOptions<K, R> {
 
 export interface Selection<K, R> {
   report: (key: K, verdict: Verdict<R>) => void;
+  refreshVisibility: () => void;
   /** The provider on screen, if any. */
   readonly displayedKey: K | null;
   dispose: () => void;
@@ -41,7 +43,12 @@ export function createSelection<K, R>(options: SelectionOptions<K, R>): Selectio
   let timer: unknown = null;
   let disposed = false;
 
-  const verdictOf = (key: K): Verdict<R> => verdicts.get(key) ?? { kind: "pending" };
+  const verdictOf = (key: K): Verdict<R> => {
+    const verdict = verdicts.get(key) ?? { kind: "pending" };
+    if (verdict.kind === "displayable" && options.isVisible?.(key, verdict.result) === false)
+      return { kind: "rejected" };
+    return verdict;
+  };
 
   /** The best displayable provider, and whether nothing ranked above it is still pending. */
   function best(): { key: K; result: R; settled: boolean } | null {
@@ -90,6 +97,7 @@ export function createSelection<K, R>(options: SelectionOptions<K, R>): Selectio
   }
 
   return {
+    refreshVisibility: evaluate,
     report(key, verdict) {
       verdicts.set(key, verdict);
       evaluate();

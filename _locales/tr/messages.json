@@ -113,33 +113,17 @@
     "message": "Stilize animasyonları göster",
     "description": "Show stylized animations setting label"
   },
-  "options_display_letterWave": {
-    "message": "Harf dalgalanması",
-    "description": "Label for the per-letter wave lyric animation toggle"
-  },
   "options_display_fullscreenControlsTooltipStates": {
     "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
     "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
   },
-  "options_display_letterWaveOff": {
+  "options_display_fullscreenControlsOff": {
     "message": "Kapalı",
-    "description": "Spoken value of the letter wave three-way switch when the effect is off"
+    "description": "Spoken value of the fullscreen controls switch when it is off"
   },
-  "options_display_letterWaveOn": {
+  "options_display_fullscreenControlsOn": {
     "message": "Açık",
-    "description": "Spoken value of the letter wave three-way switch when the effect is always on"
-  },
-  "options_display_letterWaveBadge": {
-    "message": "Deneysel",
-    "description": "Badge shown next to the letter wave setting marking it as experimental"
-  },
-  "options_display_letterWaveTooltip": {
-    "message": "Şarkı sözleri her harfte hafif bir yuvarlanma hareketi ile daha canlı hissettirir. Cihazınızda şarkı sözleri dalgalanıyorsa bu özelliği kapatın.",
-    "description": "Tooltip explaining the letter wave animation and its performance impact"
-  },
-  "options_display_letterWaveTooltipStates": {
-    "message": "Bir tema aksini yapana kadar otomatik kapalı kalır. Açık ve Kapalı herhangi bir temayı geçersiz kılar.",
-    "description": "Appended to the letter wave tooltip, explaining the three switch states"
+    "description": "Spoken value of the fullscreen controls switch when it is always on"
   },
   "options_display_passiveScroll": {
     "message": "Asenkron sözleri otomatik kaydır",

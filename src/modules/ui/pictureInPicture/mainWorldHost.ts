@@ -65,10 +65,7 @@ function createController(): PictureInPictureController<Window> {
     karaokeEnabled: () => resources?.karaokeEnabled,
     windowLayout: () => resources?.windowLayout,
     windowTitle: () => resources?.strings.picture_in_picture_open ?? "",
-    stylesheetUrls: () => ({
-      lyrics: resources?.lyricsStylesheetUrl ?? "",
-      fonts: resources?.fontUrls ?? [],
-    }),
+    lyricsStylesheetUrl: () => resources?.lyricsStylesheetUrl ?? "",
     // The page world cannot fetch an extension resource the way a content script can, so the
     // stylesheet travels as a URL and is linked rather than inlined.
     loadStylesheet: () => Promise.resolve(resources?.pipStylesheetUrl ?? ""),
@@ -142,7 +139,7 @@ export function startPictureInPicturePageHost(): () => void {
 
   const unsubscribeInit = onInit(payload => {
     resources = payload;
-    provideRendererWasm(payload.rendererWasm);
+    provideRendererWasm(payload.rendererWasm, payload.lyricsStylesheetUrl);
     pageLog = createLogSink(LOG_PREFIX, payload.logsEnabled);
     if (!controller) {
       controller = createController();

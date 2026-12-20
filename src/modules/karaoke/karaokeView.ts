@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import { AppState } from "@core/appState";
 import { t } from "@core/i18n";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
@@ -5,7 +6,7 @@ import { type LogSink, logCore } from "@core/logger";
 import { type ObserverHandle, observeResize } from "@modules/ui/layout/layoutWidth";
 import type { LyricDecorations } from "@modules/lyrics/injectLyrics";
 import { currentViewLyrics } from "@modules/lyrics/viewLyrics";
-import { currentTickOptions, lyricsElementAdded } from "@modules/ui/mainLyricsView";
+import { currentPlayback, currentTickOptions, lyricsElementAdded, tickMainView } from "@modules/ui/mainLyricsView";
 import { getPlayerBar, isAdPlaying } from "@modules/ui/playerControls/playerBarControls";
 import type { KaraokeOverlayBar } from "@modules/karaoke/overlay";
 import { createKaraokeStage, type KaraokeStage } from "@modules/karaoke/stage";
@@ -116,8 +117,8 @@ function publishKaraokeLyrics(): void {
 // -- Ticking --------------------------
 
 // Ticks before the side panel: on the shared clock only the first view to tick sees a seek as a jump.
-export function tickKaraoke(timeS: number, wallTime: number, isPlaying: boolean): void {
-  stage.tick(timeS, currentTickOptions(wallTime, isPlaying));
+export function tickKaraoke(playback = currentPlayback()): number {
+  return playback ? stage.tick(playback.timeS, playback.options) : Infinity;
 }
 
 function retickKaraoke(): void {
@@ -160,11 +161,15 @@ export function syncKaraoke(): void {
   // Each view was off the screen while the other one showed, so neither kept its measurements.
   if (active !== wasActive) {
     wasActive = active;
-    if (active) relayoutKaraoke();
+    if (active) {
+      tickKaraoke();
+      relayoutKaraoke();
+    }
   }
   const layout = isKaraokeLayout();
   if (layout !== wasLayout) {
     wasLayout = layout;
+    tickMainView();
     if (!layout) {
       lyricsElementAdded();
       refitPlayerPanel();
@@ -172,8 +177,8 @@ export function syncKaraoke(): void {
   }
 }
 
-export function applyKaraokeTheme(css: string): void {
-  stage.setTheme(css);
+export function applyKaraokeTheme(theme: PlaybackTheme): void {
+  stage.setTheme(theme);
 }
 
 export function disposeKaraoke(): void {

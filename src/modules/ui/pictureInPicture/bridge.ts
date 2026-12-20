@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import type { LyricDecorations, SyncType } from "@modules/lyrics/injectLyrics";
 import type { LyricContributor } from "@modules/lyrics/providers/shared";
 import type { Lyric } from "@braccato/core";
@@ -14,7 +15,6 @@ export interface PictureInPictureInitPayload {
   readonly strings: Record<string, string>;
   readonly lyricsStylesheetUrl: string;
   readonly pipStylesheetUrl: string;
-  readonly fontUrls: readonly string[];
   readonly enabled: boolean;
   readonly autoRestoreEnabled: boolean;
   readonly artworkTransition: string;
@@ -34,6 +34,7 @@ export type PictureInPictureSignal =
   | { readonly type: "opened" }
   | { readonly type: "closed" }
   | { readonly type: "reset-scroll" }
+  | { readonly type: "want-font"; readonly id: string }
   | { readonly type: "want-metadata"; readonly requestId: number; readonly videoId: string };
 
 interface PictureInPictureMetadataPayload {
@@ -45,6 +46,7 @@ interface PictureInPictureMetadataPayload {
  * Everything the floating window needs to build and animate its own lyrics.
  */
 export interface PictureInPictureLyricsPayload {
+  readonly theme: PlaybackTheme;
   /**
    * Null when there are no lyrics to show, which is the loader case.
    */
@@ -122,3 +124,22 @@ export const onLyrics = (handler: (payload: PictureInPictureLyricsPayload) => vo
 export const sendLyricsSynced = (payload: PictureInPictureLyricsSynced): void => send(PIP_LYRICS_SYNCED_EVENT, payload);
 export const onLyricsSynced = (handler: (payload: PictureInPictureLyricsSynced) => void): (() => void) =>
   subscribe(PIP_LYRICS_SYNCED_EVENT, handler);
+
+const PIP_FONT_EVENT = "blyrics-pip-font";
+
+export function sendFont(id: string, data: string | null) {
+  send(PIP_FONT_EVENT + id, data);
+}
+
+export function requestPageFont(id: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const finish = (data: string | null) => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(data);
+    };
+    const timer = setTimeout(() => finish(null), 35000);
+    const unsubscribe = subscribe(PIP_FONT_EVENT + id, finish);
+    sendSignal({ type: "want-font", id });
+  });
+}

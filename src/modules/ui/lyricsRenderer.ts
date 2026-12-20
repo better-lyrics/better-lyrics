@@ -1,3 +1,4 @@
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import {
   canvasFor,
   createLyricsRenderer,
@@ -14,7 +15,15 @@ import {
   resumeAllAutoscroll as resumeRendererAutoscroll,
   snapshotCanvas,
 } from "@braccato/core";
-import { parseThemeConfig, setThemeSettings } from "@braccato/core/themeSettings";
+import {
+  fullscreen,
+  matchedViewport,
+  viewportQueries,
+  resolveSettings,
+  sourceSync,
+  type ThemeState,
+} from "@core/lyricsTheme/state";
+import { setThemeSettings } from "@braccato/core/themeSettings";
 import {
   ERROR_CLASS,
   LYRICS_CLASS,
@@ -25,40 +34,37 @@ import {
 } from "@constants";
 import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
+import { requestPageFont } from "@modules/ui/pictureInPicture/bridge";
+import { decodeBase64 } from "@modules/ui/lyricFont";
+import { rendererFonts } from "@modules/ui/rendererWasm";
 import { logCore } from "@core/logger";
 
 // -- Loading the renderer --------------------------
 
 let wasmDataUrl: string | null = null;
 let loadFailed = false;
+let fontBase: string | undefined;
 
-/**
- * Hands the renderer its WebAssembly as the data URL the build inlines. Only the contexts that hand
- * it over can draw lyrics: the content script and the options page import it (webglRendererWasm.ts),
- * and the page world, which draws Firefox's Picture-in-Picture, is sent it over the bridge, so no
- * bundle but theirs carries the bytes. It compiles synchronously: the module is small enough for the
- * main thread, and lyrics never wait on it.
- */
-export function provideRendererWasm(dataUrl: string): void {
+export function provideRendererWasm(dataUrl: string, stylesheetUrl: string): void {
+  if (!fontBase && /^(chrome|moz)-extension:\/\//.test(stylesheetUrl))
+    fontBase = new URL("/fonts/", stylesheetUrl).href;
   wasmDataUrl ??= dataUrl;
   ensureLoaded();
-}
-
-function decodeDataUrl(dataUrl: string): Uint8Array {
-  const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
 }
 
 function ensureLoaded(): boolean {
   if (isLoaded()) return true;
   if (wasmDataUrl === null || loadFailed) return false;
   try {
-    loadSync(decodeDataUrl(wasmDataUrl));
+    const initialize: (bytes: Uint8Array, fonts?: ReturnType<typeof rendererFonts>, webglModule?: string) => void =
+      loadSync;
+    initialize(
+      decodeBase64(wasmDataUrl.slice(wasmDataUrl.indexOf(",") + 1)),
+      fontBase ? rendererFonts(fontBase, async id => decodeBase64(await requestPageFont(id))) : undefined,
+      fontBase && new URL("/wasm/braccato_gl.js", fontBase).href
+    );
     return true;
   } catch (error) {
-    // A policy that forbids WebAssembly.
     loadFailed = true;
     logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
     return false;
@@ -66,19 +72,6 @@ function ensureLoaded(): boolean {
 }
 
 // -- Browsers it cannot draw in --------------------------
-
-const webgl2InDocument = new WeakMap<Document, boolean>();
-
-function hasWebgl2(doc: Document): boolean {
-  let has = webgl2InDocument.get(doc);
-  if (has === undefined) {
-    const context = doc.createElement("canvas").getContext("webgl2");
-    has = context !== null;
-    context?.getExtension("WEBGL_lose_context")?.loseContext();
-    webgl2InDocument.set(doc, has);
-  }
-  return has;
-}
 
 function hardwareAccelerationHint(): string {
   switch (getBrowserVendor()) {
@@ -91,17 +84,19 @@ function hardwareAccelerationHint(): string {
   }
 }
 
-/**
- * What a view shows where the renderer cannot draw: without WebGL2, which in practice means
- * hardware acceleration is off. Drawing lyrics without it is not supported, so the view says how to
- * turn it on and shows nothing else.
- */
-function createUnavailableView(doc: Document, defaultMount?: HTMLElement): LyricsRenderer {
+type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
+
+function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
+  function clear() {
+    container?.remove();
+    container = null;
+  }
   return {
     setLyrics(_lyrics, lyricsOptions) {
-      const mount = lyricsOptions?.mount ?? defaultMount;
+      mount = lyricsOptions?.mount ?? mount;
       if (!mount) return;
+      container?.remove();
       container = doc.createElement("div");
       container.className = LYRICS_CLASS;
       const message = doc.createElement("div");
@@ -117,17 +112,9 @@ function createUnavailableView(doc: Document, defaultMount?: HTMLElement): Lyric
     setTheme: () => false,
     tick: () => "ok",
     relayout() {},
-    clear() {
-      container?.remove();
-      container = null;
-    },
-    destroy() {
-      container?.remove();
-      container = null;
-    },
+    clear,
+    destroy: clear,
     noteUserScroll() {},
-    noteVisibilityChange() {},
-    resumeAutoscroll() {},
     clearOnScreenLyrics: () => false,
     scheduleLyricPositionUpdate() {},
     retickFromPlaybackClock: () => "ok",
@@ -140,64 +127,249 @@ function createUnavailableView(doc: Document, defaultMount?: HTMLElement): Lyric
   };
 }
 
+const webglViews = new Set<View>();
+const compatibilityListeners = new Set<(active: boolean) => void>();
+
+export function observeRendererCompatibility(listener: (active: boolean) => void) {
+  compatibilityListeners.add(listener);
+  listener(webglViews.size > 0);
+  return () => compatibilityListeners.delete(listener);
+}
+
+function updateCompatibility(view: View, enabled: boolean) {
+  const previous = webglViews.size > 0;
+  if (enabled) webglViews.add(view);
+  else webglViews.delete(view);
+  const current = webglViews.size > 0;
+  if (previous !== current) {
+    for (const listener of compatibilityListeners) listener(current);
+  }
+}
+
+const fullscreenViews = new Set<() => void>();
+
+export function refreshThemeFullscreen() {
+  for (const update of fullscreenViews) update();
+}
+
 // -- The view --------------------------
 
-/**
- * A lyrics view drawn by braccato's renderer, or, where the browser has no WebGL2, one that says how
- * to turn hardware acceleration on.
- *
- * The renderer's `lines` are records over its own song: they carry what this extension reads and
- * writes (`lyricElement`, `time`, `duration`, `parts`), which is why they are handed out as
- * `LineData`.
- */
-export function createLyricsView(options: LyricsRendererOptions): LyricsRenderer {
-  let active: LyricsRenderer | null = null;
-  let themeCss: string | null = null;
+interface ViewOptions extends LyricsRendererOptions {
+  pip?: boolean;
+  stageScale?: () => number;
+  creditsLabel?: string;
+}
 
-  function current(): LyricsRenderer {
+export function createLyricsView(
+  options: ViewOptions
+): Omit<View, "setTheme"> & { applyProgram(theme: PlaybackTheme): boolean } {
+  let active: View | null = null;
+  let theme: PlaybackTheme | undefined;
+  let applied = "";
+  let scoped = false;
+  let scopesPlayback = false;
+  let scopesSync = false;
+  let scopesFullscreen = false;
+  let queries = new Map<string, MediaQueryList>();
+  const state: ThemeState = { sync: "none", playing: false, fullscreen: false };
+
+  function updateSettings(): boolean {
+    if (!theme) return false;
+    const stage = options.layout === "stage";
+    const mode: "pip-stage" | "pip" | "stage" | "scroll" = options.pip
+      ? stage
+        ? "pip-stage"
+        : "pip"
+      : stage
+        ? "stage"
+        : "scroll";
+    const scale = options.stageScale?.() ?? 1;
+    const key = [
+      scopesSync && state.sync,
+      scopesPlayback && state.playing,
+      state.fullscreen,
+      scale,
+      state.viewport?.join(" "),
+    ].join("/");
+    if (applied === key) return false;
+    if (active) {
+      const inputData = {
+        rules: theme.rules,
+        viewport: state.viewport ?? [],
+        values: options.creditsLabel
+          ? { "--blyrics-credits-label": options.creditsLabel }
+          : ({} as Record<string, string>),
+        sync: state.sync,
+        playing: state.playing,
+        host: { mode, root: 10, fullscreen: state.fullscreen, stage_scale: scale, stylized: theme.stylized ?? true },
+      } as const;
+      const apply: (css: string, input: typeof inputData) => boolean = active.setTheme.bind(active);
+      apply(theme.css, inputData);
+      applied = key;
+    }
+    return setThemeSettings(resolveSettings(theme.rules, state));
+  }
+
+  function refreshViewport() {
+    state.viewport = matchedViewport(queries);
+    updateAttributes();
+    updateSettings();
+  }
+
+  function clearQueries() {
+    for (const query of queries.values()) query.removeEventListener("change", refreshViewport);
+    queries.clear();
+  }
+
+  function applyProgram(next: PlaybackTheme) {
+    clearQueries();
+    queries = viewportQueries(next.rules, options.window);
+    for (const query of queries.values()) query.addEventListener("change", refreshViewport);
+    state.viewport = matchedViewport(queries);
+    theme = next;
+    applied = "";
+    const terms = new Set(next.rules.flatMap(rule => rule.conditions));
+    scopesPlayback = terms.has("playing") || terms.has("paused");
+    scopesSync = terms.has("richsync") || terms.has("synced") || terms.has("none");
+    scopesFullscreen = terms.has("fullscreen") || terms.has("windowed");
+    scoped = terms.size > 0;
+    state.fullscreen = fullscreen(options.document);
+    fullscreenViews.add(refreshFullscreen);
+    updateAttributes();
+    return updateSettings();
+  }
+
+  function clearAttributes() {
+    if (!mount) return;
+    delete mount.dataset.lyricsSourceSync;
+    delete mount.dataset.lyricsPlaying;
+    delete mount.dataset.lyricsFullscreen;
+    delete mount.dataset.lyricsStage;
+    delete mount.dataset.lyricsViewport;
+  }
+
+  function updateAttributes() {
+    if (!mount || !active?.container) return;
+    mount.toggleAttribute("data-lyrics-playing", scopesPlayback && state.playing);
+    mount.toggleAttribute("data-lyrics-fullscreen", scopesFullscreen && state.fullscreen);
+    mount.toggleAttribute("data-lyrics-stage", options.layout === "stage");
+    if (state.viewport?.length) mount.dataset.lyricsViewport = state.viewport.join(" ");
+    else delete mount.dataset.lyricsViewport;
+    if (!scopesSync) delete mount.dataset.lyricsSourceSync;
+    else if (mount.dataset.lyricsSourceSync !== state.sync) mount.dataset.lyricsSourceSync = state.sync;
+  }
+
+  function playback(playing: boolean) {
+    if (state.playing === playing) return;
+    state.playing = playing;
+    if (scoped) updateSettings();
+    if (scopesPlayback) {
+      updateAttributes();
+      active?.relayout();
+    }
+  }
+
+  function refreshFullscreen() {
+    const next = fullscreen(options.document);
+    if (next === state.fullscreen) return;
+    state.fullscreen = next;
+    updateAttributes();
+    updateSettings();
+    active?.relayout();
+  }
+
+  function current(): View {
     if (active !== null) return active;
-    if (ensureLoaded() && hasWebgl2(options.document)) {
+    if (ensureLoaded()) {
       active = createLyricsRenderer(options);
     } else {
       logCore(RENDERER_UNAVAILABLE_LOG);
       active = createUnavailableView(options.document, options.mount);
     }
-    if (themeCss !== null) active.setTheme(themeCss);
+    updateSettings();
     return active;
+  }
+
+  let mount = options.mount;
+
+  function onBackend() {
+    if (!active) return;
+    const renderer = active.renderer;
+    updateCompatibility(active, !!renderer && "backend" in renderer && renderer.backend === "webgl2");
+  }
+
+  function detachRenderer() {
+    mount?.removeEventListener("braccato:error", onRendererError);
+    mount?.removeEventListener("braccato:backend", onBackend);
+  }
+
+  function onRendererError(event: Event) {
+    const detail = (event as CustomEvent).detail;
+    if (event.target !== mount || detail?.phase !== "gpu") return;
+    const failed = active?.renderer;
+    const failedMount = mount;
+    queueMicrotask(() => {
+      if (!failed || active?.renderer !== failed || failedMount !== mount) return;
+      logCore(RENDERER_UNAVAILABLE_LOG, detail.error);
+      const attached = active.container !== null;
+      detachRenderer();
+      updateCompatibility(active, false);
+      active.destroy();
+      active = createUnavailableView(options.document, mount);
+      if (attached) active.setLyrics([]);
+    });
   }
 
   return {
     setLyrics(lyrics, lyricsOptions) {
-      try {
-        current().setLyrics(lyrics, lyricsOptions);
-      } catch (error) {
-        // The renderer could not make its context after all; anything else is a bug.
-        if (!String(error).toLowerCase().includes("webgl2")) throw error;
-        logCore(RENDERER_UNAVAILABLE_LOG, error);
-        active?.destroy();
-        active = createUnavailableView(options.document, options.mount);
-        active.setLyrics(lyrics, lyricsOptions);
+      state.sync = sourceSync(lyrics);
+      if (scoped) state.fullscreen = fullscreen(options.document);
+      if (scoped) updateSettings();
+      const view = current();
+      const next = lyricsOptions?.mount ?? mount;
+      if (mount !== next) {
+        clearAttributes();
+        detachRenderer();
       }
+      mount = next;
+      view.setLyrics(lyrics, lyricsOptions);
+      if (view.renderer) {
+        mount?.addEventListener("braccato:error", onRendererError);
+        mount?.addEventListener("braccato:backend", onBackend);
+      }
+      updateAttributes();
     },
-    setTheme(css) {
-      themeCss = css;
-      // The settings registry is this extension's, and the renderer reads its own copy of the
-      // comments, so it is filled here.
-      const settingsChanged = setThemeSettings(parseThemeConfig(css));
-      const rendererChanged = active?.setTheme(css) ?? false;
-      return settingsChanged || rendererChanged;
-    },
+    applyProgram,
     setLanguage: language => active?.setLanguage(language),
-    tick: (currentTimeS, tickOptions) => active?.tick(currentTimeS, tickOptions) ?? "lyrics-missing",
-    relayout: measureLines => active?.relayout(measureLines),
-    clear: () => active?.clear(),
-    destroy: () => active?.destroy(),
+    tick(currentTimeS, tickOptions) {
+      playback(tickOptions.isPlaying);
+      return active?.tick(currentTimeS, tickOptions) ?? "lyrics-missing";
+    },
+    relayout: measureLines => {
+      if (options.stageScale) updateSettings();
+      active?.relayout(measureLines);
+    },
+    clear() {
+      state.sync = "none";
+      clearAttributes();
+      active?.clear();
+    },
+    destroy() {
+      clearQueries();
+      fullscreenViews.delete(refreshFullscreen);
+      clearAttributes();
+      detachRenderer();
+      if (active) updateCompatibility(active, false);
+      active?.destroy();
+    },
     noteUserScroll: () => active?.noteUserScroll(),
-    noteVisibilityChange: () => active?.noteVisibilityChange(),
-    resumeAutoscroll: () => active?.resumeAutoscroll(),
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
-    retickFromPlaybackClock: buildOptions => active?.retickFromPlaybackClock(buildOptions) ?? "lyrics-missing",
+    retickFromPlaybackClock: buildOptions =>
+      active?.retickFromPlaybackClock((time, playing) => {
+        playback(playing);
+        return buildOptions(time, playing);
+      }) ?? "lyrics-missing",
     get container() {
       return active?.container ?? null;
     },
@@ -250,7 +422,7 @@ export function rendererCanvas(container: HTMLElement): HTMLCanvasElement | null
 
 /**
  * Copies what the views inside `source` show onto the matching canvases of `clone`, a deep clone of
- * it: a WebGL canvas clones blank.
+ * it: a WebGPU canvas clones blank.
  */
 export function copyRendererCanvases(source: HTMLElement, clone: HTMLElement): void {
   if (!isLoaded()) return;

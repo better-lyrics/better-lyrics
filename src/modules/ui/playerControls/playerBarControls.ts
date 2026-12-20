@@ -1,4 +1,10 @@
-import { AD_PLAYING_ATTR, PLAYER_BAR_SELECTOR, PLAYER_CONTROL_EVENT, SEEK_EVENT, SET_VOLUME_EVENT } from "@constants";
+import {
+  AD_PLAYER_BAR_SELECTOR,
+  PLAYER_BAR_SELECTOR,
+  PLAYER_CONTROL_EVENT,
+  SEEK_EVENT,
+  SET_VOLUME_EVENT,
+} from "@constants";
 import { observeResize } from "@modules/ui/layout/layoutWidth";
 import { clampVolume } from "@modules/ui/playerControls/volumeLevel";
 
@@ -133,8 +139,13 @@ export function getPlayerBar(doc: Document): HTMLElement | null {
   return doc.querySelector<HTMLElement>(PLAYER_BAR_SELECTOR);
 }
 
+export function isPrimaryPlayerAdPlaying(doc: Document): boolean {
+  const bar = doc.querySelector(AD_PLAYER_BAR_SELECTOR);
+  return bar !== null && bar === doc.getElementsByTagName(bar.localName)[0];
+}
+
 export function isAdPlaying(doc: Document): boolean {
-  return doc.querySelector(`${PLAYER_BAR_SELECTOR}[${AD_PLAYING_ATTR}]`) !== null;
+  return doc.querySelector(AD_PLAYER_BAR_SELECTOR) !== null;
 }
 
 // -- Volume --------------------------
@@ -167,11 +178,35 @@ export function toggleMute(doc: Document): void {
   doc.querySelector<HTMLElement>(MUTE_BUTTON)?.click();
 }
 
-export function observeVolume(doc: Document, onChange: () => void): () => void {
+function containsElement(nodes: NodeList): boolean {
+  for (const node of nodes) {
+    if (node.nodeType === Node.ELEMENT_NODE) return true;
+  }
+  return false;
+}
+
+export function observeVolume(doc: Document, onChange: (labelsChanged: boolean) => void): () => void {
   const playerBar = getPlayerBar(doc);
   if (!playerBar) return () => {};
-  const observer = new MutationObserver(onChange);
-  observer.observe(playerBar, { subtree: true, childList: true, attributes: true, attributeFilter: ["value"] });
+  const controls = `${VOLUME_SLIDER}, ${MUTE_BUTTON}`;
+  const observer = new MutationObserver(records => {
+    let valueChanged = false;
+    for (const record of records) {
+      if (record.type === "childList") {
+        if (!containsElement(record.addedNodes) && !containsElement(record.removedNodes)) continue;
+      } else {
+        if (!(record.target as Element).matches(controls)) continue;
+        if (record.attributeName === "value") {
+          valueChanged = true;
+          continue;
+        }
+      }
+      onChange(true);
+      return;
+    }
+    if (valueChanged) onChange(false);
+  });
+  observer.observe(playerBar, { subtree: true, childList: true, attributeFilter: ["value", "aria-label"] });
   return () => observer.disconnect();
 }
 

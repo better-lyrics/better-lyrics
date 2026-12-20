@@ -1,5 +1,5 @@
 import { strict as assert } from "node:assert";
-import { isTitleCardVisible } from "@modules/karaoke/titleCard";
+import { isTitleCardVisible, nextTitleCardDelay } from "@modules/karaoke/titleCard";
 
 const at = (firstSungLineStartS: number, timeS: number, introNote = false) =>
   isTitleCardVisible({ firstSungLineStartS, introNote, timeS });
@@ -16,5 +16,13 @@ assert.equal(at(28, 13.9, true), true, "with an intro note, shows through the fi
 assert.equal(at(28, 14, true), false, "with an intro note, hands the second half to the note");
 assert.equal(at(28, 20, false), true, "without an intro note, holds until the clear");
 assert.equal(at(5, 2.4, true), true, "a minimum intro with a note keeps its first half");
+
+const intro = { firstSungLineStartS: 12, timeS: 0, introNote: false };
+assert.equal(nextTitleCardDelay(intro, 2), 250);
+assert.equal(nextTitleCardDelay({ ...intro, timeS: 0.5 }, 1), 9000);
+assert.equal(nextTitleCardDelay({ ...intro, timeS: 5, introNote: true }, 0.5), 2000);
+assert.equal(nextTitleCardDelay({ ...intro, timeS: 9.5 }, 1), Infinity);
+assert.equal(nextTitleCardDelay({ ...intro, firstSungLineStartS: 4 }, 1), Infinity);
+assert.equal(nextTitleCardDelay(intro, 0), Infinity);
 
 console.log("karaoke title card self-check passed");

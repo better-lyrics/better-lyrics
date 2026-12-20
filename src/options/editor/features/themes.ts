@@ -1,17 +1,19 @@
+import { NATIVE_LAYOUT_VERSION } from "@/options/store/nativeLayout";
+import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { t } from "@core/i18n";
 import { getSyncStorage } from "@core/storage";
 import { formatCreators, saveCustomCss } from "@core/customCss";
 import { getTransientStorage, setTransientStorage, STORE_THEME_PREFIX } from "@core/storage";
 import {
-  getInstalledStoreThemes,
+  getCompatibleInstalledThemes,
   getInstalledTheme,
-  installSymlinkedThemeFromMarketplace,
-} from "../../store/themeStoreManager";
+  installMarketplaceTheme,
+} from "@/options/store/themeStoreManager";
 import { fetchAllStats } from "../../store/themeStoreApi";
-import { fetchStoreThemesByIds } from "../../store/themeStoreService";
+import { fetchTopThemes } from "@/options/store/themeStoreService";
 import type { AllThemeStats, ThemeSource, ThemeStats } from "../../store/types";
-import type { Theme } from "../../themes";
-import THEMES, {
+import {
+  defaultTheme,
   deleteCustomTheme,
   getCustomThemes,
   renameCustomTheme,
@@ -75,7 +77,7 @@ async function preloadImage(url: string): Promise<void> {
 }
 
 export async function preloadInstalledThemeImages(): Promise<void> {
-  const themes = await getInstalledStoreThemes();
+  const themes = await getCompatibleInstalledThemes();
   for (const theme of themes) {
     const url = theme.imageUrls?.[0] ?? theme.coverUrl;
     if (url) preloadImage(url);
@@ -233,7 +235,7 @@ class ThemeManager {
       if (isCustom) {
         await this.applyCustomTheme(index);
       } else {
-        await this.applyBuiltInTheme(index);
+        await this.applyBuiltInTheme();
       }
     } catch (error) {
       errorEditor("Failed to apply theme:", error);
@@ -270,55 +272,10 @@ class ThemeManager {
     });
   }
 
-  private async applyBuiltInTheme(index: number): Promise<void> {
-    const selectedTheme = THEMES[index];
-
-    if (!selectedTheme) {
-      throw new Error(`Built-in theme at index ${index} not found`);
-    }
-
-    if (selectedTheme.storeId) {
-      return this.applySymlinkedTheme(selectedTheme as Theme & { storeId: string });
-    }
-
-    await this.applyBundledFallback(selectedTheme);
-  }
-
-  private async applySymlinkedTheme(theme: Theme & { storeId: string }): Promise<void> {
-    logEditor(`Applying symlinked theme: ${theme.name} → ${theme.storeId}`);
-
-    let installed = await installSymlinkedThemeFromMarketplace(theme.storeId);
-
-    if (!installed) {
-      installed = await getInstalledTheme(theme.storeId);
-    }
-
-    if (installed) {
-      const success = await applyStoreThemeComplete({
-        themeId: installed.id,
-        css: installed.css,
-        title: installed.title || theme.name,
-        creators: installed.creators || [],
-        source: "marketplace",
-      });
-
-      if (success) {
-        toast.success(t("symlink_applied", theme.name));
-        return;
-      }
-    }
-
-    warnEditor(`Marketplace install failed for ${theme.storeId}`);
-    toast.error(t("symlink_installFailed"));
-  }
-
-  private async applyBundledFallback(selectedTheme: Theme): Promise<void> {
-    logEditor(`Using bundled fallback for: ${selectedTheme.name}`);
-
+  private async applyBuiltInTheme(): Promise<void> {
+    const selectedTheme = defaultTheme;
     const response = await fetch(chrome.runtime.getURL(`css/themes/${selectedTheme.path}`));
-    const css = await response.text();
-
-    const themeContent = `/* ${selectedTheme.name}, a theme for BetterLyrics by ${selectedTheme.author} ${selectedTheme.link && `(${selectedTheme.link})`} */\n\n${css}\n`;
+    const themeContent = await response.text();
 
     await editorStateManager.queueOperation("theme", async () => {
       logEditor(`Setting built-in theme: ${selectedTheme.name}`);
@@ -600,8 +557,8 @@ export async function updateThemeSelectorButton(): Promise<void> {
         bgUrl = installedTheme.imageUrls?.[0] ?? installedTheme.coverUrl ?? "";
       }
     } else {
-      const builtIn = THEMES.find(theme => theme.name === storedThemeName);
-      authorText = builtIn ? t("theme_author_prefix", builtIn.author) : t("theme_author_you");
+      authorText =
+        storedThemeName === defaultTheme.name ? t("theme_author_prefix", defaultTheme.author) : t("theme_author_you");
     }
   }
 
@@ -629,16 +586,14 @@ export async function updateThemeSelectorButton(): Promise<void> {
 
 // -- Featured ranking --------------------------
 const FEATURED_COUNT = 3;
-const FEATURED_CANDIDATE_COUNT = FEATURED_COUNT + 3;
 const BAYESIAN_CONFIDENCE = 10;
 const DEFAULT_GLOBAL_RATING = 4.5;
-const FEATURED_CACHE_KEY = "blyrics_featured_themes";
+const FEATURED_CACHE_KEY = `blyrics_featured_themes:${NATIVE_LAYOUT_VERSION}:${chrome.runtime.getManifest().version}`;
 const FEATURED_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 type FeaturedTheme = { id: string; title: string; creators: string[] };
 
-let featuredThemesCache: FeaturedTheme[] | null = null;
-let featuredThemesPromise: Promise<FeaturedTheme[]> | null = null;
+let featuredThemesPromise: Promise<FeaturedTheme[] | null> | null = null;
 
 function rankThemeIdsByBayesian(stats: AllThemeStats): string[] {
   const entries = Object.entries(stats);
@@ -658,31 +613,22 @@ function rankThemeIdsByBayesian(stats: AllThemeStats): string[] {
   return entries.sort(([, a], [, b]) => scoreOf(b) - scoreOf(a)).map(([id]) => id);
 }
 
-export async function loadFeaturedThemes(): Promise<FeaturedTheme[]> {
-  if (featuredThemesCache) return featuredThemesCache;
+async function loadFeaturedThemes(): Promise<FeaturedTheme[] | null> {
   if (featuredThemesPromise) return featuredThemesPromise;
 
   featuredThemesPromise = (async () => {
     try {
       const cached: FeaturedTheme[] | null = await getTransientStorage(FEATURED_CACHE_KEY);
-      if (cached && cached.length > 0) {
-        featuredThemesCache = cached;
-        return cached;
-      }
-
+      if (cached) return cached;
       const statsResult = await fetchAllStats();
-      if (!statsResult.success) return [];
-      const topIds = rankThemeIdsByBayesian(statsResult.data).slice(0, FEATURED_CANDIDATE_COUNT);
-      const ranked = (await fetchStoreThemesByIds(topIds)).slice(0, FEATURED_COUNT);
+      if (!statsResult.success) return null;
+      const ranked = await fetchTopThemes(rankThemeIdsByBayesian(statsResult.data), FEATURED_COUNT);
       const featured = ranked.map(theme => ({ id: theme.id, title: theme.title, creators: theme.creators }));
-      if (featured.length > 0) {
-        featuredThemesCache = featured;
-        await setTransientStorage(FEATURED_CACHE_KEY, featured, FEATURED_CACHE_TTL_MS);
-      }
+      await setTransientStorage(FEATURED_CACHE_KEY, featured, FEATURED_CACHE_TTL_MS);
       return featured;
     } catch (error) {
       warnEditor("Failed to load featured marketplace themes:", error);
-      return [];
+      return null;
     } finally {
       featuredThemesPromise = null;
     }
@@ -783,22 +729,15 @@ function createMarketplaceCard(
 async function selectMarketplaceTheme(storeId: string, fallbackTitle: string): Promise<void> {
   try {
     let installed = await getInstalledTheme(storeId);
-    if (!installed) {
-      installed = await installSymlinkedThemeFromMarketplace(storeId);
+    if (!installed || !isThemeCompatible(installed)) {
+      installed = await installMarketplaceTheme(storeId);
     }
 
     if (installed) {
-      const applied = await applyStoreThemeComplete({
-        themeId: installed.id,
-        css: installed.css,
-        title: installed.title || fallbackTitle,
-        creators: installed.creators || [],
-        source: installed.source ?? "marketplace",
-      });
-      if (applied) {
+      if (await applyStoreThemeComplete(installed)) {
         toast.success(t("symlink_applied", installed.title || fallbackTitle));
-        return;
       }
+      return;
     }
 
     warnEditor(`Marketplace apply failed for ${storeId}`);
@@ -814,45 +753,61 @@ async function populateThemeModal(): Promise<void> {
 
   themeModalGrid.replaceChildren();
 
-  const [customThemes, installedThemes, syncData, featuredThemes] = await Promise.all([
+  const [customThemes, installedThemes, syncData] = await Promise.all([
     getCustomThemes(),
-    getInstalledStoreThemes(),
+    getCompatibleInstalledThemes(),
     getSyncStorage<{ themeName?: string }>(["themeName"]),
-    loadFeaturedThemes(),
   ]);
   const storedThemeName = syncData.themeName;
 
-  const featuredMarketplaceIds = new Set(featuredThemes.map(theme => theme.id));
-  const featuredStoreIds = new Set(featuredMarketplaceIds);
-  for (const theme of THEMES) {
-    if (theme.storeId) featuredStoreIds.add(theme.storeId);
-  }
-
-  // -- Featured Themes --------------------------
   const featured = createModalSection(t("theme_modal_section_featured"), createFeaturedIcon(), true);
-  THEMES.forEach((theme, index) => {
-    if (theme.storeId && featuredMarketplaceIds.has(theme.storeId)) return;
-    featured.grid.appendChild(
-      createThemeCard(
-        { name: theme.name, author: theme.author, isCustom: false, index, storeId: theme.storeId },
-        storedThemeName
-      )
-    );
-  });
-  featuredThemes.forEach((theme, i) => {
-    featured.grid.appendChild(createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName, i + 1));
-  });
+  featured.grid.appendChild(createThemeCard({ ...defaultTheme, isCustom: false, index: 0 }));
   themeModalGrid.appendChild(featured.section);
 
-  // -- All Themes (installed marketplace) --------------------------
-  const otherInstalled = installedThemes.filter(theme => !featuredStoreIds.has(theme.id));
-  if (otherInstalled.length > 0) {
-    const all = createModalSection(t("theme_modal_section_all"), createGalleryIcon(), false);
-    otherInstalled.forEach(theme => {
-      all.grid.appendChild(createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName));
-    });
-    themeModalGrid.appendChild(all.section);
+  const all = createModalSection(t("theme_modal_section_all"), createGalleryIcon(), false);
+  const installedCards = new Map<string, HTMLElement>();
+  for (const theme of installedThemes) {
+    const card = createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName);
+    installedCards.set(theme.id, card);
+    all.grid.appendChild(card);
   }
+  themeModalGrid.appendChild(all.section);
+
+  const status = document.createElement("div");
+  status.className = "theme-picker-status";
+  status.setAttribute("role", "status");
+  all.grid.appendChild(status);
+
+  async function showTopThemes() {
+    status.textContent = t("marketplace_loading");
+    const themes = navigator.onLine ? await loadFeaturedThemes() : null;
+    if (!themes) {
+      status.textContent = navigator.onLine ? t("theme_picker_unavailable") : t("theme_picker_offline");
+      const retry = document.createElement("button");
+      retry.type = "button";
+      retry.className = "ui-button ui-button--ghost ui-button--compact";
+      retry.textContent = t("marketplace_retry");
+      retry.addEventListener("click", showTopThemes);
+      status.appendChild(retry);
+      return;
+    }
+
+    let rank = 0;
+    for (const theme of themes) {
+      installedCards.get(theme.id)?.remove();
+      rank++;
+      featured.grid.appendChild(createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName, rank));
+    }
+    status.remove();
+    if (!all.grid.childElementCount) {
+      if (rank) all.section.remove();
+      else {
+        status.textContent = t("theme_picker_empty");
+        all.grid.replaceWith(status);
+      }
+    }
+  }
+  void showTopThemes();
 
   // -- Custom Themes --------------------------
   if (customThemes.length > 0) {
@@ -864,16 +819,12 @@ async function populateThemeModal(): Promise<void> {
   }
 }
 
-function createThemeCard(options: ThemeCardOptions, storedThemeName?: string): HTMLElement {
+function createThemeCard(options: ThemeCardOptions): HTMLElement {
   const card = document.createElement("div");
   card.className = "ui-tile theme-card";
 
   const isStoreThemeActive = editorStateManager.getIsStoreTheme();
-  const isSymlinkedActive = options.storeId && storedThemeName === `${STORE_THEME_PREFIX}${options.storeId}`;
-
-  if (isSymlinkedActive) {
-    card.classList.add("selected");
-  } else if (!isStoreThemeActive && editorStateManager.getCurrentThemeName() === options.name) {
+  if (!isStoreThemeActive && editorStateManager.getCurrentThemeName() === options.name) {
     card.classList.add("selected");
   }
 
@@ -887,15 +838,15 @@ function createThemeCard(options: ThemeCardOptions, storedThemeName?: string): H
 
   const author = document.createElement("div");
   author.className = "theme-card-author";
-  author.textContent = `by ${options.author}`;
-  author.title = `by ${options.author}`;
+  author.textContent = options.isCustom ? t("theme_author_you") : t("theme_author_prefix", options.author);
+  author.title = author.textContent;
 
   info.appendChild(name);
   info.appendChild(author);
 
   card.appendChild(info);
 
-  card.setAttribute("data-type", options.storeId ? "store" : options.isCustom ? "custom" : "builtin");
+  card.setAttribute("data-type", options.isCustom ? "custom" : "builtin");
 
   card.addEventListener("click", () => {
     selectTheme(options.isCustom, options.index, options.name);
@@ -946,8 +897,7 @@ export async function setThemeName() {
       }
     } else {
       editorStateManager.setIsStoreTheme(false);
-      const builtInIndex = THEMES.findIndex(theme => theme.name === syncData.themeName);
-      if (builtInIndex !== -1) {
+      if (syncData.themeName === defaultTheme.name) {
         editorStateManager.setCurrentThemeName(syncData.themeName);
         editorStateManager.setIsCustomTheme(false);
         showThemeName(syncData.themeName, "builtin");
