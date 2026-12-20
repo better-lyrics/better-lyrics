@@ -16,7 +16,15 @@ const rendererAssets = [
   ["wasm/renderer.wasm", require.resolve("@braccato/core/wasm")],
   ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
 ];
-const rendererDir = join(dirname(require.resolve("@braccato/core/wasm")), "webgl");
+const rendererPackage = dirname(require.resolve("@braccato/core/wasm"));
+const dictionaries = join(rendererPackage, "dictionaries");
+if (existsSync(dictionaries)) {
+  rendererAssets.push(["fonts/lyrics/UNICODE-LICENSE.txt", join(dictionaries, "UNICODE-LICENSE.txt")]);
+  for (const name of ["cjdict", "thaidict", "khmerdict", "laodict", "burmesedict"]) {
+    rendererAssets.push([`fonts/lyrics/${name}.bin`, join(dictionaries, `${name}.bin`)]);
+  }
+}
+const rendererDir = join(rendererPackage, "webgl");
 if (existsSync(join(rendererDir, "braccato_gl.js"))) {
   for (const file of ["braccato_gl.js", "braccato_gl_bg.wasm"]) {
     rendererAssets.push([`wasm/${file}`, join(rendererDir, file)]);
@@ -192,7 +200,7 @@ const config = {
     const isDevelopment = rspackConfig.mode !== "production";
     const shouldBuildSourcemaps = isDevelopment || process.env.SOURCEMAPS_ENABLED === "true";
 
-    rspackConfig.module.rules.push({ test: /[\\/]js[\\/]fallback\.js$/, parser: { url: false } });
+    rspackConfig.module.rules.push({ test: /[\\/]js[\\/](?:fallback|fonts)\.js$/, parser: { url: false } });
     rspackConfig.plugins.push(emitRendererStyles, versionStylesheetImports);
     rspackConfig.module.rules.push({ test: /(?:braccato_core_rs|lyrics_theme)\.js$/, parser: { url: false } });
 

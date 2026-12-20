@@ -87,6 +87,7 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
       subset("latin-ext", /[\u0180-\u01a0\u01a2-\u01ae\u01b1-\u024f\u1e00-\u1e9f]/u),
     ],
     subsets: lyricSubsets,
+    dictionaryUrl: (name: string) => fontAsset(name + ".bin"),
     onError: logCore,
   };
 }
