@@ -1,3 +1,4 @@
+import { readLyricFont } from "@modules/ui/lyricFont";
 import { load } from "@braccato/core";
 import { RENDERER_WASM_LOAD_FAILED_LOG } from "@constants";
 import { logCore } from "@core/logger";
@@ -11,7 +12,7 @@ function rendererBytes(): Promise<ArrayBuffer> {
   return source;
 }
 
-export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
+export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset = readLyricFont) {
   const fontAsset = (name: string) => new URL("lyrics/" + name, base).href;
   const subset = (name: string, match: RegExp) => ({ url: fontAsset(name + ".woff2"), match });
   type Index = Record<number, number[]>;
@@ -50,7 +51,7 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
           remaining.delete(point);
         }
       }
-      for (const group of needed) urls.push(fontAsset(script + "-" + group + ".woff2"));
+      for (const group of needed) urls.push(script + "-" + group);
     }
     return urls;
   }
@@ -87,6 +88,7 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
       subset("latin-ext", /[\u0180-\u01a0\u01a2-\u01ae\u01b1-\u024f\u1e00-\u1e9f]/u),
     ],
     subsets: lyricSubsets,
+    readSubset,
     dictionaryUrl: (name: string) => fontAsset(name + ".bin"),
     onError: logCore,
   };

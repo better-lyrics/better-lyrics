@@ -35,6 +35,7 @@ export type PictureInPictureSignal =
   | { readonly type: "opened" }
   | { readonly type: "closed" }
   | { readonly type: "reset-scroll" }
+  | { readonly type: "want-font"; readonly id: string }
   | { readonly type: "want-metadata"; readonly requestId: number; readonly videoId: string };
 
 interface PictureInPictureMetadataPayload {
@@ -124,3 +125,22 @@ export const onLyrics = (handler: (payload: PictureInPictureLyricsPayload) => vo
 export const sendLyricsSynced = (payload: PictureInPictureLyricsSynced): void => send(PIP_LYRICS_SYNCED_EVENT, payload);
 export const onLyricsSynced = (handler: (payload: PictureInPictureLyricsSynced) => void): (() => void) =>
   subscribe(PIP_LYRICS_SYNCED_EVENT, handler);
+
+const PIP_FONT_EVENT = "blyrics-pip-font";
+
+export function sendFont(id: string, data: string | null) {
+  send(PIP_FONT_EVENT + id, data);
+}
+
+export function requestPageFont(id: string): Promise<string | null> {
+  return new Promise(resolve => {
+    const finish = (data: string | null) => {
+      clearTimeout(timer);
+      unsubscribe();
+      resolve(data);
+    };
+    const timer = setTimeout(() => finish(null), 35000);
+    const unsubscribe = subscribe(PIP_FONT_EVENT + id, finish);
+    sendSignal({ type: "want-font", id });
+  });
+}

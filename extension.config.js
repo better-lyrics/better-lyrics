@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -87,19 +88,38 @@ function buildFontSubsetPages(source) {
   return JSON.stringify(pages);
 }
 
+const slicePrefixes = {
+  jp: "https://fonts.gstatic.com/s/notosansjp/v57/-F62fjtqLzI2JPCgQBnw7HFow2oe2EcP5pp0erwTqsSWs9Jezazjcb4",
+  kr: "https://fonts.gstatic.com/s/notosanskr/v40/PbykFmXiEBPT4ITbgNA5Cgm20xz64px_1hVWr0wuPNGmlQNMEfD4",
+  sc: "https://fonts.gstatic.com/s/notosanssc/v41/k3kXo84MPvpLmixcA63oeALhLOCT-xWNm8Hqd37g1OkDRZe7lR4sg1IzSy-MNbE9VH8V",
+  tc: "https://fonts.gstatic.com/s/notosanstc/v40/-nF7OG829Oofr2wohFbTp9iFOkMQAewlpbGXhhyYs0QF3kPVyLylzU95vTq1Ltj5xQez1g",
+};
+
 for (const script of cjkFamilies) {
   const family = `noto-sans-${script}`;
   const dir = addFonts(family, []);
   const index = join(dir, "unicode.json");
+  const prefix = slicePrefixes[script];
+  const { version } = JSON.parse(readFileSync(join(dir, "metadata.json"), "utf8"));
+  if (!prefix.includes(`/${version}/`)) throw new Error(`Update the pinned Google Fonts URL for ${family}`);
   rendererAssets.push([`fonts/lyrics/${script}.json`, index, buildFontSubsetPages]);
-  for (const range of Object.keys(JSON.parse(readFileSync(index, "utf8")))) {
-    if (!/^\[\d+\]$/.test(range)) continue;
-    const number = range.slice(1, -1);
-    rendererAssets.push([
-      `fonts/lyrics/${script}-${number}.woff2`,
-      join(dir, "files", `${family}-${number}-wght-normal.woff2`),
-    ]);
-  }
+  rendererAssets.push([
+    `fonts/lyrics/${script}-urls.json`,
+    index,
+    source => {
+      const slices = {};
+      for (const range of Object.keys(JSON.parse(source))) {
+        if (!/^\[\d+\]$/.test(range)) continue;
+        const number = range.slice(1, -1);
+        const file = readFileSync(join(dir, "files", `${family}-${number}-wght-normal.woff2`));
+        slices[number] = {
+          url: `${prefix}.${number}.woff2`,
+          sha256: createHash("sha256").update(file).digest("base64"),
+        };
+      }
+      return JSON.stringify(slices);
+    },
+  ]);
 }
 const defaultThemePath = join(projectRoot, "public/css/themes/Default.rics");
 

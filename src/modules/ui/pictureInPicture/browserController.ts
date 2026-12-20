@@ -11,7 +11,8 @@ import { getStorage } from "@core/storage";
 import { getArtworkMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
 import { rendererWasmDataUrl } from "@modules/ui/rendererWasm";
-import { onSignal, sendInit, sendMetadata } from "@modules/ui/pictureInPicture/bridge";
+import { requestLyricFont } from "@modules/ui/lyricFont";
+import { onSignal, sendFont, sendInit, sendMetadata } from "@modules/ui/pictureInPicture/bridge";
 import { createGatedToggle } from "@modules/ui/pictureInPicture/controller";
 import { AD_UP_NEXT_SLOT } from "@modules/ui/pictureInPicture/intermissionText";
 import { CONTRIBUTOR_CREDIT_LABEL_KEYS } from "@modules/lyrics/contributorCredit";
@@ -159,6 +160,16 @@ function createPageWorldDelegate(): PictureInPictureToggle {
       markPictureInPictureClosed();
     } else if (signal.type === "reset-scroll") {
       resumeAllAutoscroll();
+    } else if (
+      isOpen &&
+      signal.type === "want-font" &&
+      typeof signal.id === "string" &&
+      /^(jp|sc|tc|kr)-\d{1,3}$/.test(signal.id)
+    ) {
+      void requestLyricFont(signal.id).then(
+        data => sendFont(signal.id, data),
+        () => sendFont(signal.id, null)
+      );
     } else if (signal.type === "want-metadata") {
       void getArtworkMetadata(signal.videoId, 250).then(metadata =>
         sendMetadata({ requestId: signal.requestId, metadata })

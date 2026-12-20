@@ -34,6 +34,8 @@ import {
 } from "@constants";
 import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
+import { requestPageFont } from "@modules/ui/pictureInPicture/bridge";
+import { decodeBase64 } from "@modules/ui/lyricFont";
 import { rendererFonts } from "@modules/ui/rendererWasm";
 import { logCore } from "@core/logger";
 
@@ -50,13 +52,6 @@ export function provideRendererWasm(dataUrl: string, stylesheetUrl: string): voi
   ensureLoaded();
 }
 
-function decodeDataUrl(dataUrl: string): Uint8Array {
-  const binary = atob(dataUrl.slice(dataUrl.indexOf(",") + 1));
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
 function ensureLoaded(): boolean {
   if (isLoaded()) return true;
   if (wasmDataUrl === null || loadFailed) return false;
@@ -64,8 +59,8 @@ function ensureLoaded(): boolean {
     const initialize: (bytes: Uint8Array, fonts?: ReturnType<typeof rendererFonts>, webglModule?: string) => void =
       loadSync;
     initialize(
-      decodeDataUrl(wasmDataUrl),
-      fontBase ? rendererFonts(fontBase) : undefined,
+      decodeBase64(wasmDataUrl.slice(wasmDataUrl.indexOf(",") + 1)),
+      fontBase ? rendererFonts(fontBase, async id => decodeBase64(await requestPageFont(id))) : undefined,
       fontBase && new URL("/wasm/braccato_gl.js", fontBase).href
     );
     return true;
