@@ -4,6 +4,7 @@ import { existsSync, readdirSync, readFileSync, realpathSync, watch, writeFileSy
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { prepare, prepareTheme, root, run, sha } from "./prepare.mjs";
+import { rendererFiles } from "./rendererFiles.mjs";
 
 const [command = "help", ...args] = process.argv.slice(2);
 const repo = resolve(process.env.BRACCATO_DIR || join(root, "../braccato"));
@@ -87,9 +88,13 @@ function build(published) {
   prepareTheme(core);
   run(root, process.execPath, ["--import", "tsx", "tooling/generate-locales.ts"]);
   const expected = {
-    "wasm/renderer.wasm": hash(join(core, "pkg/braccato_core_rs_bg.wasm")),
+    "css/themes/Default.rics": hash(join(root, "public/css/themes/Default.rics")),
     "wasm/theme.wasm": hash(join(root, "theme-compiler/pkg/lyrics_theme_bg.wasm")),
   };
+  for (const [file, source] of rendererFiles(join(core, "pkg/braccato_core_rs_bg.wasm"))) {
+    // Rspack minifies the fallback loader. Hash its emitted JavaScript below.
+    if (!file.endsWith(".js")) expected[file] = hash(source);
+  }
   const extension = join(root, "node_modules/extension");
   const entry = join(extension, json(join(extension, "package.json")).bin.extension);
   run(
@@ -106,7 +111,9 @@ function build(published) {
     if (hash(join(output, file)) !== digest) throw new Error("Packaged asset mismatch: " + file);
   }
   for (const path of readdirSync(output, { recursive: true }).sort()) {
-    if (/\.(js|html|css|rics)$/.test(path)) expected[path.replaceAll("\\", "/")] = hash(join(output, path));
+    const file = path.replaceAll("\\", "/");
+    if (/\.(js|html|css|rics|woff2)$/.test(file) || /^fonts\/lyrics\/.*\.json$/.test(file))
+      expected[file] ??= hash(join(output, path));
   }
   const info = {
     extension: revision(root),

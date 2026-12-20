@@ -87,8 +87,10 @@ Local mode resolves the renderer, shared modules, CSS and Wasm from `packages/co
 Other packages stay pinned. There are no global links. Regular release builds use installed
 packages. The helper prints a build ID visible in Chrome's extension version and writes both
 revisions, the renderer source and asset hashes to `dist/chrome/build-info.json`. Live commands
-check the loaded manifest and assets and compile both Wasm modules. Run one Chrome build
-at a time per worktree because these commands share the output directory.
+check the loaded manifest, font indexes and assets and compile the packaged Wasm modules
+in a separate verification tab. When the renderer ships a WebGL fallback and dictionaries,
+the helper verifies those files too. The player still loads them on demand. Run one Chrome
+build at a time per worktree because these commands share the output directory.
 
 `dev` watches extension and renderer sources, including Rust, shaders, styles and themes.
 It reopens Chromium with the same temporary profile and restores the YouTube Music URL

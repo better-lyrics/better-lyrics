@@ -90,6 +90,13 @@ export async function launch(output, first, { headed, video, software }) {
     }
 
     await nextPage.addInitScript(() => {
+      document.addEventListener(
+        "braccato:backend",
+        event => {
+          if (event.target.closest?.("#tab-renderer")) window.blBackend = event.detail.backend;
+        },
+        true
+      );
       document.addEventListener("blyrics-send-player-time", event => {
         if (event.detail.playing) window.blPlayingId = event.detail.videoId;
       });
@@ -112,10 +119,11 @@ export async function launch(output, first, { headed, video, software }) {
         await page.locator("html[data-lyrics-ytmusic]").waitFor({ state: "attached", timeout: 20000 });
         console.log("YouTube Music loaded and Better Lyrics initialized.");
         if (!video) return;
-        if (!(await page.evaluate(async () => !!(await navigator.gpu?.requestAdapter()))))
-          throw new Error("No WebGPU adapter for playback. On Linux use --software for an isolated SwiftShader test.");
         await page.waitForFunction(id => window.blPlayingId === id, video, { timeout: 45000 });
         await page.locator("ytmusic-player-page .tab-header").nth(1).click({ timeout: 15000 });
+        if (first.info.assets["wasm/braccato_gl_bg.wasm"]) {
+          await page.waitForFunction(() => ["webgpu", "webgl2"].includes(window.blBackend), null, { timeout: 30000 });
+        }
         await page
           .locator("#tab-renderer canvas.brs-canvas:visible")
           .first()
