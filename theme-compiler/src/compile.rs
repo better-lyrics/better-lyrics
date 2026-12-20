@@ -1,7 +1,7 @@
 use crate::{
     diagnostic::{error, unknown, Issue, Result},
     expression,
-    motion::{number, time, Motion, FRAME},
+    motion::{arguments, number, time, Motion, FRAME},
     parser::{Block, Field},
     schema::{fields, Output, ROOT},
     scope::Scope,
@@ -646,14 +646,16 @@ impl Style {
                 _ => "line",
             };
             let (v, easing) = if path == "line" && name == "transition" {
-                v.rsplit_once(char::is_whitespace)
-                    .filter(|(_, end)| {
+                arguments(v)
+                    .last()
+                    .filter(|end| {
                         matches!(
                             *end,
                             "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out"
                         ) || end.starts_with("cubic-bezier(")
                             || end.starts_with("steps(")
                     })
+                    .map(|end| (v[..v.len() - end.len()].trim_end(), end))
                     .unwrap_or((v, ""))
             } else {
                 (v, "")

@@ -620,6 +620,23 @@ mod tests {
     }
 
     #[test]
+    fn formula_transitions_preserve_function_easings() {
+        for easing in ["cubic-bezier(0.22, 1, 0.36, 1)", "steps(4, end)"] {
+            let result = compile(&format!(
+                "@lyrics {{ line {{ transition: calc(line.duration / 4) {easing}; }} }}"
+            ));
+            assert!(result.errors.is_empty());
+            let values = &result.rules[0].values;
+            assert_eq!(
+                values["--blyrics-scale-transition-duration"],
+                "formula(value number line.duration 4 div)"
+            );
+            assert_eq!(values["--blyrics-line-enter-easing"], easing);
+            assert_eq!(values["--blyrics-line-exit-easing"], easing);
+        }
+    }
+
+    #[test]
     fn compile_timing_and_focus_steps_into_the_animation() {
         let result = compile(
             r#"@lyrics {

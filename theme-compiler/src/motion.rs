@@ -26,6 +26,20 @@ pub const FRAME: &[&str] = &[
 ];
 use expression::CUES;
 
+pub(crate) fn arguments(value: &str) -> impl Iterator<Item = &str> {
+    let mut depth = 0usize;
+    value
+        .split(move |c: char| {
+            if c == '(' {
+                depth += 1;
+            } else if c == ')' {
+                depth = depth.saturating_sub(1);
+            }
+            depth == 0 && c.is_whitespace()
+        })
+        .filter(|arg| !arg.is_empty())
+}
+
 pub fn number(s: &str) -> Option<f64> {
     s.parse::<f64>().ok().filter(|n| n.is_finite())
 }
@@ -349,17 +363,7 @@ impl Motion {
                 guard = format!(" {}", expression::program(&field, target)?);
                 clip = head.trim();
             }
-            let mut depth = 0usize;
-            let mut args = clip
-                .split(|c: char| {
-                    if c == '(' {
-                        depth += 1;
-                    } else if c == ')' {
-                        depth = depth.saturating_sub(1);
-                    }
-                    depth == 0 && c.is_whitespace()
-                })
-                .filter(|arg| !arg.is_empty());
+            let mut args = arguments(clip);
             let name = args
                 .next()
                 .ok_or_else(|| f.invalid("Expected a keyframe name."))?;
