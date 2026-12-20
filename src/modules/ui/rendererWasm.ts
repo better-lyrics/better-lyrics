@@ -1,4 +1,4 @@
-import { isThemeFont, readLyricFont } from "@modules/ui/lyricFont";
+import { isThemeFont, readLyricFont, themeFonts } from "@modules/ui/lyricFont";
 import { load } from "@braccato/core";
 import { RENDERER_WASM_LOAD_FAILED_LOG } from "@constants";
 import { logCore } from "@core/logger";
@@ -83,10 +83,7 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
   }
 
   return {
-    themeFonts: {
-      fontOrigins: ["https://fonts.gstatic.com", "https://cdn.fontshare.com"],
-      stylesheetOrigins: ["https://fonts.googleapis.com", "https://api.fontshare.com"],
-    },
+    themeFonts,
     fonts: [{ url: new URL("Satoshi-Variable.woff2", base).href }],
     subsets: lyricSubsets,
     readSubset,

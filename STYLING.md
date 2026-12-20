@@ -255,7 +255,15 @@ For a custom font, put an unconditional `@import` first in the file, or use an u
 }
 ```
 
-Use HTTPS stylesheets from Google Fonts or Fontshare and font files from fonts.gstatic.com or cdn.fontshare.com. Page and extension network policies still apply. Packaged fonts remain available when a request fails. See [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics) for an inline `@font-face`.
+Use absolute HTTPS URLs. The renderer accepts these exact hosts.
+
+| Resource | Approved hosts |
+| --- | --- |
+| Stylesheets and fonts | `cdn.jsdelivr.net`, `unpkg.com`, `cdnjs.cloudflare.com`, `use.typekit.net`, `fonts.bunny.net`, `fonts.boidu.dev` |
+| Stylesheets only | `fonts.googleapis.com`, `api.fontshare.com` |
+| Fonts only | `fonts.gstatic.com`, `cdn.fontshare.com`, `encore.scdn.co`, `r2.fonts.boidu.dev` |
+
+Pin versions and use direct URLs without credentials or redirects. The extension caches WOFF2 files by URL. Page policies, CORS and font licensing still apply. The renderer falls back to Satoshi when the requested face is unavailable. See [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics) for an inline `@font-face`.
 
 **Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights refresh the glyphs whose weight changes, which can cost more during playback.
 
