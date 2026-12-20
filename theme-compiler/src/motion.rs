@@ -11,6 +11,13 @@ pub const FRAME: &[&str] = &[
     "scale",
     "scale-x",
     "scale-y",
+    "width",
+    "letter-spacing",
+    "glow-radius",
+    "blur",
+    "saturate",
+    "brightness",
+    "hue-rotate",
     "font-weight",
     "opacity",
     "glow",
@@ -18,6 +25,20 @@ pub const FRAME: &[&str] = &[
     "easing",
 ];
 use expression::CUES;
+
+pub(crate) fn arguments(value: &str) -> impl Iterator<Item = &str> {
+    let mut depth = 0usize;
+    value
+        .split(move |c: char| {
+            if c == '(' {
+                depth += 1;
+            } else if c == ')' {
+                depth = depth.saturating_sub(1);
+            }
+            depth == 0 && c.is_whitespace()
+        })
+        .filter(|arg| !arg.is_empty())
+}
 
 pub fn number(s: &str) -> Option<f64> {
     s.parse::<f64>().ok().filter(|n| n.is_finite())
@@ -50,6 +71,20 @@ pub struct Keyframe {
     pub values: BTreeMap<String, String>,
 }
 
+pub fn combined<'a>(field: &Field, v: &'a str) -> Result<Option<&'a str>> {
+    let inner = v
+        .strip_prefix("combine(")
+        .and_then(|s| s.strip_suffix(')'))
+        .or_else(|| v.strip_prefix('+'));
+    if inner.is_some()
+        && (!FRAME.contains(&field.name.as_str())
+            || matches!(field.name.as_str(), "easing" | "transform"))
+    {
+        return Err(field.invalid("Only numeric motion properties can use combine()."));
+    }
+    Ok(inner.map(str::trim))
+}
+
 fn frame<'a>(
     frames: &mut Vec<Keyframe>,
     offset: &str,
@@ -60,7 +95,29 @@ fn frame<'a>(
     let mut motion = Vec::new();
     for (field, v) in fields {
         let name = field.name.as_str();
+        let combined = combined(field, v)?;
+        let v = combined.unwrap_or(v);
         let function = match name {
+            "width" | "letter-spacing" | "blur" | "glow-radius" | "brightness" | "saturate"
+            | "hue-rotate" => {
+                let scalar = match name {
+                    "blur" | "glow-radius" => v.strip_suffix("px"),
+                    "letter-spacing" => v.strip_suffix("em").or_else(|| v.strip_suffix("px")),
+                    "hue-rotate" => Some(v.strip_suffix("deg").unwrap_or(v)),
+                    _ => Some(v),
+                };
+                if v != "0" && scalar.and_then(number).is_none() {
+                    return Err(field.invalid("Use px for radii, px or em for spacing, degrees for hue and a number otherwise."));
+                }
+                let value = if combined.is_some() {
+                    format!("+{v}")
+                } else {
+                    v.into()
+                };
+                values.insert(name.into(), value.clone());
+                out += &format!("{name}: {value}; ");
+                continue;
+            }
             "translate-x" => "translateX",
             "translate-y" => "translateY",
             "scale-x" => "scaleX",
@@ -68,6 +125,7 @@ fn frame<'a>(
             "scale" => "scale",
             "opacity" | "font-weight" | "glow" => {
                 if !number(v).is_some_and(|n| match name {
+                    "font-weight" if combined.is_some() => n.abs() <= 1000.,
                     "font-weight" => (1.0..=1000.).contains(&n),
                     "opacity" => (0.0..=1.).contains(&n),
                     _ => (0.0..=4.).contains(&n),
@@ -79,7 +137,12 @@ fn frame<'a>(
                 } else {
                     name
                 };
-                values.insert(key.to_owned(), v.to_owned());
+                let v = if combined.is_some() && name == "font-weight" {
+                    format!("+{v}")
+                } else {
+                    v.to_owned()
+                };
+                values.insert(key.to_owned(), v.clone());
                 out += &format!("{key}: {v}; ");
                 continue;
             }
@@ -165,6 +228,24 @@ impl Motion {
                 "Use 1 to 256 stops inside @keyframes",
             ));
         }
+        let dynamic = block
+            .children
+            .iter()
+            .flat_map(|stop| &stop.fields)
+            .filter(|f| {
+                FRAME.contains(&f.name.as_str())
+                    && !matches!(f.name.as_str(), "easing" | "transform")
+                    && {
+                        let value = combined(f, &f.value).ok().flatten().unwrap_or(&f.value);
+                        let scalar = ["px", "em", "deg"]
+                            .iter()
+                            .find_map(|unit| value.strip_suffix(unit))
+                            .unwrap_or(value);
+                        number(scalar).is_none()
+                    }
+            })
+            .map(|f| f.name.as_str())
+            .collect::<BTreeSet<_>>();
         let mut rules = format!("@keyframes bl-{}-{name} {{\n", self.index);
         for stop in &block.children {
             let valid = |s: &str| {
@@ -189,8 +270,33 @@ impl Motion {
                     .entry(format!("bl-{}-{name}", self.index))
                     .or_default(),
                 &stop.name,
-                stop.fields.iter().map(|f| (f, f.value.as_str())),
+                stop.fields
+                    .iter()
+                    .filter(|f| !dynamic.contains(f.name.as_str()))
+                    .map(|f| (f, f.value.as_str())),
             )?;
+            for field in stop
+                .fields
+                .iter()
+                .filter(|f| dynamic.contains(f.name.as_str()))
+            {
+                let combined = combined(field, &field.value)?;
+                let normalized = Field {
+                    value: combined.unwrap_or(&field.value).into(),
+                    ..field.clone()
+                };
+                let mut program = expression::program(&normalized, "letter")?;
+                if combined.is_some() {
+                    program = program.replacen("formula(", "formula(+", 1);
+                }
+                self.keyframes
+                    .get_mut(&format!("bl-{}-{name}", self.index))
+                    .unwrap()
+                    .last_mut()
+                    .unwrap()
+                    .values
+                    .insert(field.name.clone(), program);
+            }
             rules += &format!("{} {css}\n", stop.name);
         }
         self.rules += &rules;
@@ -257,7 +363,7 @@ impl Motion {
                 guard = format!(" {}", expression::program(&field, target)?);
                 clip = head.trim();
             }
-            let mut args = clip.split_whitespace();
+            let mut args = arguments(clip);
             let name = args
                 .next()
                 .ok_or_else(|| f.invalid("Expected a keyframe name."))?;
@@ -271,12 +377,69 @@ impl Motion {
                 )
                 .help("Declare @keyframes in the same @lyrics block."));
             };
+            if let Some(stops) = self.keyframes.get(&format!("bl-{index}-{name}")) {
+                for value in stops
+                    .iter()
+                    .flat_map(|s| s.values.values())
+                    .filter(|v| v.starts_with("formula("))
+                {
+                    if let Some(input) =
+                        value
+                            .trim_end_matches(')')
+                            .split_whitespace()
+                            .find(|token| {
+                                expression::inputs("letter").any(|i| i == *token)
+                                    && !expression::inputs(target).any(|i| i == *token)
+                            })
+                    {
+                        return Err(f.invalid(format!("{input} is unavailable on {target}.")));
+                    }
+                }
+            }
+            let mut normalized = name.to_owned();
+            let mut programs = String::new();
             let mut times = 0;
             let mut seen = BTreeSet::new();
             for arg in args {
                 if !suffix.is_empty() {
                     return Err(f.invalid("A cue or formula supplies its own timing."));
                 }
+                let stagger = arg
+                    .strip_prefix("stagger(")
+                    .and_then(|s| s.strip_suffix(')'));
+                let value = stagger.unwrap_or(arg);
+                if target != "empty"
+                    && (value.starts_with("calc(")
+                        || expression::needs_program(value, "") && time(value).is_none())
+                {
+                    let key = if stagger.is_some() {
+                        if !seen.insert("stagger") {
+                            return Err(f.invalid("Duplicate stagger."));
+                        }
+                        "stagger"
+                    } else {
+                        times += 1;
+                        if times > 2 {
+                            return Err(f.invalid("Use a duration and optional delay."));
+                        }
+                        normalized.push_str(" 1ms");
+                        if times == 1 {
+                            "duration"
+                        } else {
+                            "delay"
+                        }
+                    };
+                    let field = Field {
+                        name: key.into(),
+                        value: value.into(),
+                        ..f.clone()
+                    };
+                    programs.push(' ');
+                    programs += &expression::program(&field, target)?;
+                    continue;
+                }
+                normalized.push(' ');
+                normalized += arg;
                 let kind = if let Some(t) = time(arg) {
                     times += 1;
                     if times > 2 || (times == 1 && t <= 0.) {
@@ -304,13 +467,18 @@ impl Motion {
             if target == "empty" && (times == 0 || !guard.is_empty() || seen.contains("stagger")) {
                 return Err(f.invalid("Give the empty message a duration and optional delay, without guards or stagger."));
             }
-            clips.push(format!("bl-{index}-{clip}{suffix}{guard}"));
+            clips.push(format!("bl-{index}-{normalized}{suffix}{guard}{programs}"));
         }
         Ok(())
     }
 
     pub fn formula(&mut self, target: &str, f: &Field) -> Result<()> {
-        let progress = format!("{target}.progress");
+        let scope = if target.starts_with("focus") {
+            "line"
+        } else {
+            target
+        };
+        let progress = format!("{scope}.progress");
         let axis = if f.value.contains(&progress) {
             Some(progress.as_str())
         } else if target == "letter" && f.value.contains("cluster.progress") {
@@ -324,15 +492,33 @@ impl Motion {
         if clips.len() >= 16 {
             return Err(f.invalid("Use at most 16 animations on this target."));
         }
-        if f.name == "glow-radius" {
-            clips.push(expression::program(f, target)?);
+        if let Some(value) = combined(f, &f.value)? {
+            let field = Field {
+                value: value.into(),
+                ..f.clone()
+            };
+            let program = expression::program(&field, scope)?;
+            clips.push(program.replacen("formula(", "formula(+", 1));
+            return Ok(());
+        }
+        if target.starts_with("focus")
+            || matches!(
+                f.name.as_str(),
+                "glow-radius"
+                    | "width"
+                    | "letter-spacing"
+                    | "blur"
+                    | "brightness"
+                    | "saturate"
+                    | "hue-rotate"
+            )
+            || f.value.starts_with("calc(")
+        {
+            clips.push(expression::program(f, scope)?);
             return Ok(());
         }
         let Some(input) = axis.filter(|a| !expression::needs_program(&f.value, a)) else {
-            if !expression::inputs(target).any(|name| f.value.contains(name)) {
-                return Err(f.invalid(format!("Expected {target}.progress or a supported input.")));
-            }
-            clips.push(expression::program(f, target)?);
+            clips.push(expression::program(f, scope)?);
             return Ok(());
         };
         let samples: Vec<_> = (0..=32).map(|i| i as f64 / 32.).collect();

@@ -255,7 +255,15 @@ For a custom font, put an unconditional `@import` first in the file, or use an u
 }
 ```
 
-Use HTTPS stylesheets from Google Fonts or Fontshare and font files from fonts.gstatic.com or cdn.fontshare.com. Page and extension network policies still apply. Packaged fonts remain available when a request fails. See [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics) for an inline `@font-face`.
+Use absolute HTTPS URLs. The renderer accepts these exact hosts.
+
+| Resource | Approved hosts |
+| --- | --- |
+| Stylesheets and fonts | `cdn.jsdelivr.net`, `unpkg.com`, `cdnjs.cloudflare.com`, `use.typekit.net`, `fonts.bunny.net`, `fonts.boidu.dev` |
+| Stylesheets only | `fonts.googleapis.com`, `api.fontshare.com` |
+| Fonts only | `fonts.gstatic.com`, `cdn.fontshare.com`, `encore.scdn.co`, `r2.fonts.boidu.dev` |
+
+Pin versions and use direct URLs without credentials or redirects. The extension caches WOFF2 files by URL. Page policies, CORS and font licensing still apply. The renderer falls back to Satoshi when the requested face is unavailable. See [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics) for an inline `@font-face`.
 
 **Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights refresh the glyphs whose weight changes, which can cost more during playback.
 
@@ -439,6 +447,26 @@ A pulse changes weight and width together. With `scope: letter;` each cluster st
 
 For a stretch that **moves adjacent letters**, use `scope: letter;` and `width`. The renderer redistributes space within the existing row, honors the alignment edge and compresses a full row to fit. A `syllable` width change can also shift its neighbors. To stretch a whole word in place, use a `word` animation with `scale-x`. If the weight comes in too abruptly, lengthen `attack` and use `ease-in-out`. Increasing `hold` only changes how long the peak lasts.
 
+The compiler turns a pulse into four stops. The attack reaches the requested weight and width, the hold keeps both at their peak, and the settle returns them to zero. Without a timeline, release waits for the cue or the end of the attack, whichever is later. With a timeline, progress from 0 to 1 spans attack, hold and settle in proportion to their durations.
+
+```css
+@lyrics {
+  word {
+    pulse {
+      scope: letter;
+      weight: 400;
+      width: 0.125;
+      attack: syllable.duration / max(1, letter.count) * 2;
+      hold: 140ms;
+      settle: 680ms;
+    }
+    glow { min-duration: calc(0.3s + syllable.duration / 2); }
+  }
+}
+```
+
+For a long note, try the [Material Pulse timeline](tooling/fixtures/themes/MaterialPulseTimeline.rics). Its letter clip reaches peak width and weight at 40% and holds through 54%. The timeline below gives the attack at least 360 ms and stretches it with the highlight.
+
 ### A letter wave with keyframes
 
 The [Default theme](public/css/themes/Default.rics) ties two [keyframe animations](#keyframes) to the highlight. Copy this block to use the same motion in your theme.
@@ -475,7 +503,13 @@ Use `word { wobble: false; }` to turn off the separate word movement. To control
 
 ## Formulas
 
-A formula computes one numeric property from playback inputs. Use a focus formula for the stack of lines and a motion formula for an individual target during its timing window.
+A formula computes one numeric property from playback inputs. Parentheses and `calc(…)` group the same expression. Times are in milliseconds, so `0.3s`, `300ms` and `300` are equivalent in a time formula. Percentages are fractions and angles are in degrees. In an animation list, wrap a duration, delay or stagger expression in `calc(…)` to keep it together.
+
+Use line inputs for line transitions, the instrumental ring and dots. For example, `instrumental { ring { wave-duration: line.duration / 4; } }` gives a break four waves. Use `wave-timeline` on the ring or `dot-timeline` on the instrumental to supply the phase directly. Scroll durations use signed `line.distance`. Geometry is calculated at layout, so use motion properties for changes during playback.
+
+For word effects, `highlight { timeline: word.progress; }`, `glow { timeline: syllable.progress; }` and `wobble-timeline: word.progress;` supply the eased progress directly. Use a named easing or a numeric expression for progress. A letter pulse can also read letter and highlight inputs. Timing-only pulse settings and shared letter windows are calculated at layout. Cues, elapsed time and playback rate can change each frame.
+
+Use a focus formula for the stack of lines and a motion formula for an individual target during its timing window.
 
 ```css
 @lyrics {
@@ -538,16 +572,24 @@ Compare matching units with `<`, `<=`, `>`, `>=`, `==` or `!=`. A true compariso
 
 Add or subtract matching units. Multiply a length by a unitless factor and use unitless divisors. Avoid divisors that can reach zero. Each formula can use up to 64 terms and 1024 bytes.
 
-| Motion property | Value |
-| --- | --- |
-| `translate-x`, `translate-y` | Length in `px` or `em`. Negative Y moves up. |
-| `scale`, `scale-x`, `scale-y` | Unitless factors. `1` preserves the original size. |
-| `font-weight` | Absolute weight. Keep it within the face’s supported range. Keyframe values accept 1–1000. |
-| `opacity` | Factor from 0 to 1. |
-| `glow-radius` | Formula on `word` or `syllable`. Sets the base radius in px from 0 to 128 before glow easing and multipliers. For example, `glow-radius: min(20px, word.duration * 0.012px);` |
-| `glow` | Multiplier from 0 to 4. Use a keyframe to animate this on `word`, where the `glow` section configures the light itself. |
+### Combining effects
 
-Focus accepts its [seven properties](#line-focus) as formulas, including `blur` in pixels. Inside `focus`, lists and formulas share the same step and easing rules. The renderer evaluates the two neighboring distance stops and interpolates between them, up to 32 steps. Other inputs such as `line.progress` keep changing between stops.
+Use `combine(…)` in a keyframe, motion formula or focus block to keep the contribution underneath. A leading plus is shorthand, so `font-weight: +400` and `font-weight: combine(400)` do the same thing. Use `combine(-50)` to subtract. An ordinary weight or glow radius sets a base value. When several clips set that base, the last one wins. Combined contributions stack on top of it. Colors, easing names and compound transforms cannot use `combine()`.
+
+| Property | How it combines | Example |
+| --- | --- | --- |
+| `font-weight` | Add weight units to the focused or active weight. | `combine(150 * expression.intensity)` |
+| `width` | Add fractions of the original advance. A value of 0.1 adds 10%. | `combine(0.1)` |
+| `letter-spacing` | Add px or em between clusters. | `combine(0.02em)` |
+| `translate-x`, `translate-y` | Add local offsets in px or em. Negative Y moves up. | `combine(-0.1em)` |
+| `scale`, `scale-x`, `scale-y` | Multiply the applicable axes. | `combine(1.1)` |
+| `opacity` | Multiply alpha by a factor from 0 to 1. | `combine(0.8)` |
+| `blur`, `glow-radius` | Add pixels to the blur or base glow radius. | `combine(2px)` |
+| `glow` | Multiply the glow factor. Use a clip on words where the glow block configures the light. | `combine(1.3)` |
+| `brightness`, `saturate` | Multiply the existing filter factor. | `combine(1.2)` |
+| `hue-rotate` | Add degrees. | `combine(30deg)` |
+
+Width and spacing move neighbors in visual order, keep the alignment edge anchored and compress a full row without changing line breaks. Use scale for a stretch that leaves neighboring positions alone. The original [focus lists](#line-focus) still interpolate between adjacent stops. A combined focus formula can read signed `line.distance` directly.
 
 A direct `line` formula containing `line.distance` also defines a focus effect for that property. Give that property one source in the scope. For example, put a weight formula inside `focus` with a base `line` weight, and omit a separate `line:active` weight. A motion formula such as `line { translate-y: -4px * sin(line.progress * pi); }` runs on the live line.
 
@@ -591,10 +633,10 @@ Each word’s glow follows its full sung duration. Each eligible letter lifts fo
 ### Stops and timing
 
 - Use `from`, `to`, percentages or comma-separated positions. A missing start or end takes the resting value. Put `easing` on the stop that **starts** a segment.
-- Use the motion properties in the [formula table](#operators-functions-and-units) with literal values, except for the formula-only `glow-radius`. Keyframes also accept `transform: translateY(-0.1em) scale(1.08);`. Supported functions are `translateX`, `translateY`, `scale`, `scaleX` and `scaleY`.
+- Use the [motion properties](#combining-effects) with literals or formulas. Keyframes also accept `transform: translateY(-0.1em) scale(1.08);`. Supported functions are `translateX`, `translateY`, `scale`, `scaleX` and `scaleY`.
 - `animation: lift;` uses the target’s sung duration. In `animation: lift 320ms 40ms stagger(22ms) 2 alternate;` the first time is the duration per pass, the second is the initial delay, and the repeat count includes the first pass. `alternate` reverses every other pass. Give the clip enough room within the live line.
 - `stagger(…)` adds a delay per index. Words count from the start of the line, syllables from the start of their word and letters from the start of their timed part.
-- Separate multiple clips with commas, as in `animation: lift, shine;`. Translations add, scale and opacity factors multiply, and the later weight wins. A target can have up to 16 clips including motion formulas, with up to 256 stops per named animation. Repeat counts range from 1 to 256.
+- Separate multiple clips with commas, as in `animation: lift, shine;`. Use the [combination rules](#combining-effects) to stack their values. A target can have up to 16 clips including motion formulas, with up to 256 stops per named animation. Repeat counts range from 1 to 256.
 - A scoped animation list replaces the list for that target, including motion formulas. Include all the motion you want to keep in that scope. `animation: none;` clears the custom list. Built-in wobble, pulse and focus have separate controls.
 
 ### Formula timelines and conditions

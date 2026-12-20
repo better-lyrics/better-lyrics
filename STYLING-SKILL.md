@@ -44,8 +44,10 @@ Preserve the user’s existing choices when editing. Merge declarations into one
 | Fade or soften lines around the singer | [`line { focus { … } }`](STYLING.md#line-focus). Values start at focus and go outward. `before` covers past lines, `after` upcoming lines. |
 | Earlier movement, spring or trailing lines | [`scroll`](STYLING.md#scrolling). Set `target` and `offset`, then time `active`, `above` and `below`. |
 | Color sweep and halo | [`word`](STYLING.md#highlight-and-glow) with `fill`, `highlight` and `glow`. Use a solid color. |
-| Letters gain weight and push neighbors | [`word { pulse { … } }`](STYLING.md#weight-and-width-pulse) with `scope: letter;`. Tune attack, hold and settle separately. |
+| Letters gain weight and push neighbors | [`word { pulse { … } }`](STYLING.md#weight-and-width-pulse) with `scope: letter;`. Use `attack: syllable.duration / max(1, letter.count) * 2;` or animate `width` and `font-weight: +180;` on a shared highlight timeline. |
 | Letter wave | Use the [Default theme’s keyframes](STYLING.md#a-letter-wave-with-keyframes). Drive `animation-timeline` with the highlight window and gate a second clip with `when(syllable.duration > 1500)`. |
+| Stack effects on focus and active values | Use [`combine(…)`](STYLING.md#combining-effects) in focus, motion or keyframes. Width and spacing push neighbors. Scale, opacity and glow multiply. |
+| Adapt timing to a long note | Use a [formula timeline](STYLING.md#formula-timelines-and-conditions) or [Material Pulse](tooling/fixtures/themes/MaterialPulseTimeline.rics). Wrap time expressions with `calc(…)` in animation lists. |
 | A value driven by several inputs | [Formulas](STYLING.md#formulas). Use `clamp(value, low, high)`. Include a useful baseline when optional lyric cues are missing. |
 | Precise animation stops | [`@keyframes`](STYLING.md#keyframes) and `animation` on `line`, `word`, `syllable` or `letter`. A scoped list replaces that target’s custom motion. |
 | A different look when paused or fullscreen | [`when`](STYLING.md#sync-playback-and-fullscreen) inside `@lyrics`. Combine one condition per group with `and`. |

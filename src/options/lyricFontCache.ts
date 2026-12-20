@@ -171,7 +171,9 @@ async function loadSlice(id: string) {
   const decode = await decoder;
   let bytes;
   try {
-    if (new DataView(compressed.buffer).getUint32(16) > 8 * 1024 * 1024) throw new Error("Oversized font");
+    const header = new DataView(compressed.buffer, compressed.byteOffset, compressed.byteLength);
+    if (header.getUint32(0) !== 0x774f4632) throw new Error("Expected WOFF2");
+    if (header.getUint32(16) > 8 * 1024 * 1024) throw new Error("Oversized font");
     bytes = new Uint8Array(decode(compressed));
   } catch (error) {
     await cache(slice.url, null).catch(() => undefined);

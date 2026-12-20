@@ -1,6 +1,7 @@
 use crate::diagnostic::{error, Issue, Result, Span};
 use std::collections::BTreeMap;
 
+#[derive(Clone)]
 pub struct Field {
     pub name: String,
     pub span: Span,

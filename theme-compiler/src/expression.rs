@@ -212,7 +212,7 @@ impl Formula<'_> {
             }
             return Ok(arg);
         }
-        if self.eat("(") {
+        if self.eat("calc(") || self.eat("(") {
             let arg = self.comparison()?;
             if !self.eat(")") {
                 return Err(self.problem("Expected )"));
@@ -227,6 +227,15 @@ impl Formula<'_> {
             if !n.is_finite() || n.abs() > f32::MAX as f64 || (n != 0. && n as f32 == 0.) {
                 return Err(self.problem("Number out of range"));
             }
+            let n = if self.eat("ms") || self.eat("deg") {
+                n
+            } else if self.eat("s") {
+                n * 1000.
+            } else if self.eat("%") {
+                n / 100.
+            } else {
+                n
+            };
             if self.axis.is_none() {
                 self.code.push((n as f32).to_string());
             }
@@ -344,7 +353,16 @@ fn parse(
         samples,
         terms: 0,
     };
-    let term = formula.comparison()?;
+    let mut term = formula.comparison()?;
+    if term.unit.is_empty()
+        && term.values == [0.]
+        && matches!(
+            field.name.as_str(),
+            "translate-x" | "translate-y" | "letter-spacing" | "glow-radius"
+        )
+    {
+        term.unit = "px";
+    }
     if !formula.rest.trim().is_empty() {
         return Err(formula.problem("Unexpected formula token"));
     }
@@ -352,7 +370,8 @@ fn parse(
         return Err(field.invalid("Formula exceeds 128 instructions."));
     }
     let valid = match field.name.as_str() {
-        "translate-x" | "translate-y" => matches!(term.unit, "px" | "em"),
+        "value" => true,
+        "translate-x" | "translate-y" | "letter-spacing" => matches!(term.unit, "px" | "em"),
         "blur" => term.unit != "em",
         "glow-radius" => term.unit == "px",
         _ => term.unit.is_empty(),

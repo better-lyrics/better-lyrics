@@ -622,6 +622,20 @@
     "message": "No styles to save as a theme",
     "description": "Toast when the user saves an empty editor as a custom theme"
   },
+  "editor_warning_fontOrigin": {
+    "message": "The lyric renderer only loads fonts over HTTPS without credentials from $HOSTS$.",
+    "description": "Editor warning for fonts outside the approved origins. HOSTS lists the permitted domains.",
+    "placeholders": {
+      "hosts": { "content": "$1", "example": "cdn.jsdelivr.net, fonts.boidu.dev" }
+    }
+  },
+  "editor_warning_fontStylesheetOrigin": {
+    "message": "The lyric renderer only loads font stylesheets over HTTPS without credentials from $HOSTS$.",
+    "description": "Editor warning for font stylesheets outside the approved origins. HOSTS lists the permitted domains.",
+    "placeholders": {
+      "hosts": { "content": "$1", "example": "cdn.jsdelivr.net, fonts.boidu.dev" }
+    }
+  },
   "editor_alert_saveDialogOpened": {
     "message": "Theme file save dialog opened. Choose where to save your file",
     "description": "Toast after the browser save dialog opens for an exported theme file"
