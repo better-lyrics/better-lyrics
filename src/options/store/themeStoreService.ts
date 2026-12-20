@@ -1,5 +1,5 @@
 import { THEME_DISCUSSIONS_URL, THEME_REGISTRY_URL } from "@constants";
-import { resolveBuildForVersion } from "./themeBuildResolver";
+import { isVersionCompatible, resolveBuildForVersion } from "./themeBuildResolver";
 import { resolveThemeBuild } from "./themeStoreApi";
 import type {
   LockfileEntry,
@@ -202,7 +202,7 @@ async function resolveRegistryPathAuthoritative(
   lockEntry: LockfileEntry
 ): Promise<{ path: string; integrity?: string }> {
   const apiResolved = await resolveThemeBuild(lockEntry.id, EXTENSION_VERSION);
-  if (apiResolved) {
+  if (apiResolved && isVersionCompatible(apiResolved.minVersion, EXTENSION_VERSION)) {
     return { path: apiResolved.path, integrity: apiResolved.integrity };
   }
 
@@ -458,25 +458,31 @@ export async function fetchAllStoreThemes(): Promise<StoreTheme[]> {
   return themes;
 }
 
-export async function fetchStoreThemesByIds(ids: string[]): Promise<StoreTheme[]> {
-  if (ids.length === 0) return [];
-
-  const lockfile = await fetchThemeLockfile();
-  const entryById = new Map(lockfile.themes.map(entry => [entry.id, entry]));
-  const entries = ids.map(id => entryById.get(id)).filter((entry): entry is LockfileEntry => entry !== undefined);
-
-  const results = await Promise.allSettled(entries.map(entry => fetchFullThemeFromRegistry(entry)));
-
-  const themes: StoreTheme[] = [];
-  for (const result of results) {
-    if (result.status === "fulfilled") {
-      themes.push(result.value);
-    } else {
-      warnStore("Failed to fetch featured theme:", result.reason);
+export async function fetchTopThemes(ids: string[], limit: number): Promise<StoreThemeMetadata[]> {
+  const lock = await fetchThemeLockfile();
+  const entries = new Map(lock.themes.map(entry => [entry.id, entry]));
+  const candidates = ids.flatMap(id => {
+    const entry = entries.get(id);
+    if (!entry) return [];
+    if (!entry.builds?.length) return [{ id, path: getLegacyRegistryPath(id) }];
+    const build = resolveBuildForVersion(entry.builds, EXTENSION_VERSION);
+    return build ? [{ id, path: build.path }] : [];
+  });
+  const themes: StoreThemeMetadata[] = [];
+  let failed = false;
+  for (let i = 0; i < candidates.length && themes.length < limit; i += limit) {
+    const batch = candidates.slice(i, i + limit);
+    const results = await Promise.allSettled(batch.map(entry => fetchRegistryMetadata(entry.id, entry.path)));
+    for (const result of results) {
+      if (result.status === "rejected") {
+        failed = true;
+      } else if (isVersionCompatible(result.value.minVersion, EXTENSION_VERSION)) {
+        themes.push(result.value);
+      }
     }
   }
-
-  return themes;
+  if (failed && !themes.length) throw new Error("Unable to load marketplace metadata");
+  return themes.slice(0, limit);
 }
 
 export async function validateThemeRepo(repo: string, branchOverride?: string): Promise<ThemeValidationResult> {

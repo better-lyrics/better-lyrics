@@ -24,12 +24,15 @@ try {
       })
     )
   );
-  const folder = "public/css/themes";
-  const files = readdirSync(folder).filter(name => name.endsWith(".rics"));
+  const files = ["public/css/themes", "tooling/fixtures/themes"].flatMap(folder =>
+    readdirSync(folder)
+      .filter(name => name.endsWith(".rics"))
+      .map(name => join(folder, name))
+  );
   assert.ok(files.length);
   let count = 0;
   for (const file of files) {
-    const { rules, errors } = compileTheme(readFileSync(join(folder, file), "utf8"));
+    const { rules, errors } = compileTheme(readFileSync(file, "utf8"));
     assert.deepEqual(errors, []);
     assert.ok(rules?.length, file);
     const program = JSON.stringify({ rules });

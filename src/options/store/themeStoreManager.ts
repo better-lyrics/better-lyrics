@@ -10,6 +10,7 @@ import {
   resolveRegistryInstallUrls,
 } from "./themeStoreService";
 import type { InstalledStoreTheme, StoreTheme, ThemeSource } from "./types";
+import { isThemeCompatible } from "./themeBuildResolver";
 import { logStore, warnStore } from "@core/logger";
 
 async function fetchCssFromUrl(url: string): Promise<string> {
@@ -223,46 +224,11 @@ export async function clearActiveStoreTheme(): Promise<void> {
   await chrome.storage.sync.remove(ACTIVE_STORE_THEME_KEY);
 }
 
-export async function applyStoreTheme(themeId: string): Promise<string> {
-  const theme = await getInstalledTheme(themeId);
-
-  if (!theme) {
-    throw new Error(`Theme "${themeId}" is not installed`);
-  }
-
-  await setActiveStoreTheme(themeId);
-
-  return theme.css;
+export async function installMarketplaceTheme(id: string): Promise<InstalledStoreTheme | null> {
+  const theme = await fetchSingleStoreTheme(id);
+  if (!theme || !isThemeCompatible(theme)) return null;
+  return installTheme(theme, { source: "marketplace" });
 }
-
-// -- Symlinked Theme Installs --------------------------
-
-export async function installSymlinkedThemeFromMarketplace(storeId: string): Promise<InstalledStoreTheme | null> {
-  logStore(`Installing symlinked theme from marketplace: ${storeId}`);
-
-  const existing = await getInstalledTheme(storeId);
-  if (existing) {
-    logStore(`Symlinked theme already installed: ${storeId} v${existing.version}`);
-    return existing;
-  }
-
-  try {
-    const storeTheme = await fetchSingleStoreTheme(storeId);
-    if (!storeTheme) {
-      warnStore(`Symlinked theme not found in marketplace: ${storeId}`);
-      return null;
-    }
-
-    const installed = await installTheme(storeTheme, { source: "marketplace" });
-    logStore(`Installed symlinked theme: ${storeId} v${installed.version}`);
-    return installed;
-  } catch (err) {
-    warnStore(`Failed to install symlinked theme from marketplace: ${storeId}`, err);
-    return null;
-  }
-}
-
-export { isAnyBuildCompatible, isOlderBuild, isVersionCompatible, lowestBuildFloor } from "./themeBuildResolver";
 
 async function checkForThemeUpdates(
   installed: InstalledStoreTheme[],
@@ -272,7 +238,7 @@ async function checkForThemeUpdates(
 
   for (const installedTheme of installed) {
     const storeTheme = storeThemes.find(t => t.id === installedTheme.id);
-    if (storeTheme && storeTheme.version !== installedTheme.version) {
+    if (storeTheme && isThemeCompatible(storeTheme) && storeTheme.version !== installedTheme.version) {
       updates.set(installedTheme.id, storeTheme);
     }
   }
@@ -340,9 +306,10 @@ export async function performUrlThemeUpdates(): Promise<string[]> {
   for (const theme of urlThemes) {
     try {
       const metadata = await fetchThemeMetadata(theme.repo, theme.branch);
-      if (metadata.version === theme.version) continue;
+      if (!isThemeCompatible(metadata) || metadata.version === theme.version) continue;
 
       const fullTheme = await fetchFullTheme(theme.repo, theme.branch);
+      if (!isThemeCompatible(fullTheme)) continue;
       const updated = await installTheme(fullTheme, {
         source: "url",
         sourceUrl: theme.sourceUrl,
@@ -368,6 +335,7 @@ export async function refreshUrlThemesMetadata(): Promise<number> {
   for (const theme of urlThemesNeedingRefresh) {
     try {
       const fullTheme = await fetchFullTheme(theme.repo, theme.branch);
+      if (!isThemeCompatible(fullTheme)) continue;
       const updated = await installTheme(fullTheme, {
         source: "url",
         sourceUrl: theme.sourceUrl,

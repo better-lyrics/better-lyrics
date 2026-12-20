@@ -62,15 +62,23 @@ export function isCanaryVersion(version: string): boolean {
   return canaryOrdinal(parseVersionParts(version)) !== null;
 }
 
-export function isVersionCompatible(themeMinVersion: string, extensionVersion: string): boolean {
-  return compareExtensionVersions(extensionVersion, themeMinVersion) >= 0;
+const NATIVE_LAYOUT_VERSION = "3.1.0.3";
+
+export function targetsOldLayout(minVersion?: string): boolean {
+  return !minVersion || compareExtensionVersions(minVersion, NATIVE_LAYOUT_VERSION) < 0;
 }
 
-/**
- * Picks the highest-version build whose minVersion the extension satisfies.
- * Mirrors the server-side resolver: a build qualifies when extensionVersion >= build.minVersion.
- * Returns null when no build qualifies (caller falls back to legacy behavior).
- */
+export function isVersionCompatible(themeMinVersion: string, extensionVersion: string): boolean {
+  return !targetsOldLayout(themeMinVersion) && compareExtensionVersions(extensionVersion, themeMinVersion) >= 0;
+}
+
+export function isThemeCompatible(theme: { minVersion?: string; builds?: ThemeBuild[] }): boolean {
+  const version = chrome.runtime.getManifest().version;
+  return theme.builds?.length
+    ? isAnyBuildCompatible(theme.builds, version)
+    : isVersionCompatible(theme.minVersion ?? "", version);
+}
+
 export function resolveBuildForVersion(builds: ThemeBuild[], extensionVersion: string): ThemeBuild | null {
   let best: ThemeBuild | null = null;
 

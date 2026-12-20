@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -93,9 +93,7 @@ for (const script of cjkFamilies) {
     ]);
   }
 }
-const bundledThemesDir = join(projectRoot, "public", "css", "themes");
-const bundledThemes = () =>
-  readdirSync(bundledThemesDir).filter(name => name.endsWith(".css") || name.endsWith(".rics"));
+const defaultThemePath = join(projectRoot, "public/css/themes/Default.rics");
 
 // Emitted from the emit hook rather than from a processAssets stage so the CSS minimizer leaves
 // them byte for byte as authored, which is how the copies under public/ arrive too.
@@ -112,8 +110,7 @@ const emitRendererStyles = {
           }
         }
       );
-      compilation.contextDependencies.add(bundledThemesDir);
-      for (const name of bundledThemes()) compilation.fileDependencies.add(join(bundledThemesDir, name));
+      compilation.fileDependencies.add(defaultThemePath);
       for (const [, path] of rendererStyles) compilation.fileDependencies.add(path);
     });
 
@@ -121,13 +118,11 @@ const emitRendererStyles = {
       for (const [name, path] of rendererStyles) {
         compilation.emitAsset(name, new compiler.webpack.sources.RawSource(readFileSync(path)));
       }
-      for (const name of bundledThemes()) {
-        const contents = readFileSync(join(bundledThemesDir, name));
-        const asset = { source: () => contents, size: () => contents.length };
-        const path = `css/themes/${name}`;
-        if (compilation.getAsset(path)) compilation.updateAsset(path, asset);
-        else compilation.emitAsset(path, asset);
-      }
+      const contents = readFileSync(defaultThemePath);
+      const asset = { source: () => contents, size: () => contents.length };
+      const path = "css/themes/Default.rics";
+      if (compilation.getAsset(path)) compilation.updateAsset(path, asset);
+      else compilation.emitAsset(path, asset);
     });
   },
 };

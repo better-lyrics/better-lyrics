@@ -4,7 +4,6 @@ import {
   handleRenameTheme,
   handleSaveTheme,
   initStoreThemeListener,
-  loadFeaturedThemes,
   openThemeModal,
   preloadInstalledThemeImages,
   setThemeName,
@@ -36,5 +35,4 @@ export async function initializeThemes(): Promise<void> {
   logEditor("Loading theme name and initial CSS");
   await Promise.allSettled([setThemeName(), storageManager.loadInitialCSS()]);
   preloadInstalledThemeImages();
-  loadFeaturedThemes();
 }

@@ -4,6 +4,8 @@
 
 A Better Lyrics theme is a `.rics` file. Its `@lyrics` block describes the lyrics panel, how lines move through it, and what happens as each word is sung.
 
+For a marketplace theme that styles the old lyrics DOM, use the migration in `create-bl-theme` to move to native layout. Test the resulting `@lyrics` rules in the editor, then set `minVersion` in `metadata.json` to `3.1.0.3` (canary 3) or the later version your theme needs. Changing the version alone won’t convert DOM selectors.
+
 [First theme](#your-first-theme) · [States](#sync-playback-and-fullscreen) · [Layout](#panel-and-typography) · [Fonts](#fonts-and-bidirectional-text) · [Focus](#line-focus) · [Scrolling](#scrolling) · [Words](#word-highlighting-and-motion) · [Formulas](#formulas) · [Keyframes](#keyframes) · [Translations and extras](#translations-and-extras) · [Troubleshooting](#testing-and-troubleshooting)
 
 ## Your first theme
@@ -52,7 +54,7 @@ $accent: #ffb9a4;
 
 The focused line stays fully opaque. Each line farther away gets dimmer, down to 35%. When the track has word timings, letters gain weight and make room for each other as the highlight passes. The panel and line styles also work on songs with line timings or plain text.
 
-Each example in this guide stands on its own. To combine examples, merge their properties into the same section. For a complete theme with a custom font, asymmetric scrolling and an instrumental ring, open [Material Pulse](public/css/themes/MaterialPulse.rics).
+Each example in this guide stands on its own. To combine examples, merge their properties into the same section. For a complete theme with a custom font, asymmetric scrolling and an instrumental ring, open [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics).
 
 ### How a theme is organized
 
@@ -253,7 +255,7 @@ For a custom font, put an unconditional `@import` first in the file, or use an u
 }
 ```
 
-Use HTTPS stylesheets from Google Fonts or Fontshare and font files from fonts.gstatic.com or cdn.fontshare.com. Page and extension network policies still apply. Packaged fonts remain available when a request fails. See [Material Pulse](public/css/themes/MaterialPulse.rics) for an inline `@font-face`.
+Use HTTPS stylesheets from Google Fonts or Fontshare and font files from fonts.gstatic.com or cdn.fontshare.com. Page and extension network policies still apply. Packaged fonts remain available when a request fails. See [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics) for an inline `@font-face`.
 
 **Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights refresh the glyphs whose weight changes, which can cost more during playback.
 
@@ -813,7 +815,7 @@ Before sharing, test a fast verse and a sustained note, a wrapped line, right-to
 From the extension checkout, follow the [development setup](CONTRIBUTING.md) and run the same compiler used by the editor.
 
 ```sh
-npm run --silent theme:compile -- public/css/themes/MaterialPulse.rics > /tmp/material-pulse.css
+npm run --silent theme:compile -- tooling/fixtures/themes/MaterialPulse.rics > /tmp/material-pulse.css
 ```
 
 Replace the input path with your theme. Diagnostics include file, line, column and suggested repairs where available. The command exits with a nonzero status on errors. Keep the `.rics` file as the editable source.
@@ -824,7 +826,7 @@ Export the program once. It keeps the keyframes and state conditions in the file
 change the song time, layout and playback state without compiling the theme again.
 
 ```sh
-npm run --silent theme:compile -- public/css/themes/MaterialPulse.rics --program > /tmp/pulse.json
+npm run --silent theme:compile -- tooling/fixtures/themes/MaterialPulse.rics --program > /tmp/pulse.json
 cargo build --manifest-path ../braccato/packages/core-rs/Cargo.toml --example render
 renderer=../braccato/packages/core-rs/target/debug/examples/render
 "$renderer" lyrics.json /tmp/pulse.json 7.54 640 360 /tmp/pulse.png --mode stage

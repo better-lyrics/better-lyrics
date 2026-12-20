@@ -993,6 +993,21 @@
     "description": "Submit a theme link"
   },
 
+  "marketplace_oldLayout": {
+    "message": "Incompatible: built for an older version"
+  },
+  "marketplace_oldInstallConfirm": {
+    "message": "This theme was built for an older version. You can install it, but you can’t apply it until the author updates it. Install anyway?"
+  },
+  "theme_picker_empty": {
+    "message": "No marketplace themes support this version yet."
+  },
+  "theme_picker_offline": {
+    "message": "You’re offline. Default and local themes are still available."
+  },
+  "theme_picker_unavailable": {
+    "message": "Couldn’t load marketplace themes."
+  },
   "marketplace_loading": {
     "message": "Loading themes...",
     "description": "Loading message"

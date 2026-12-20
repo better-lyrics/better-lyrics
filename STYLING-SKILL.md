@@ -1,6 +1,6 @@
 # Creating Better Lyrics themes
 
-Write an editable `.rics` file for the lyrics panel. Use the [theme guide](STYLING.md) for property names, units and examples. The [Default theme](public/css/themes/Default.rics) is the smallest working example. [Material Pulse](public/css/themes/MaterialPulse.rics) shows variable fonts, letter pulses, asymmetric focus and scrolling.
+Write an editable `.rics` file for the lyrics panel. Use the [theme guide](STYLING.md) for property names, units and examples. The [Default theme](public/css/themes/Default.rics) is the smallest working example. [Material Pulse](tooling/fixtures/themes/MaterialPulse.rics) shows variable fonts, letter pulses, asymmetric focus and scrolling.
 
 ## Start with a working theme
 

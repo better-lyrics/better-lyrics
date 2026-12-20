@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "version": "3.1.0.2",
+  "version": "3.1.0.3",
   "default_locale": "en",
   "name": "Better Lyrics (Lyrics for YouTube Music)",
   "description": "__MSG_extensionDescription__",
@@ -51,8 +51,7 @@
         "css/blyrics/*.css",
         "css/ytmusic/*.css",
         "css/themesong.css",
-        "css/themes/*.css",
-        "css/themes/*.rics",
+        "css/themes/Default.rics",
         "images/icons/shaders.png",
         "fonts/Satoshi-Variable.woff2",
         "fonts/lyrics/*.woff2",
@@ -152,5 +151,5 @@
   "action": {
     "default_popup": "src/options/options.html"
   },
-  "version_name": "3.1.0-canary 2"
+  "version_name": "3.1.0-canary 3"
 }

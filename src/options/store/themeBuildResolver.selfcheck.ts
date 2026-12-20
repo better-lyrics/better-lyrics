@@ -26,131 +26,142 @@ function build(version: string, minVersion: string): ThemeBuild {
   };
 }
 
+assert.equal(isVersionCompatible("3.1.0.3", "3.1.0.3"), true);
+assert.equal(isVersionCompatible("3.1.0.2", "3.1.0.3"), false);
+assert.equal(isVersionCompatible("3.1.0.2", "3.1.0"), false);
+assert.equal(isVersionCompatible("3.1.0.3", "3.1.0"), true);
+assert.equal(isVersionCompatible("3.1.0", "3.1.0.3"), false);
+assert.equal(isVersionCompatible("3.1.0", "3.1.0"), true);
+assert.equal(isVersionCompatible("3.1.1", "3.1.1"), true);
+assert.equal(isVersionCompatible("", "3.1.1"), false);
+assert.equal(resolveBuildForVersion([build("2", "3.1.0"), build("1", "3.1.0.2")], "3.1.0.3"), null);
+assert.equal(resolveBuildForVersion([build("2", "3.1.0.2"), build("1", "3.1.0.3")], "3.1.0")?.version, "1");
+
 // Happy path: picks the highest build whose minVersion the extension satisfies.
 {
-  const builds: ThemeBuild[] = [build("3.0.0", "2.4.0"), build("2.0.0", "2.0.0"), build("1.0.0", "1.0.0")];
-  const resolved = resolveBuildForVersion(builds, "2.3.2");
-  assert.equal(resolved?.version, "2.0.0", "should pick highest build the extension satisfies");
+  const builds: ThemeBuild[] = [build("6.0.0", "5.4.0"), build("5.0.0", "5.0.0"), build("4.0.0", "4.0.0")];
+  const resolved = resolveBuildForVersion(builds, "5.3.2");
+  assert.equal(resolved?.version, "5.0.0", "should pick highest build the extension satisfies");
 }
 
 // Extension is new enough for the latest build.
 {
-  const builds: ThemeBuild[] = [build("3.0.0", "2.4.0"), build("2.0.0", "2.0.0")];
-  const resolved = resolveBuildForVersion(builds, "2.5.0");
-  assert.equal(resolved?.version, "3.0.0", "should pick the newest build when extension satisfies it");
+  const builds: ThemeBuild[] = [build("6.0.0", "5.4.0"), build("5.0.0", "5.0.0")];
+  const resolved = resolveBuildForVersion(builds, "5.5.0");
+  assert.equal(resolved?.version, "6.0.0", "should pick the newest build when extension satisfies it");
 }
 
 // Equality boundary: minVersion exactly equal to extension version qualifies.
 {
-  const builds: ThemeBuild[] = [build("2.0.0", "2.3.2")];
-  const resolved = resolveBuildForVersion(builds, "2.3.2");
-  assert.equal(resolved?.version, "2.0.0", "equal minVersion should qualify");
+  const builds: ThemeBuild[] = [build("5.0.0", "5.3.2")];
+  const resolved = resolveBuildForVersion(builds, "5.3.2");
+  assert.equal(resolved?.version, "5.0.0", "equal minVersion should qualify");
 }
 
 // Mixed 3-part vs 4-part versions: missing parts treated as zero.
 {
-  const builds: ThemeBuild[] = [build("2.0.0.1", "2.3.2.0"), build("1.5.0", "2.0")];
-  const resolved = resolveBuildForVersion(builds, "2.3.2");
-  assert.equal(resolved?.version, "2.0.0.1", "should tolerate 3-part vs 4-part version comparison");
+  const builds: ThemeBuild[] = [build("5.0.0.1", "5.3.2.0"), build("4.5.0", "5.0")];
+  const resolved = resolveBuildForVersion(builds, "5.3.2");
+  assert.equal(resolved?.version, "5.0.0.1", "should tolerate 3-part vs 4-part version comparison");
 }
 
 {
-  assert.equal(isVersionCompatible("2.4.0.8", "2.4.0"), true, "release 2.4.0 outranks canary 2.4.0.8 floor");
-  assert.equal(isVersionCompatible("2.4.0.8", "2.4.0.3"), false, "canary 2.4.0.3 is below a 2.4.0.8 floor");
-  assert.equal(isVersionCompatible("2.4.0.8", "2.5.0"), true, "a later release satisfies a canary floor");
-  assert.equal(isVersionCompatible("2.2.0.0", "2.2.0"), true, "trailing zeros do not lower precedence");
-  assert.equal(isVersionCompatible("2.2.0", "2.2.0.0"), true, "trailing zeros do not raise the floor either");
-  assert.equal(isVersionCompatible("2.4.0", "2.4.0.8"), false, "a canary does not satisfy its own release floor");
-  assert.equal(isVersionCompatible("2.4.0.10", "2.4.0.9"), false, "canary ordinals compare numerically");
-  assert.equal(isVersionCompatible("2.3.3", "2.4.0.1"), true, "a canary still outranks the previous release");
-  assert.equal(isVersionCompatible("2.0.5.6-canary", "2.0.5.6"), true, "a prerelease suffix is ignored");
+  assert.equal(isVersionCompatible("5.4.0.8", "5.4.0"), true, "release 5.4.0 outranks canary 5.4.0.8 floor");
+  assert.equal(isVersionCompatible("5.4.0.8", "5.4.0.3"), false, "canary 5.4.0.3 is below a 5.4.0.8 floor");
+  assert.equal(isVersionCompatible("5.4.0.8", "5.5.0"), true, "a later release satisfies a canary floor");
+  assert.equal(isVersionCompatible("5.2.0.0", "5.2.0"), true, "trailing zeros do not lower precedence");
+  assert.equal(isVersionCompatible("5.2.0", "5.2.0.0"), true, "trailing zeros do not raise the floor either");
+  assert.equal(isVersionCompatible("5.4.0", "5.4.0.8"), false, "a canary does not satisfy its own release floor");
+  assert.equal(isVersionCompatible("5.4.0.10", "5.4.0.9"), false, "canary ordinals compare numerically");
+  assert.equal(isVersionCompatible("5.3.3", "5.4.0.1"), true, "a canary still outranks the previous release");
+  assert.equal(isVersionCompatible("5.0.5.6-canary", "5.0.5.6"), true, "a prerelease suffix is ignored");
 }
 
 {
-  const lyricGlow: ThemeBuild[] = [build("1.4.1", "2.4.0.1")];
-  assert.equal(resolveBuildForVersion(lyricGlow, "2.4.0")?.version, "1.4.1", "canary-floored theme resolves on stable");
+  const lyricGlow: ThemeBuild[] = [build("4.4.1", "5.4.0.1")];
+  assert.equal(resolveBuildForVersion(lyricGlow, "5.4.0")?.version, "4.4.1", "canary-floored theme resolves on stable");
 
-  const wolfthee: ThemeBuild[] = [build("4.1.0", "2.4.0.1"), build("4.0.1", "2.0.5.6")];
+  const wolfthee: ThemeBuild[] = [build("4.1.0", "5.4.0.1"), build("4.0.1", "5.0.5.6")];
   assert.equal(
-    resolveBuildForVersion(wolfthee, "2.4.0")?.version,
+    resolveBuildForVersion(wolfthee, "5.4.0")?.version,
     "4.1.0",
     "stable picks the latest, not the fallback"
   );
-  assert.equal(resolveBuildForVersion(wolfthee, "2.3.3")?.version, "4.0.1", "an older release still gets the fallback");
+  assert.equal(resolveBuildForVersion(wolfthee, "5.3.3")?.version, "4.0.1", "an older release still gets the fallback");
 }
 
 {
-  const descending: ThemeBuild[] = [build("1.0.0.1", "1.0.0"), build("1.0.0", "1.0.0")];
+  const descending: ThemeBuild[] = [build("4.0.0.1", "4.0.0"), build("4.0.0", "4.0.0")];
   assert.equal(
-    resolveBuildForVersion(descending, "2.4.0")?.version,
-    "1.0.0.1",
+    resolveBuildForVersion(descending, "5.4.0")?.version,
+    "4.0.0.1",
     "a 4th segment outranks its absence on the theme axis"
   );
 
-  const ascending: ThemeBuild[] = [build("1.0.0", "1.0.0"), build("1.0.0.1", "1.0.0")];
+  const ascending: ThemeBuild[] = [build("4.0.0", "4.0.0"), build("4.0.0.1", "4.0.0")];
   assert.equal(
-    resolveBuildForVersion(ascending, "2.4.0")?.version,
-    "1.0.0.1",
+    resolveBuildForVersion(ascending, "5.4.0")?.version,
+    "4.0.0.1",
     "theme build ordering does not depend on input order"
   );
 
-  const deep: ThemeBuild[] = [build("1.0.0.0.5", "1.0.0"), build("1.0.0", "1.0.0")];
+  const deep: ThemeBuild[] = [build("4.0.0.0.5", "4.0.0"), build("4.0.0", "4.0.0")];
   assert.equal(
-    resolveBuildForVersion(deep, "2.4.0")?.version,
-    "1.0.0.0.5",
+    resolveBuildForVersion(deep, "5.4.0")?.version,
+    "4.0.0.0.5",
     "segments past the 4th still compare positionally"
   );
 
   const tied: ThemeBuild[] = [
-    { version: "1.0.0", minVersion: "1.0.0", path: "first", integrity: "sha256-first" },
-    { version: "1.0.0", minVersion: "1.0.0", path: "second", integrity: "sha256-second" },
+    { version: "4.0.0", minVersion: "4.0.0", path: "first", integrity: "sha256-first" },
+    { version: "4.0.0", minVersion: "4.0.0", path: "second", integrity: "sha256-second" },
   ];
-  assert.equal(resolveBuildForVersion(tied, "2.4.0")?.path, "second", "equal theme versions keep last-wins");
+  assert.equal(resolveBuildForVersion(tied, "5.4.0")?.path, "second", "equal theme versions keep last-wins");
 }
 
 {
-  assert.equal(isCanaryVersion("2.4.0.8"), true, "a non-zero 4th segment is a canary");
-  assert.equal(isCanaryVersion("2.4.0"), false, "a three-part release is not a canary");
-  assert.equal(isCanaryVersion("2.4.0.0"), false, "a zero 4th segment is not a canary");
-  assert.equal(isCanaryVersion("2.4.0-dev (abc1234) 47"), false, "a nightly off a release is not a canary");
-  assert.equal(isCanaryVersion("2.4.0.8-dev (abc1234) 47"), true, "a nightly off a canary is still a canary");
+  assert.equal(isCanaryVersion("5.4.0.8"), true, "a non-zero 4th segment is a canary");
+  assert.equal(isCanaryVersion("5.4.0"), false, "a three-part release is not a canary");
+  assert.equal(isCanaryVersion("5.4.0.0"), false, "a zero 4th segment is not a canary");
+  assert.equal(isCanaryVersion("5.4.0-dev (abc1234) 47"), false, "a nightly off a release is not a canary");
+  assert.equal(isCanaryVersion("5.4.0.8-dev (abc1234) 47"), true, "a nightly off a canary is still a canary");
 }
 
 // No build qualifies: extension too old for every build.
 {
-  const builds: ThemeBuild[] = [build("3.0.0", "3.0.0"), build("2.0.0", "2.4.0")];
-  const resolved = resolveBuildForVersion(builds, "2.3.2");
+  const builds: ThemeBuild[] = [build("6.0.0", "6.0.0"), build("5.0.0", "5.4.0")];
+  const resolved = resolveBuildForVersion(builds, "5.3.2");
   assert.equal(resolved, null, "should return null when no build qualifies");
 }
 
 // Empty builds list.
 {
-  const resolved = resolveBuildForVersion([], "2.3.2");
+  const resolved = resolveBuildForVersion([], "5.3.2");
   assert.equal(resolved, null, "empty builds should resolve to null");
 }
 
 // Highest qualifying chosen even when input is not sorted.
 {
-  const builds: ThemeBuild[] = [build("1.0.0", "1.0.0"), build("2.5.0", "2.0.0"), build("2.2.0", "2.0.0")];
-  const resolved = resolveBuildForVersion(builds, "2.3.2");
-  assert.equal(resolved?.version, "2.5.0", "unsorted input should still yield highest qualifying version");
+  const builds: ThemeBuild[] = [build("4.0.0", "4.0.0"), build("5.5.0", "5.0.0"), build("5.2.0", "5.0.0")];
+  const resolved = resolveBuildForVersion(builds, "5.3.2");
+  assert.equal(resolved?.version, "5.5.0", "unsorted input should still yield highest qualifying version");
 }
 
 // isAnyBuildCompatible: true when at least one build qualifies for the extension.
 {
-  const builds: ThemeBuild[] = [build("3.0.0", "2.4.0"), build("2.0.0", "2.0.0")];
-  assert.equal(isAnyBuildCompatible(builds, "2.3.2"), true, "a qualifying build means compatible");
+  const builds: ThemeBuild[] = [build("6.0.0", "5.4.0"), build("5.0.0", "5.0.0")];
+  assert.equal(isAnyBuildCompatible(builds, "5.3.2"), true, "a qualifying build means compatible");
 }
 
 // isAnyBuildCompatible: false when the extension is too old for every build.
 {
-  const builds: ThemeBuild[] = [build("3.0.0", "3.0.0"), build("2.0.0", "2.4.0")];
-  assert.equal(isAnyBuildCompatible(builds, "2.3.2"), false, "no qualifying build means incompatible");
+  const builds: ThemeBuild[] = [build("6.0.0", "6.0.0"), build("5.0.0", "5.4.0")];
+  assert.equal(isAnyBuildCompatible(builds, "5.3.2"), false, "no qualifying build means incompatible");
 }
 
 // isAnyBuildCompatible: empty builds list is never compatible.
 {
-  assert.equal(isAnyBuildCompatible([], "2.3.2"), false, "empty builds is incompatible");
+  assert.equal(isAnyBuildCompatible([], "5.3.2"), false, "empty builds is incompatible");
 }
 
 // lowestBuildFloor: the lowest-version build's minVersion (builds sorted version DESC).

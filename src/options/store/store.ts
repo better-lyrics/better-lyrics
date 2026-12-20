@@ -1,3 +1,5 @@
+import { compatibilityMessage } from "./compatibility";
+import { isThemeCompatible, isOlderBuild, lowestBuildFloor, targetsOldLayout } from "./themeBuildResolver";
 import { formatCreators } from "@core/customCss";
 import { t, uiLocale } from "@core/i18n";
 import { formatTimeAgo } from "@core/relativeTime";
@@ -13,18 +15,13 @@ import { getDisplayName, hasCertificate } from "@core/keyIdentity";
 import { showConfirm } from "../editor/ui/feedback";
 import { fetchAllStats, fetchUserRatings, submitRating, trackInstall } from "./themeStoreApi";
 import {
-  applyStoreTheme,
   clearActiveStoreTheme,
   getActiveStoreTheme,
   getInstalledStoreThemes,
   getInstalledTheme,
   type InstallOptions,
   installTheme,
-  isAnyBuildCompatible,
-  isOlderBuild,
   isThemeInstalled,
-  isVersionCompatible,
-  lowestBuildFloor,
   performSilentUpdates,
   refreshUrlThemesMetadata,
   removeTheme,
@@ -149,31 +146,12 @@ let currentFilters: FilterState = {
   sortDirection: "desc",
   showFilter: "all",
   hasShaders: false,
-  versionCompatible: true,
+  versionCompatible: false,
 };
 
-const EXTENSION_VERSION = chrome.runtime.getManifest().version;
-
-/**
- * Builds-aware compatibility: a theme is usable when any build qualifies for the
- * running extension. Legacy themes (no builds[]) fall back to their single minVersion.
- */
-function isThemeCompatible(theme: StoreTheme): boolean {
-  if (theme.builds && theme.builds.length > 0) {
-    return isAnyBuildCompatible(theme.builds, EXTENSION_VERSION);
-  }
-  return isVersionCompatible(theme.minVersion, EXTENSION_VERSION);
-}
-
-/**
- * The lowest version floor to surface in "Requires Better Lyrics vX+" copy. For builds-aware
- * themes this is the lowest build floor; legacy themes keep their single minVersion.
- */
 function themeFloorVersion(theme: StoreTheme): string {
-  if (theme.builds && theme.builds.length > 0) {
-    return lowestBuildFloor(theme.builds) ?? theme.minVersion;
-  }
-  return theme.minVersion;
+  const native = theme.builds?.filter(build => !targetsOldLayout(build.minVersion));
+  return lowestBuildFloor(native ?? []) ?? theme.minVersion;
 }
 
 const INITIAL_BATCH_SIZE = 30;
@@ -1290,7 +1268,7 @@ function createStoreThemeCard(
   // Incompatible themes stay installable: the button is never disabled, but it carries a hint
   // and the install handler confirms with the user first.
   if (!isCompatible && !isInstalled) {
-    actionBtn.dataset.tooltip = t("marketplace_requiresVersion", themeFloorVersion(theme));
+    actionBtn.dataset.tooltip = compatibilityMessage(themeFloorVersion(theme));
   }
 
   actionBtn.addEventListener("click", async e => {
@@ -1389,7 +1367,7 @@ function createStoreThemeCard(
     const floor = themeFloorVersion(theme);
     const incompatBadge = document.createElement("span");
     incompatBadge.className = "ui-badge ui-badge--warning store-card-badge-warn";
-    incompatBadge.dataset.tooltip = t("marketplace_requiresVersion", floor);
+    incompatBadge.dataset.tooltip = compatibilityMessage(floor);
 
     const warnIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     warnIcon.setAttribute("viewBox", "0 0 24 24");
@@ -1402,7 +1380,10 @@ function createStoreThemeCard(
     warnIcon.appendChild(warnPath);
 
     incompatBadge.appendChild(warnIcon);
-    incompatBadge.appendChild(document.createTextNode(`v${floor}+`));
+    if (targetsOldLayout(floor)) incompatBadge.classList.remove("store-card-badge-warn");
+    incompatBadge.appendChild(
+      document.createTextNode(targetsOldLayout(floor) ? t("marketplace_oldLayout") : `v${floor}+`)
+    );
     content.appendChild(incompatBadge);
   } else if (theme.builds && theme.latestVersion && isOlderBuild(theme.version, theme.builds)) {
     content.appendChild(createOlderBuildBadge(theme.version, theme.latestVersion, theme.latestMinVersion));
@@ -1455,7 +1436,7 @@ async function confirmIncompatibleInstall(theme: StoreTheme): Promise<boolean> {
   const floor = themeFloorVersion(theme);
   return showConfirm(
     t("marketplace_install"),
-    t("marketplace_incompatibleConfirm", floor),
+    targetsOldLayout(floor) ? t("marketplace_oldInstallConfirm") : t("marketplace_incompatibleConfirm", floor),
     false,
     t("marketplace_install")
   );
@@ -1619,13 +1600,13 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
   if (metaRow) {
     metaRow.replaceChildren();
     const floor = themeFloorVersion(theme);
-    if (floor && floor !== "0.0.0") {
+    if (floor || !isThemeCompatible(theme)) {
       const requiresChip = document.createElement("span");
       requiresChip.className = "detail-meta-chip";
       requiresChip.appendChild(createTagIcon());
       const requiresText = document.createElement("span");
       requiresText.className = "detail-meta-text";
-      requiresText.textContent = t("marketplace_requiresVersion", [floor]);
+      requiresText.textContent = compatibilityMessage(floor);
       requiresChip.appendChild(requiresText);
       metaRow.appendChild(requiresChip);
     }
@@ -2170,7 +2151,12 @@ function createYourThemesRow(theme: InstalledStoreTheme, isActive: boolean): HTM
   info.append(titleRow, meta);
   row.appendChild(info);
 
-  if (isActive) {
+  if (!isThemeCompatible(theme)) {
+    const badge = document.createElement("span");
+    badge.className = "ui-badge ui-badge--warning";
+    badge.textContent = compatibilityMessage(theme.minVersion);
+    info.appendChild(badge);
+  } else if (isActive) {
     const active = document.createElement("span");
     active.className = "ui-badge ui-badge--success";
     active.textContent = t("marketplace_active");
@@ -2217,19 +2203,9 @@ function showRemovedToast(theme: StoreTheme): void {
 
 async function handleApplyTheme(theme: InstalledStoreTheme): Promise<boolean> {
   try {
-    const css = await applyStoreTheme(theme.id);
-
-    const success = await applyStoreThemeComplete({
-      themeId: theme.id,
-      css,
-      title: theme.title,
-      creators: theme.creators,
-      source: theme.source,
-    });
-
-    if (!success) {
-      throw new Error("Failed to apply theme");
-    }
+    const installed = await getInstalledTheme(theme.id);
+    if (!installed) throw new Error("Theme is no longer installed");
+    if (!(await applyStoreThemeComplete(installed))) return false;
 
     toast.success(t("builtin_applied", theme.title));
     yourThemesMenu?.close();
@@ -2261,7 +2237,7 @@ function resetFilters(): void {
     sortDirection: "desc",
     showFilter: "all",
     hasShaders: false,
-    versionCompatible: true,
+    versionCompatible: false,
   };
 
   const searchInput = document.getElementById("store-search-input") as HTMLInputElement;
@@ -2277,7 +2253,7 @@ function resetFilters(): void {
   if (shaderCheckbox) shaderCheckbox.checked = false;
 
   const compatibleCheckbox = document.getElementById("store-filter-compatible") as HTMLInputElement;
-  if (compatibleCheckbox) compatibleCheckbox.checked = true;
+  if (compatibleCheckbox) compatibleCheckbox.checked = false;
 
   updateSortChipsUI(false);
 }

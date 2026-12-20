@@ -255,8 +255,8 @@ mod tests {
             .is_empty());
     }
     #[test]
-    fn bundled_theme_compiles() {
-        let result = compile(include_str!("../../public/css/themes/MaterialPulse.rics"));
+    fn exact_weight_stages_reach_the_stylesheet() {
+        let result = compile("@lyrics { line { font-weight-stages: exact; } }");
         assert!(result.errors.is_empty());
         assert!(result.blocks[0]
             .css
