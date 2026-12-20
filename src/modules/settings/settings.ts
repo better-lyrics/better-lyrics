@@ -6,6 +6,7 @@ import {
   FULLSCREEN_CONTROLS_PINNED_ATTR,
   FULLSCREEN_IDLE_MS,
   LYRICS_DISABLED_ATTR,
+  RENDERER_PORT,
 } from "@constants";
 import { AppState, refreshCurrentSong, reloadLyrics } from "@core/appState";
 import { getStorage } from "@core/storage";
@@ -16,6 +17,7 @@ import { migrateFullscreenControlsPref } from "@modules/settings/fullscreenContr
 import { clearCache as clearTranslationCache } from "@modules/lyrics/translation";
 import { mountDock, mountVotingSegment, reloadAlbumArt, unmountDock, updateDockPosition } from "@modules/ui/dom";
 import { applyGlobalOffsets } from "@modules/ui/lyricsDock/offset";
+import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { isPlayerFullscreened, onFullscreenChange } from "@modules/ui/observer";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
@@ -220,6 +222,12 @@ export function listenForPopupMessages(): void {
     return;
   }
   hasInitializedMessageListener = true;
+
+  chrome.runtime.onConnect.addListener(port => {
+    if (port.name !== RENDERER_PORT) return;
+    const unsubscribe = observeRendererCompatibility(active => port.postMessage(active));
+    port.onDisconnect.addListener(unsubscribe);
+  });
 
   chrome.runtime.onMessage.addListener((request, _, sendResponse) => {
     logContent("Received message:", request.action);

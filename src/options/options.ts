@@ -4,6 +4,7 @@ import {
   DOCK_CONTROL_ORDER_DEFAULT,
   DOCK_DEFAULT_POSITION,
   GITHUB_REPO_URL,
+  RENDERER_PORT,
   ROMANIZATION_LANGUAGES,
   type SyncType,
   UNISON_API_BASE_URL,
@@ -720,6 +721,22 @@ function mountDropdownFields(): void {
 }
 
 // Event listeners
+async function showRendererStatus() {
+  const notice = document.getElementById("renderer-compatibility");
+  if (!notice) return;
+  const tabs = await chrome.tabs.query({ url: "https://music.youtube.com/*" });
+  const tab = tabs.find(tab => tab.active) ?? tabs.find(tab => tab.audible) ?? tabs[0];
+  if (tab?.id == null) return;
+  const port = chrome.tabs.connect(tab.id, { name: RENDERER_PORT });
+  port.onMessage.addListener(active => {
+    notice.hidden = active !== true;
+  });
+  port.onDisconnect.addListener(() => {
+    void chrome.runtime.lastError;
+    notice.hidden = true;
+  });
+}
+
 const localeReady = new Promise<void>(resolve => {
   document.addEventListener("DOMContentLoaded", () => resolve(), { once: true });
 }).then(async () => {
@@ -743,6 +760,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("isFullScreenDisabled")?.addEventListener("change", syncFullscreenDependents);
   restoreOptions();
   initPopupCards();
+  void showRendererStatus();
   initPopupScrollFades();
   initPopupTabs(page => pageCard(page)?.place(true));
   initAboutToggle(page => pageCard(page)?.place(true));

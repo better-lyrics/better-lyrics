@@ -93,8 +93,12 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/")) {
 
 export async function loadLyricsRenderer(): Promise<void> {
   try {
-    const initialize: (bytes: ArrayBuffer, fonts: ReturnType<typeof rendererFonts>) => Promise<void> = load;
-    await initialize(await rendererBytes(), rendererFonts());
+    const initialize: (
+      bytes: ArrayBuffer,
+      fonts: ReturnType<typeof rendererFonts>,
+      webglModule?: string
+    ) => Promise<void> = load;
+    await initialize(await rendererBytes(), rendererFonts(), chrome.runtime.getURL("wasm/braccato_gl.js"));
   } catch (error) {
     logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
   }

@@ -61,8 +61,13 @@ function ensureLoaded(): boolean {
   if (isLoaded()) return true;
   if (wasmDataUrl === null || loadFailed) return false;
   try {
-    const initialize: (bytes: Uint8Array, fonts?: ReturnType<typeof rendererFonts>) => void = loadSync;
-    initialize(decodeDataUrl(wasmDataUrl), fontBase ? rendererFonts(fontBase) : undefined);
+    const initialize: (bytes: Uint8Array, fonts?: ReturnType<typeof rendererFonts>, webglModule?: string) => void =
+      loadSync;
+    initialize(
+      decodeDataUrl(wasmDataUrl),
+      fontBase ? rendererFonts(fontBase) : undefined,
+      fontBase && new URL("/wasm/braccato_gl.js", fontBase).href
+    );
     return true;
   } catch (error) {
     loadFailed = true;
@@ -125,6 +130,25 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
     syncType: "none",
     renderer: null,
   };
+}
+
+const webglViews = new Set<View>();
+const compatibilityListeners = new Set<(active: boolean) => void>();
+
+export function observeRendererCompatibility(listener: (active: boolean) => void) {
+  compatibilityListeners.add(listener);
+  listener(webglViews.size > 0);
+  return () => compatibilityListeners.delete(listener);
+}
+
+function updateCompatibility(view: View, enabled: boolean) {
+  const previous = webglViews.size > 0;
+  if (enabled) webglViews.add(view);
+  else webglViews.delete(view);
+  const current = webglViews.size > 0;
+  if (previous !== current) {
+    for (const listener of compatibilityListeners) listener(current);
+  }
 }
 
 const fullscreenViews = new Set<() => void>();
@@ -261,7 +285,7 @@ export function createLyricsView(
 
   function current(): View {
     if (active !== null) return active;
-    if (ensureLoaded() && options.window.navigator.gpu) {
+    if (ensureLoaded()) {
       active = createLyricsRenderer(options);
     } else {
       logCore(RENDERER_UNAVAILABLE_LOG);
@@ -273,6 +297,17 @@ export function createLyricsView(
 
   let mount = options.mount;
 
+  function onBackend() {
+    if (!active) return;
+    const renderer = active.renderer;
+    updateCompatibility(active, !!renderer && "backend" in renderer && renderer.backend === "webgl2");
+  }
+
+  function detachRenderer() {
+    mount?.removeEventListener("braccato:error", onRendererError);
+    mount?.removeEventListener("braccato:backend", onBackend);
+  }
+
   function onRendererError(event: Event) {
     const detail = (event as CustomEvent).detail;
     if (event.target !== mount || detail?.phase !== "gpu") return;
@@ -282,7 +317,8 @@ export function createLyricsView(
       if (!failed || active?.renderer !== failed || failedMount !== mount) return;
       logCore(RENDERER_UNAVAILABLE_LOG, detail.error);
       const attached = active.container !== null;
-      mount?.removeEventListener("braccato:error", onRendererError);
+      detachRenderer();
+      updateCompatibility(active, false);
       active.destroy();
       active = createUnavailableView(options.document, mount);
       if (attached) active.setLyrics([]);
@@ -298,11 +334,14 @@ export function createLyricsView(
       const next = lyricsOptions?.mount ?? mount;
       if (mount !== next) {
         clearAttributes();
-        mount?.removeEventListener("braccato:error", onRendererError);
+        detachRenderer();
       }
       mount = next;
       view.setLyrics(lyrics, lyricsOptions);
-      if (view.renderer) mount?.addEventListener("braccato:error", onRendererError);
+      if (view.renderer) {
+        mount?.addEventListener("braccato:error", onRendererError);
+        mount?.addEventListener("braccato:backend", onBackend);
+      }
       updateAttributes();
     },
     applyProgram,
@@ -324,7 +363,8 @@ export function createLyricsView(
       clearQueries();
       fullscreenViews.delete(refreshFullscreen);
       clearAttributes();
-      mount?.removeEventListener("braccato:error", onRendererError);
+      detachRenderer();
+      if (active) updateCompatibility(active, false);
       active?.destroy();
     },
     noteUserScroll: () => active?.noteUserScroll(),
