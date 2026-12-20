@@ -450,15 +450,6 @@ nav {
   font-size: var(--font-size-sm);
 }
 
-.theme-card[aria-disabled="true"] {
-  cursor: default;
-}
-
-.theme-card-info .ui-badge {
-  margin-top: 0.25rem;
-  white-space: normal;
-  line-height: 1.3;
-}
 
 .theme-modal-items {
 	display: flex;

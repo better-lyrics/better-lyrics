@@ -5,12 +5,16 @@ import type { ThemeBuild } from "./types";
 // Provide a minimal stub so this self-check runs standalone under tsx.
 const globalRecord = globalThis as unknown as Record<string, unknown>;
 if (!globalRecord.chrome) {
-  globalRecord.chrome = { runtime: { getManifest: () => ({ externally_connectable: { matches: [] } }) } };
+  globalRecord.chrome = {
+    runtime: { getManifest: () => ({ version: "3.2.0.0", externally_connectable: { matches: [] } }) },
+  };
 }
 
 const {
   resolveBuildForVersion,
   isAnyBuildCompatible,
+  isThemeCompatible,
+  compareExtensionVersions,
   lowestBuildFloor,
   isOlderBuild,
   isVersionCompatible,
@@ -26,16 +30,24 @@ function build(version: string, minVersion: string): ThemeBuild {
   };
 }
 
-assert.equal(isVersionCompatible("3.1.0.3", "3.1.0.3"), true);
-assert.equal(isVersionCompatible("3.1.0.2", "3.1.0.3"), false);
-assert.equal(isVersionCompatible("3.1.0.2", "3.1.0"), false);
-assert.equal(isVersionCompatible("3.1.0.3", "3.1.0"), true);
-assert.equal(isVersionCompatible("3.1.0", "3.1.0.3"), false);
-assert.equal(isVersionCompatible("3.1.0", "3.1.0"), true);
-assert.equal(isVersionCompatible("3.1.1", "3.1.1"), true);
-assert.equal(isVersionCompatible("", "3.1.1"), false);
-assert.equal(resolveBuildForVersion([build("2", "3.1.0"), build("1", "3.1.0.2")], "3.1.0.3"), null);
-assert.equal(resolveBuildForVersion([build("2", "3.1.0.2"), build("1", "3.1.0.3")], "3.1.0")?.version, "1");
+assert.equal(compareExtensionVersions("3.2.0", "3.2.0.0"), 0);
+assert.equal(compareExtensionVersions("3.2.0.0", "3.2.0"), 0);
+for (const previous of ["", "3.1.0.3", "3.1.9", "3.1.9.0", "3.1.9.8", "3.2.0.5"]) {
+  assert.equal(isVersionCompatible(previous, "3.2.0.0"), false);
+  assert.equal(isVersionCompatible("3.2.0", previous), false);
+}
+assert.equal(isVersionCompatible("3.2.0", "3.2.0.0"), true);
+assert.equal(isVersionCompatible("3.2.0.0", "3.2.0"), true);
+assert.equal(isVersionCompatible("3.2.0", "3.2.1"), true);
+assert.equal(isVersionCompatible("3.2.1", "3.2.1"), true);
+
+const saved = [{ minVersion: "3.2.0.5" }, { minVersion: "3.2.0" }, { minVersion: "3.2.1" }, {}];
+assert.deepEqual(saved.filter(isThemeCompatible), [saved[1]]);
+const registry = { builds: [build("3", "3.2.1"), build("1", "3.1.0.3")] };
+assert.equal(isThemeCompatible(registry), false);
+registry.builds.push(build("2", "3.2.0"));
+assert.equal(isThemeCompatible(registry), true);
+assert.equal(resolveBuildForVersion(registry.builds, "3.2.0.0")?.version, "2");
 
 // Happy path: picks the highest build whose minVersion the extension satisfies.
 {

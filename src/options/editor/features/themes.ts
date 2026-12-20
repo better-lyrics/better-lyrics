@@ -1,10 +1,14 @@
-import { compatibilityMessage } from "@/options/store/compatibility";
+import { NATIVE_LAYOUT_VERSION } from "@/options/store/nativeLayout";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { t } from "@core/i18n";
 import { getSyncStorage } from "@core/storage";
 import { formatCreators, saveCustomCss } from "@core/customCss";
 import { getTransientStorage, setTransientStorage, STORE_THEME_PREFIX } from "@core/storage";
-import { getInstalledStoreThemes, getInstalledTheme, installMarketplaceTheme } from "@/options/store/themeStoreManager";
+import {
+  getCompatibleInstalledThemes,
+  getInstalledTheme,
+  installMarketplaceTheme,
+} from "@/options/store/themeStoreManager";
 import { fetchAllStats } from "../../store/themeStoreApi";
 import { fetchTopThemes } from "@/options/store/themeStoreService";
 import type { AllThemeStats, ThemeSource, ThemeStats } from "../../store/types";
@@ -73,7 +77,7 @@ async function preloadImage(url: string): Promise<void> {
 }
 
 export async function preloadInstalledThemeImages(): Promise<void> {
-  const themes = await getInstalledStoreThemes();
+  const themes = await getCompatibleInstalledThemes();
   for (const theme of themes) {
     const url = theme.imageUrls?.[0] ?? theme.coverUrl;
     if (url) preloadImage(url);
@@ -584,7 +588,7 @@ export async function updateThemeSelectorButton(): Promise<void> {
 const FEATURED_COUNT = 3;
 const BAYESIAN_CONFIDENCE = 10;
 const DEFAULT_GLOBAL_RATING = 4.5;
-const FEATURED_CACHE_KEY = `blyrics_featured_themes:${chrome.runtime.getManifest().version}`;
+const FEATURED_CACHE_KEY = `blyrics_featured_themes:${NATIVE_LAYOUT_VERSION}:${chrome.runtime.getManifest().version}`;
 const FEATURED_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 type FeaturedTheme = { id: string; title: string; creators: string[] };
@@ -677,8 +681,7 @@ function createMarketplaceCard(
   title: string,
   creators: string[],
   storedThemeName?: string,
-  rank?: number,
-  warning?: string
+  rank?: number
 ): HTMLElement {
   const card = document.createElement("div");
   card.className = "ui-tile theme-card";
@@ -715,15 +718,6 @@ function createMarketplaceCard(
   info.appendChild(author);
   card.appendChild(info);
 
-  if (warning) {
-    const badge = document.createElement("span");
-    badge.className = "ui-badge ui-badge--warning";
-    badge.textContent = warning;
-    info.appendChild(badge);
-    card.setAttribute("aria-disabled", "true");
-    return card;
-  }
-
   card.addEventListener("click", () => {
     selectMarketplaceTheme(storeId, title);
     closeThemeModal();
@@ -735,7 +729,7 @@ function createMarketplaceCard(
 async function selectMarketplaceTheme(storeId: string, fallbackTitle: string): Promise<void> {
   try {
     let installed = await getInstalledTheme(storeId);
-    if (!installed) {
+    if (!installed || !isThemeCompatible(installed)) {
       installed = await installMarketplaceTheme(storeId);
     }
 
@@ -761,7 +755,7 @@ async function populateThemeModal(): Promise<void> {
 
   const [customThemes, installedThemes, syncData] = await Promise.all([
     getCustomThemes(),
-    getInstalledStoreThemes(),
+    getCompatibleInstalledThemes(),
     getSyncStorage<{ themeName?: string }>(["themeName"]),
   ]);
   const storedThemeName = syncData.themeName;
@@ -773,17 +767,16 @@ async function populateThemeModal(): Promise<void> {
   const all = createModalSection(t("theme_modal_section_all"), createGalleryIcon(), false);
   const installedCards = new Map<string, HTMLElement>();
   for (const theme of installedThemes) {
-    const warning = isThemeCompatible(theme) ? undefined : compatibilityMessage(theme.minVersion);
-    const card = createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName, undefined, warning);
-    if (!warning) installedCards.set(theme.id, card);
+    const card = createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName);
+    installedCards.set(theme.id, card);
     all.grid.appendChild(card);
   }
-  if (all.grid.childElementCount) themeModalGrid.appendChild(all.section);
+  themeModalGrid.appendChild(all.section);
 
   const status = document.createElement("div");
   status.className = "theme-picker-status";
   status.setAttribute("role", "status");
-  featured.grid.appendChild(status);
+  all.grid.appendChild(status);
 
   async function showTopThemes() {
     status.textContent = t("marketplace_loading");
@@ -801,15 +794,18 @@ async function populateThemeModal(): Promise<void> {
 
     let rank = 0;
     for (const theme of themes) {
-      const local = installedCards.get(theme.id);
-      if (!local && installedThemes.some(item => item.id === theme.id)) continue;
-      local?.remove();
+      installedCards.get(theme.id)?.remove();
       rank++;
       featured.grid.appendChild(createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName, rank));
     }
-    if (!all.grid.childElementCount) all.section.remove();
-    if (rank === 0) status.textContent = t("theme_picker_empty");
-    else status.remove();
+    status.remove();
+    if (!all.grid.childElementCount) {
+      if (rank) all.section.remove();
+      else {
+        status.textContent = t("theme_picker_empty");
+        all.grid.replaceWith(status);
+      }
+    }
   }
   void showTopThemes();
 

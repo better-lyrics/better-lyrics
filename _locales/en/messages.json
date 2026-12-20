@@ -979,10 +979,6 @@
     "message": "Has shaders",
     "description": "Filter for themes with shaders"
   },
-  "marketplace_compatibleOnly": {
-    "message": "Compatible only",
-    "description": "Filter for compatible themes"
-  },
 
   "marketplace_installFromUrl": {
     "message": "Install from URL",
@@ -995,11 +991,7 @@
 
   "marketplace_oldLayout": {
     "message": "Incompatible: built for an older version",
-    "description": "Badge on themes built for the old lyric layout that can no longer be applied."
-  },
-  "marketplace_oldInstallConfirm": {
-    "message": "This theme was built for an older version. You can install it, but you can’t apply it until the author updates it. Install anyway?",
-    "description": "Confirmation shown before installing a theme built for the old lyric layout."
+    "description": "Error shown when trying to apply a saved theme that requires the older layout."
   },
   "theme_picker_empty": {
     "message": "No marketplace themes support this version yet.",
@@ -1168,10 +1160,6 @@
   "marketplace_shortcutsToggleShaders": {
     "message": "Toggle shaders",
     "description": "Toggle shaders shortcut"
-  },
-  "marketplace_shortcutsToggleCompatible": {
-    "message": "Toggle compatible",
-    "description": "Toggle compatible shortcut"
   },
 
   "marketplace_shortcutsDetails": {
@@ -1347,11 +1335,6 @@
     "message": "Installing...",
     "description": "Install button text while a theme from a repository URL is being installed"
   },
-  "marketplace_incompatibleConfirm": {
-    "message": "This theme needs Better Lyrics v$VERSION$+ and may not work on your version. Install anyway?",
-    "description": "Confirm dialog before installing a theme that needs a newer extension version",
-    "placeholders": { "version": { "content": "$1", "example": "2.4.0" } }
-  },
   "marketplace_sortDescendingLabel": {
     "message": "$LABEL$, descending. Activate to reverse.",
     "description": "Accessible label of the selected sort chip when sorting in descending order",
@@ -1366,10 +1349,6 @@
     "message": "$LABEL$, ascending. Activate to clear the sort.",
     "description": "Accessible label of the selected Unison sort chip in ascending order, where activating it again removes the sort",
     "placeholders": { "label": { "content": "$1", "example": "Most votes" } }
-  },
-  "marketplace_emptyStore": {
-    "message": "No themes available yet. Check back later",
-    "description": "Shown when the Marketplace registry has no themes"
   },
   "marketplace_loadFailed": {
     "message": "Could not load themes. Check your connection and try again",

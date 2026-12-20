@@ -1,3 +1,4 @@
+import { NATIVE_LAYOUT_VERSION } from "@/options/store/nativeLayout";
 import type { ThemeBuild } from "./types";
 import { warnStore } from "@core/logger";
 
@@ -61,8 +62,6 @@ export function compareExtensionVersions(a: string, b: string): number {
 export function isCanaryVersion(version: string): boolean {
   return canaryOrdinal(parseVersionParts(version)) !== null;
 }
-
-const NATIVE_LAYOUT_VERSION = "3.1.0.3";
 
 export function targetsOldLayout(minVersion?: string): boolean {
   return !minVersion || compareExtensionVersions(minVersion, NATIVE_LAYOUT_VERSION) < 0;

@@ -4,7 +4,7 @@
 
 A Better Lyrics theme is a `.rics` file. Its `@lyrics` block describes the lyrics panel, how lines move through it, and what happens as each word is sung.
 
-For a marketplace theme that styles the old lyrics DOM, use the migration in `create-bl-theme` to move to native layout. Test the resulting `@lyrics` rules in the editor, then set `minVersion` in `metadata.json` to `3.1.0.3` (canary 3) or the later version your theme needs. Changing the version alone won’t convert DOM selectors.
+For a marketplace theme that styles the old lyrics DOM, use the migration in `create-bl-theme` to move to native layout. Test the resulting `@lyrics` rules in the editor, then republish with `minVersion` set to `3.2.0` (the 3.2.0.0 release) or the later version your theme needs. Earlier builds stay hidden in the picker and marketplace. Changing the version alone won’t convert DOM selectors.
 
 [First theme](#your-first-theme) · [States](#sync-playback-and-fullscreen) · [Layout](#panel-and-typography) · [Fonts](#fonts-and-bidirectional-text) · [Focus](#line-focus) · [Scrolling](#scrolling) · [Words](#word-highlighting-and-motion) · [Formulas](#formulas) · [Keyframes](#keyframes) · [Translations and extras](#translations-and-extras) · [Troubleshooting](#testing-and-troubleshooting)
 

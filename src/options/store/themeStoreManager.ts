@@ -111,10 +111,8 @@ export async function getInstalledStoreThemes(): Promise<InstalledStoreTheme[]> 
   return themes;
 }
 
-export async function isThemeInstalled(themeId: string): Promise<boolean> {
-  await ensureMigrated();
-  const index = await getThemeIndex();
-  return index.themeIds.includes(themeId);
+export async function getCompatibleInstalledThemes(): Promise<InstalledStoreTheme[]> {
+  return (await getInstalledStoreThemes()).filter(isThemeCompatible);
 }
 
 export async function getInstalledTheme(themeId: string): Promise<InstalledStoreTheme | null> {
@@ -238,7 +236,11 @@ async function checkForThemeUpdates(
 
   for (const installedTheme of installed) {
     const storeTheme = storeThemes.find(t => t.id === installedTheme.id);
-    if (storeTheme && isThemeCompatible(storeTheme) && storeTheme.version !== installedTheme.version) {
+    if (
+      storeTheme &&
+      isThemeCompatible(storeTheme) &&
+      (storeTheme.version !== installedTheme.version || !isThemeCompatible(installedTheme))
+    ) {
       updates.set(installedTheme.id, storeTheme);
     }
   }
@@ -306,7 +308,7 @@ export async function performUrlThemeUpdates(): Promise<string[]> {
   for (const theme of urlThemes) {
     try {
       const metadata = await fetchThemeMetadata(theme.repo, theme.branch);
-      if (!isThemeCompatible(metadata) || metadata.version === theme.version) continue;
+      if (!isThemeCompatible(metadata) || (metadata.version === theme.version && isThemeCompatible(theme))) continue;
 
       const fullTheme = await fetchFullTheme(theme.repo, theme.branch);
       if (!isThemeCompatible(fullTheme)) continue;
