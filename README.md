@@ -150,7 +150,7 @@ Settings are organized into tabs in the extension popup:
 
 ## Styling
 
-Write a lyrics theme in the RICS editor using `@lyrics`. The [styling guide](./STYLING.md) walks through fonts, line focus, scrolling and playback-driven animation. Explore the bundled [Default](./public/css/themes/Default.rics) and [Material Pulse](./public/css/themes/MaterialPulse.rics) themes for working examples.
+Write a lyrics theme in the RICS editor using `@lyrics`. The [styling guide](./STYLING.md) walks through fonts, line focus, scrolling and playback-driven animation. Explore the bundled [Default](./public/css/themes/Default.rics) theme and the [Material Pulse test fixture](./tooling/fixtures/themes/MaterialPulse.rics) for working examples.
 
 For AI agents creating themes, see the [Theme Creation Guide for AI Agents](./STYLING-SKILL.md).
 

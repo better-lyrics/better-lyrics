@@ -28,7 +28,7 @@ import {
   renderLoader,
   setFullscreenNoLyricsState,
 } from "@modules/ui/dom";
-import { mainView } from "@modules/ui/mainLyricsView";
+import { mainView, tickMainView } from "@modules/ui/mainLyricsView";
 import { disableNativeLyricsFocus } from "@modules/ui/nativeLyricsFocus";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import type { LineData } from "@braccato/core";
@@ -261,6 +261,7 @@ function injectLyrics(
 
   AppState.areLyricsTicking = true;
   mainView.relayout();
+  tickMainView();
   if (!keepLoaderVisible) {
     requestAnimationFrame(() => {
       if (!isStale() && !signal?.aborted) flushLoader(allZero && !noLyrics);

@@ -1,3 +1,4 @@
+import "@/options/lyricFontCache";
 /**
  * Handles runtime messages from extension components.
  * Processes style updates for YouTube Music tabs and settings updates.
@@ -10,62 +11,49 @@
 
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
+import { isThemeCompatible } from "@/options/store/themeBuildResolver";
+import { defaultTheme, getCustomThemes } from "@/options/themes";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
 import {
   getInstalledStoreThemes,
   getInstalledTheme,
-  installSymlinkedThemeFromMarketplace,
+  clearActiveStoreTheme,
   performSilentUpdates,
   performUrlThemeUpdates,
-  setActiveStoreTheme,
-} from "./store/themeStoreManager";
+} from "@/options/store/themeStoreManager";
 import { initIdentityBackupWatcher, initIdentityFileDownloads } from "@/options/identityBackup";
-import { fetchAllStoreThemes } from "./store/themeStoreService";
+import { fetchAllStoreThemes } from "@/options/store/themeStoreService";
 import { logBackground, warnBackground } from "@core/logger";
 
 const THEME_UPDATE_ALARM = "theme-update-check";
 const UPDATE_INTERVAL_MINUTES = 360; // 6 hours
 
-// -- Symlinked Theme Migration --------------------------
+const retiredThemes = new Set([
+  "Material Pulse",
+  "Sunset FM",
+  "Minimal",
+  "Dynamic Background",
+  "Apple Music",
+  "Spotlight",
+  "Even Better Lyrics Plus",
+]);
 
-const SYMLINKED_MIGRATION_KEY = "symlinkedMigrationVersion";
-const SYMLINKED_MIGRATION_VERSION = 1;
-
-const SYMLINKED_THEME_MAP: Record<string, string> = {
-  Minimal: "minimal",
-  "Dynamic Background": "dynamic-background",
-  "Apple Music": "apple-music",
-};
-
-async function migrateSymlinkedThemes(): Promise<void> {
-  try {
-    const result = await getLocalStorage<{ [SYMLINKED_MIGRATION_KEY]?: number }>([SYMLINKED_MIGRATION_KEY]);
-    if ((result[SYMLINKED_MIGRATION_KEY] ?? 0) >= SYMLINKED_MIGRATION_VERSION) return;
-
-    const syncData = await getSyncStorage<{ themeName?: string }>(["themeName"]);
-    const themeName = syncData.themeName;
-
-    if (themeName && !themeName.startsWith("store:")) {
-      const storeId = SYMLINKED_THEME_MAP[themeName];
-      if (storeId) {
-        logBackground(`Migrating symlinked theme: ${themeName} → store:${storeId}`);
-        await chrome.storage.sync.set({ themeName: `store:${storeId}` });
-        await setActiveStoreTheme(storeId);
-        const installed = await installSymlinkedThemeFromMarketplace(storeId);
-        if (!installed) {
-          await chrome.storage.sync.set({ themeName });
-          await chrome.storage.sync.remove("activeStoreTheme");
-          return;
-        }
-        await saveCustomCss(buildStoreThemeContent(installed.title, installed.creators, installed.css));
-        logBackground(`Migrated active theme: ${themeName} → store:${storeId}`);
-      }
-    }
-
-    await chrome.storage.local.set({ [SYMLINKED_MIGRATION_KEY]: SYMLINKED_MIGRATION_VERSION });
-  } catch (err) {
-    warnBackground("Symlinked themes migration failed:", err);
+async function migrateThemeSelection(): Promise<void> {
+  const { themeName } = await getSyncStorage<{ themeName?: string }>(["themeName"]);
+  if (!themeName) return;
+  if (themeName.startsWith("store:")) {
+    const installed = await getInstalledTheme(themeName.slice(6));
+    if (!installed || isThemeCompatible(installed)) return;
+  } else if (!retiredThemes.has(themeName) || (await getCustomThemes()).some(theme => theme.name === themeName)) {
+    return;
   }
+  const result = await saveCustomCss("");
+  if (!result.success) {
+    warnBackground("Failed to restore Default", result.error);
+    return;
+  }
+  await chrome.storage.sync.set({ themeName: defaultTheme.name });
+  await clearActiveStoreTheme();
 }
 
 // -- Applied Theme CSS Resync --------------------------
@@ -82,7 +70,7 @@ async function resyncAppliedThemeCss(): Promise<void> {
     const themeId = await getAppliedStoreThemeId();
     const theme = themeId ? await getInstalledTheme(themeId) : null;
 
-    if (theme?.css) {
+    if (theme?.css && isThemeCompatible(theme)) {
       const result = await saveCustomCss(buildStoreThemeContent(theme.title, theme.creators, theme.css));
       if (!result.success) {
         warnBackground(`Failed to resync applied theme: ${theme.title}`, result.error);
@@ -128,19 +116,19 @@ function setupThemeUpdateAlarm(): void {
   });
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+async function initializeThemes(): Promise<void> {
   setupThemeUpdateAlarm();
-  await migrateSymlinkedThemes();
+  try {
+    await migrateThemeSelection();
+  } catch (error) {
+    warnBackground("Theme selection migration failed", error);
+  }
   await resyncAppliedThemeCss();
-  checkAndApplyThemeUpdates();
-});
+  await checkAndApplyThemeUpdates();
+}
 
-chrome.runtime.onStartup.addListener(async () => {
-  setupThemeUpdateAlarm();
-  await migrateSymlinkedThemes();
-  await resyncAppliedThemeCss();
-  checkAndApplyThemeUpdates();
-});
+chrome.runtime.onInstalled.addListener(initializeThemes);
+chrome.runtime.onStartup.addListener(initializeThemes);
 
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === THEME_UPDATE_ALARM) {

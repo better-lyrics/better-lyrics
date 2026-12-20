@@ -1,3 +1,4 @@
+import { playbackSnapshot, type PlaybackSnapshot } from "@modules/ui/playerControls/playhead";
 import { PLAYER_BAR_SELECTOR, PLAYER_TIME_EVENT, SEEK_EVENT } from "@constants";
 import { controlIcons, parseSvgString } from "@modules/ui/lyricsDock/icons";
 import { attachTransportAnimation } from "@modules/ui/playerControls/controlAnimations";
@@ -40,10 +41,7 @@ import {
   recordFlip,
   recordTrackChange,
 } from "@modules/ui/pictureInPicture/modeSwitch";
-import type {
-  PictureInPicturePlaybackSnapshot,
-  PictureInPictureViewDependencies,
-} from "@modules/ui/pictureInPicture/types";
+import type { PictureInPictureViewDependencies } from "@modules/ui/pictureInPicture/types";
 import type { VideoMirrorState } from "@modules/ui/pictureInPicture/videoMirrorState";
 import { stageTextScale } from "@modules/ui/pictureInPicture/stageTextScale";
 import { planVideoSwap } from "@modules/ui/pictureInPicture/videoSwapPlan";
@@ -294,7 +292,7 @@ export class PictureInPictureLyricsView {
   private holdTimer: number | null = null;
   private onHoldExpired: (() => void) | null = null;
   private revealCount = 0;
-  private lastPlaybackSnapshot: PictureInPicturePlaybackSnapshot | null = null;
+  private lastPlaybackSnapshot: Readonly<PlaybackSnapshot> | null = null;
   private artworkTransition: ArtworkTransition = DEFAULT_ARTWORK_TRANSITION;
   private artworkIndex = 0;
   private artworkBusyUntil = 0;
@@ -555,7 +553,7 @@ export class PictureInPictureLyricsView {
     return this.currentVideoId;
   }
 
-  get playbackSnapshot(): PictureInPicturePlaybackSnapshot | null {
+  get playbackSnapshot(): Readonly<PlaybackSnapshot> | null {
     return this.lastPlaybackSnapshot;
   }
 
@@ -713,14 +711,9 @@ export class PictureInPictureLyricsView {
 
     // `playing` rather than `isPlaying`: it also clears while the player buffers or seeks, which is
     // what the animation clock has to follow.
-    this.lastPlaybackSnapshot = {
-      currentTimeS: detail.currentTime,
-      durationS: Number(detail.duration),
-      playbackRate: detail.playbackRate ?? 1,
-      isPlaying: detail.playing,
-      wallTime: detail.browserTime,
-    };
+    this.lastPlaybackSnapshot = playbackSnapshot(detail);
 
+    this.progressBar.refresh();
     this.updatePlayPauseButton(detail.isPlaying);
 
     if (detail.videoId !== this.currentVideoId) {
@@ -1262,7 +1255,8 @@ export class PictureInPictureLyricsView {
   }
 
   setProgressBarEnabled(enabled: unknown): void {
-    this.progressBar.element.hidden = enabled === false;
+    const hidden = enabled === false;
+    if (this.progressBar.element.hidden !== hidden) this.progressBar.element.hidden = hidden;
   }
 
   // -- Music video ---------------------------------

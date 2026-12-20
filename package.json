@@ -1,7 +1,7 @@
 {
     "type": "module",
     "name": "better-lyrics",
-    "version": "3.1.0.2",
+    "version": "3.1.0.3",
     "description": "Enhance YouTube Music with beautiful time-synced lyrics, multilingual support, real-time translations and more",
     "scripts": {
         "theme:build": "wasm-pack build theme-compiler --release --target web --no-pack --locked && tsx tooling/compile-theme.ts public/css/themes/Default.rics --bundle-default",

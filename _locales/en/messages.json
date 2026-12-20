@@ -112,6 +112,14 @@
     "message": "Show player controls in fullscreen",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"
   },
+  "options_display_webglTitle": {
+    "message": "WebGL2 renderer (slow compatibility mode)",
+    "description": "Display settings notice while lyrics use the WebGL2 fallback"
+  },
+  "options_display_webglHint": {
+    "message": "WebGPU is unavailable on this browser or device. Lyrics may use more CPU and GPU power. Try enabling hardware acceleration and WebGPU in your browser, then restart it.",
+    "description": "Why the lyrics renderer is in compatibility mode and how to restore WebGPU"
+  },
   "options_display_stylizedAnimations": {
     "message": "Show stylized animations",
     "description": "Show stylized animations setting label"
@@ -971,10 +979,6 @@
     "message": "Has shaders",
     "description": "Filter for themes with shaders"
   },
-  "marketplace_compatibleOnly": {
-    "message": "Compatible only",
-    "description": "Filter for compatible themes"
-  },
 
   "marketplace_installFromUrl": {
     "message": "Install from URL",
@@ -985,6 +989,22 @@
     "description": "Submit a theme link"
   },
 
+  "marketplace_oldLayout": {
+    "message": "Incompatible: built for an older version",
+    "description": "Error shown when trying to apply a saved theme that requires the older layout."
+  },
+  "theme_picker_empty": {
+    "message": "No marketplace themes support this version yet.",
+    "description": "Shown when the marketplace has no compatible themes for the theme picker."
+  },
+  "theme_picker_offline": {
+    "message": "You’re offline. Default and local themes are still available.",
+    "description": "Shown in the theme picker when the device is offline. Default is the built-in theme name."
+  },
+  "theme_picker_unavailable": {
+    "message": "Couldn’t load marketplace themes.",
+    "description": "Shown in the theme picker when the marketplace request fails."
+  },
   "marketplace_loading": {
     "message": "Loading themes...",
     "description": "Loading message"
@@ -1140,10 +1160,6 @@
   "marketplace_shortcutsToggleShaders": {
     "message": "Toggle shaders",
     "description": "Toggle shaders shortcut"
-  },
-  "marketplace_shortcutsToggleCompatible": {
-    "message": "Toggle compatible",
-    "description": "Toggle compatible shortcut"
   },
 
   "marketplace_shortcutsDetails": {
@@ -1319,11 +1335,6 @@
     "message": "Installing...",
     "description": "Install button text while a theme from a repository URL is being installed"
   },
-  "marketplace_incompatibleConfirm": {
-    "message": "This theme needs Better Lyrics v$VERSION$+ and may not work on your version. Install anyway?",
-    "description": "Confirm dialog before installing a theme that needs a newer extension version",
-    "placeholders": { "version": { "content": "$1", "example": "2.4.0" } }
-  },
   "marketplace_sortDescendingLabel": {
     "message": "$LABEL$, descending. Activate to reverse.",
     "description": "Accessible label of the selected sort chip when sorting in descending order",
@@ -1338,10 +1349,6 @@
     "message": "$LABEL$, ascending. Activate to clear the sort.",
     "description": "Accessible label of the selected Unison sort chip in ascending order, where activating it again removes the sort",
     "placeholders": { "label": { "content": "$1", "example": "Most votes" } }
-  },
-  "marketplace_emptyStore": {
-    "message": "No themes available yet. Check back later",
-    "description": "Shown when the Marketplace registry has no themes"
   },
   "marketplace_loadFailed": {
     "message": "Could not load themes. Check your connection and try again",
@@ -1491,19 +1498,19 @@
     "description": "Message when no lyrics are available"
   },
   "lyrics_rendererUnavailable": {
-    "message": "Lyrics need WebGPU",
-    "description": "Shown when WebGPU is missing or the browser could not provide a graphics device"
+    "message": "Lyrics need WebGPU or WebGL2",
+    "description": "Shown when neither WebGPU nor WebGL2 is available"
   },
   "lyrics_rendererUnavailableHintChromium": {
-    "message": "Use a browser and graphics driver that support WebGPU. Turn on \"Use graphics acceleration when available\" in Settings → System, then relaunch the browser.",
+    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. Turn on \"Use graphics acceleration when available\" in Settings → System, then relaunch the browser.",
     "description": "Hint under lyrics_rendererUnavailable in Chrome and other Chromium browsers. The quoted setting name is Chrome's own English label"
   },
   "lyrics_rendererUnavailableHintEdge": {
-    "message": "Use a browser and graphics driver that support WebGPU. Turn on \"Use graphics acceleration when available\" in Settings → System and performance, then restart Edge.",
+    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. Turn on \"Use graphics acceleration when available\" in Settings → System and performance, then restart Edge.",
     "description": "Hint under lyrics_rendererUnavailable in Microsoft Edge. The quoted setting name is Edge's own English label"
   },
   "lyrics_rendererUnavailableHintFirefox": {
-    "message": "Use a browser and graphics driver that support WebGPU. In Settings → General → Performance, untick \"Use recommended performance settings\", tick \"Use hardware acceleration when available\", then restart Firefox.",
+    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. In Settings → General → Performance, untick \"Use recommended performance settings\", tick \"Use hardware acceleration when available\", then restart Firefox.",
     "description": "Hint under lyrics_rendererUnavailable in Firefox. The quoted setting names are Firefox's own English labels"
   },
   "lyrics_resumeAutoscroll": {

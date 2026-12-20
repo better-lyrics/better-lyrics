@@ -1,5 +1,6 @@
 import { t } from "@core/i18n";
 import { AppState } from "@core/appState";
+import { lyricTime } from "@modules/ui/playerControls/playhead";
 import { ytmHost } from "@modules/ui/lyricsHost";
 import type { TickOptions } from "@braccato/core";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
@@ -36,8 +37,21 @@ export function currentTickOptions(eventCreationTime: number, isPlaying: boolean
     richsyncOffsetTrim: AppState.richsyncOffsetTrim,
     lineOffsetTrim: AppState.lineOffsetTrim,
     passiveScrollEnabled: AppState.isPassiveScrollEnabled,
-    playbackRate: AppState.playbackRate,
+    playbackRate: AppState.playbackSnapshot?.playbackRate ?? 1,
   };
+}
+
+export function currentPlayback(wallTime = Date.now()) {
+  const snapshot = AppState.playbackSnapshot;
+  if (!snapshot) return null;
+  const timeS = lyricTime(snapshot, wallTime);
+  if (timeS === 0 && AppState.suppressZeroTime >= wallTime) return null;
+  return { timeS, options: currentTickOptions(wallTime, snapshot.isPlaying) };
+}
+
+export function tickMainView(playback = currentPlayback()): void {
+  if (!playback || !AppState.areLyricsTicking) return;
+  if (mainView.tick(playback.timeS, playback.options) === "lyrics-missing") AppState.areLyricsTicking = false;
 }
 
 // -- Re-sync on layout change --------------------------

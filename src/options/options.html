@@ -16,7 +16,7 @@
 		<nav id="navbar">
 			<h1>
 				<img src="/images/icons/icon-48.png" alt="Better Lyrics" width="24" height="24">
-				<div class="heading">Better Lyrics <span id="app-version">3.1.0-canary 2</span></div>
+				<div class="heading">Better Lyrics <span id="app-version">3.1.0-canary 3</span></div>
 			</h1>
 			<div class="nav-container">
 				<a class="ui-button ui-button--header ui-button--icon" href="https://github.com/better-lyrics/better-lyrics" target="_blank">
@@ -119,6 +119,12 @@
 					</div>
 					<div class="ui-card__body">
 						<div class="ui-panel" data-panel="lyrics">
+							<div id="renderer-compatibility" class="ui-callout ui-callout--warning" role="status" hidden="">
+								<div class="ui-callout__body">
+									<p class="ui-callout__title">__MSG_options_display_webglTitle__</p>
+									<p class="ui-callout__text">__MSG_options_display_webglHint__</p>
+								</div>
+							</div>
 							<div class="ui-row">
 								<span class="ui-row__label" id="isStylizedAnimationsEnabled-label">__MSG_options_display_stylizedAnimations__</span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isStylizedAnimationsEnabled" aria-labelledby="isStylizedAnimationsEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>

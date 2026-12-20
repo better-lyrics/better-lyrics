@@ -38,11 +38,26 @@ function scheduleApply(): void {
 }
 
 function shouldHandleMutation(mutation: MutationRecord): boolean {
-  if (!(mutation.target instanceof Element)) {
-    return true;
+  const { target } = mutation;
+  if (!(target instanceof Element)) return true;
+
+  if (target.closest("#blyrics-wrapper, #blyrics-loader, #blyrics-ad-overlay")) return false;
+
+  if (mutation.type === "childList") {
+    for (const node of mutation.addedNodes) {
+      if (node instanceof Element) return true;
+    }
+    return false;
   }
 
-  return !mutation.target.closest("#blyrics-wrapper, #blyrics-loader, #blyrics-ad-overlay");
+  if (mutation.attributeName === "tabindex") {
+    return target.hasAttribute("tabindex") && target.matches(NATIVE_LYRICS_HEADER_SELECTOR);
+  }
+
+  return (
+    target.matches(NATIVE_LYRICS_SHELF_SELECTOR) &&
+    (!target.hasAttribute("inert") || target.getAttribute("aria-hidden") !== "true")
+  );
 }
 
 function handleMutations(mutations: MutationRecord[]): void {

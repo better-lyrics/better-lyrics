@@ -1,9 +1,4 @@
-import {
-  FONT_LINK,
-  MINI_PLAYER_BUTTON_SELECTOR,
-  NOTO_SANS_UNIVERSAL_LINK,
-  PICTURE_IN_PICTURE_TOGGLE_SELECTOR,
-} from "@constants";
+import { MINI_PLAYER_BUTTON_SELECTOR, PICTURE_IN_PICTURE_TOGGLE_SELECTOR } from "@constants";
 import { AppState } from "@core/appState";
 import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { t } from "@core/i18n";
@@ -11,7 +6,8 @@ import { getStorage } from "@core/storage";
 import { getArtworkMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
 import { rendererWasmDataUrl } from "@modules/ui/rendererWasm";
-import { onSignal, sendInit, sendMetadata } from "@modules/ui/pictureInPicture/bridge";
+import { isThemeFont, requestLyricFont } from "@modules/ui/lyricFont";
+import { onSignal, sendFont, sendInit, sendMetadata } from "@modules/ui/pictureInPicture/bridge";
 import { createGatedToggle } from "@modules/ui/pictureInPicture/controller";
 import { AD_UP_NEXT_SLOT } from "@modules/ui/pictureInPicture/intermissionText";
 import { CONTRIBUTOR_CREDIT_LABEL_KEYS } from "@modules/lyrics/contributorCredit";
@@ -132,10 +128,7 @@ const activeController: PictureInPictureToggle = delegatesToPageWorld
       karaokeEnabled: () => storedKaraokeEnabled,
       windowLayout: () => storedWindowLayout,
       windowTitle: () => t("picture_in_picture_open"),
-      stylesheetUrls: () => ({
-        lyrics: versionedStylesheetUrl(LYRIC_STYLESHEET_PATH),
-        fonts: [FONT_LINK, NOTO_SANS_UNIVERSAL_LINK],
-      }),
+      lyricsStylesheetUrl: () => versionedStylesheetUrl(LYRIC_STYLESHEET_PATH),
       loadStylesheet,
       injectStylesheet,
       onOpened: markPictureInPictureOpened,
@@ -159,6 +152,16 @@ function createPageWorldDelegate(): PictureInPictureToggle {
       markPictureInPictureClosed();
     } else if (signal.type === "reset-scroll") {
       resumeAllAutoscroll();
+    } else if (
+      isOpen &&
+      signal.type === "want-font" &&
+      typeof signal.id === "string" &&
+      (isThemeFont(signal.id) || /^(?:(?:jp|sc|tc|kr)-\d{1,3}|[a-z]+(?:-ext)?)$/.test(signal.id))
+    ) {
+      void requestLyricFont(signal.id).then(
+        data => sendFont(signal.id, data),
+        () => sendFont(signal.id, null)
+      );
     } else if (signal.type === "want-metadata") {
       void getArtworkMetadata(signal.videoId, 250).then(metadata =>
         sendMetadata({ requestId: signal.requestId, metadata })
@@ -192,7 +195,6 @@ export function publishPictureInPictureResources(): void {
       ),
       lyricsStylesheetUrl: versionedStylesheetUrl(LYRIC_STYLESHEET_PATH),
       pipStylesheetUrl: versionedStylesheetUrl(STYLESHEET_PATH),
-      fontUrls: [FONT_LINK, NOTO_SANS_UNIVERSAL_LINK],
       enabled: items.isPictureInPictureEnabled !== false,
       autoRestoreEnabled: Boolean(items.isPictureInPictureAutoRestoreEnabled),
       artworkTransition: String(items.pipArtworkTransition),

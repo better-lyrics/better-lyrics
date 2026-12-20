@@ -44,6 +44,10 @@ export function closeSourceMenu(): void {
   }
 }
 
+export function getOpenSourceMenu(): HTMLElement | null {
+  return openSourceMenu?.isConnected && openSourceMenu.classList.contains(MENU_OPEN_CLASS) ? openSourceMenu : null;
+}
+
 function positionSourceMenu(menu: HTMLElement, trigger: HTMLElement): void {
   const rect = trigger.getBoundingClientRect();
   const opensDown = (trigger.closest(`.${DOCK_CLASS}`)?.getAttribute("data-position") ?? "").startsWith("top");
