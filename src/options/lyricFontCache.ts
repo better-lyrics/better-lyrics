@@ -94,8 +94,7 @@ async function cached(key: string, hash?: string) {
   await cache(key, null).catch(() => undefined);
 }
 
-async function download(slice: Slice) {
-  if (!navigator.onLine) throw new Error("Lyric font unavailable offline");
+export async function download(slice: Slice) {
   for (const mode of ["force-cache", "reload"] as const) {
     const response = await fetch(slice.url, {
       cache: mode,
