@@ -620,6 +620,37 @@ mod tests {
     }
 
     #[test]
+    fn compile_timing_and_focus_steps_into_the_animation() {
+        let result = compile(
+            r#"@lyrics {
+            word { pulse { attack: syllable.duration / 3; hold: 50ms; settle: 100ms; weight: 200; }
+                   glow { opacity: word.progress; color: red; } }
+            line { transition: calc(line.duration / 4) ease-in; focus { step: calc(line.duration / 2); opacity: 1 0.5; } }
+            letter { scale: 1 + 0.05; }
+        }"#,
+        );
+        assert!(result.errors.is_empty());
+        let rule = &result.rules[0];
+        let stops = &rule.keyframes[&rule.values["--blyrics-word-pulse-animation"]];
+        assert_eq!(
+            stops[0].values["duration"],
+            "formula(value number syllable.duration 3 div)"
+        );
+        assert_eq!(stops[1].values["duration"], "50ms");
+        assert_eq!(stops[2].values["duration"], "100ms");
+        assert_eq!(rule.values["--blyrics-glow-color"], "red");
+        assert_eq!(rule.values["--blyrics-line-enter-easing"], "ease-in");
+        assert_eq!(
+            rule.values["--blyrics-scale-transition-duration"],
+            "formula(value number line.duration 4 div)"
+        );
+        assert!(rule
+            .values
+            .values()
+            .any(|v| v == "formula(value number line.duration 2 div)"));
+    }
+
+    #[test]
     fn timeline_settings_and_combined_clips() {
         let result = compile(
             r#"@lyrics {

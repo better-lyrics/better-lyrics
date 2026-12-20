@@ -3,7 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 Object.defineProperty(navigator, "onLine", { value: false });
-Object.assign(globalThis, { chrome: { runtime: { onMessage: { addListener() {} } } } });
+Object.assign(globalThis, {
+  chrome: {
+    i18n: { getMessage: (key: string, hosts: string) => key + hosts },
+    runtime: { onMessage: { addListener() {} } },
+  },
+});
 
 const { download } = await import("@/options/lyricFontCache");
 const url = "https://fonts.gstatic.com/s/example/v1/latin.woff2";

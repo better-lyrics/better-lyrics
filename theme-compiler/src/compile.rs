@@ -544,7 +544,20 @@ impl Style {
             if name == "align" && !matches!(v, "left" | "right" | "start" | "end" | "center") {
                 return Err(f.invalid("Choose a singer alignment."));
             }
-            self.put(&format!("singer-{id}-{name}"), v);
+            if matches!(name, "icon-origin" | "icon-margin-right")
+                && (v.starts_with("calc(") || expression::needs_program(v, ""))
+            {
+                let value = expression::program(
+                    &Field {
+                        name: "value".into(),
+                        ..f.clone()
+                    },
+                    "line",
+                )?;
+                self.put(&format!("singer-{id}-{name}"), &value);
+            } else {
+                self.put(&format!("singer-{id}-{name}"), v);
+            }
             return Ok(());
         }
         let spec = fields(path);
@@ -563,16 +576,38 @@ impl Style {
         if combine {
             crate::motion::combined(f, v)?;
         }
+        let computed;
+        let f = if (name == "step" || name.ends_with("-step"))
+            && !v.starts_with("duration")
+            && (v.starts_with("calc(") || expression::needs_program(v, ""))
+        {
+            let value = expression::program(
+                &Field {
+                    name: "value".into(),
+                    ..f.clone()
+                },
+                "line",
+            )?;
+            computed = Field { value, ..f.clone() };
+            &computed
+        } else {
+            f
+        };
+        let v = f.value.as_str();
         if path == "line:active"
             && (combine
                 || FRAME.contains(&name)
-                    && (v.starts_with("calc(") || expression::needs_program(v, "")))
+                    && (v.starts_with("calc(")
+                        || expression::needs_program(v, "")
+                        || matches!(output, Output::Special) && !LINE_EFFECTS.contains(&name)))
         {
             return self.motion.formula("line", f);
         }
         if path.starts_with("line focus")
             && (combine
-                || !LINE_EFFECTS.contains(&name) && FRAME.contains(&name) && name != "easing")
+                || (!LINE_EFFECTS.contains(&name) || v.starts_with("calc("))
+                    && FRAME.contains(&name)
+                    && name != "easing")
         {
             let target = path.replace("line focus", "focus").replace(' ', "-");
             return self.motion.formula(&target, f);
@@ -610,6 +645,19 @@ impl Style {
                 path if path.starts_with("word") => "syllable",
                 _ => "line",
             };
+            let (v, easing) = if path == "line" && name == "transition" {
+                v.rsplit_once(char::is_whitespace)
+                    .filter(|(_, end)| {
+                        matches!(
+                            *end,
+                            "linear" | "ease" | "ease-in" | "ease-out" | "ease-in-out"
+                        ) || end.starts_with("cubic-bezier(")
+                            || end.starts_with("steps(")
+                    })
+                    .unwrap_or((v, ""))
+            } else {
+                (v, "")
+            };
             let scroll_calc = path.starts_with("scroll")
                 && v.starts_with("calc(")
                 && !expression::inputs("line").any(|i| i != "line.distance" && v.contains(i));
@@ -619,7 +667,10 @@ impl Style {
                     !token.is_empty() && expression::inputs("letter").any(|name| name == token)
                 });
             let mut depth = 0_u32;
-            let arithmetic = v.starts_with("calc(")
+            let math_function = ["calc(", "min(", "max(", "clamp(", "sin(", "cos(", "abs("]
+                .iter()
+                .any(|prefix| v.starts_with(prefix));
+            let arithmetic = math_function
                 || v.split_ascii_whitespace().any(|token| {
                     if depth == 0 && matches!(token, "+" | "-" | "*" | "/") {
                         return true;
@@ -636,7 +687,7 @@ impl Style {
             let css_units = ["var(", "rem", "vw", "vh", "cqw", "cqh"]
                 .iter()
                 .any(|s| v.contains(s))
-                || v.starts_with("calc(") && (v.contains("px") || v.contains("em"));
+                || math_function && (v.contains("px") || v.contains("em"));
             if !scroll_calc
                 && !crate::schema::accepts_color(name)
                 && (name.ends_with("timeline") || uses_input || arithmetic && !css_units)
@@ -649,6 +700,7 @@ impl Style {
                 let program = expression::program(
                     &Field {
                         name: kind.into(),
+                        value: v.into(),
                         ..f.clone()
                     },
                     target,
@@ -657,6 +709,22 @@ impl Style {
                     self.rule
                         .settings
                         .insert(format!("blyrics-{key}"), program.clone());
+                }
+                if path == "word glow" && name == "opacity" {
+                    if let Some(color) = block.value("color") {
+                        self.put(
+                            "glow-color",
+                            if color == "album.primary" {
+                                ALBUM_PRIMARY
+                            } else {
+                                color
+                            },
+                        );
+                    }
+                }
+                if !easing.is_empty() {
+                    self.put("line-enter-easing", easing);
+                    self.put("line-exit-easing", easing);
                 }
                 self.put(key, &program);
                 return Ok(());
@@ -833,22 +901,20 @@ impl Compiler {
                 .keys()
                 .map(|k| (k.clone(), "+0".to_owned()))
                 .collect::<BTreeMap<_, _>>();
-            let easing = |mut values: BTreeMap<String, String>, key: &str| {
-                if let Some(v) = style.rule.values.get(key) {
+            let phase = |mut values: BTreeMap<String, String>, phase: &str| {
+                let key = format!("--blyrics-word-pulse-{phase}");
+                if let Some(v) = style.rule.values.get(&key) {
+                    values.insert("duration".into(), v.clone());
+                }
+                if let Some(v) = style.rule.values.get(&format!("{key}-easing")) {
                     values.insert("animation-timing-function".into(), v.clone());
                 }
                 values
             };
             let frames = [
-                (
-                    "from",
-                    easing(rest.clone(), "--blyrics-word-pulse-attack-easing"),
-                ),
-                ("attack", peak.clone()),
-                (
-                    "release",
-                    easing(peak, "--blyrics-word-pulse-settle-easing"),
-                ),
+                ("from", phase(rest.clone(), "attack")),
+                ("attack", phase(peak.clone(), "hold")),
+                ("release", phase(peak, "settle")),
                 ("to", rest),
             ];
             style.motion.keyframes.insert(

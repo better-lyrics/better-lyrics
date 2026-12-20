@@ -1,4 +1,5 @@
 import type { Diagnostic } from "@codemirror/lint";
+import { t } from "@core/i18n";
 import { themeFonts } from "@modules/ui/lyricFont";
 
 export function fontDiagnostics(source: string): Diagnostic[] {
@@ -18,7 +19,10 @@ export function fontDiagnostics(source: string): Diagnostic[] {
       to: from + address.length,
       severity: "warning",
       source: "lyrics",
-      message: `The lyric renderer only loads ${stylesheet ? "font stylesheets" : "fonts"} over HTTPS without credentials from ${origins.map(origin => new URL(origin).hostname).join(", ")}.`,
+      message: t(
+        stylesheet ? "editor_warning_fontStylesheetOrigin" : "editor_warning_fontOrigin",
+        origins.map(origin => new URL(origin).hostname).join(", ")
+      ),
     });
   }
   return diagnostics;

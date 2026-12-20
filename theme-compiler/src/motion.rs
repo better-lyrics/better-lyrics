@@ -514,9 +514,6 @@ impl Motion {
             return Ok(());
         }
         let Some(input) = axis.filter(|a| !expression::needs_program(&f.value, a)) else {
-            if !expression::inputs(target).any(|name| f.value.contains(name)) {
-                return Err(f.invalid(format!("Expected {target}.progress or a supported input.")));
-            }
             clips.push(expression::program(f, scope)?);
             return Ok(());
         };
