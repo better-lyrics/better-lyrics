@@ -1,12 +1,12 @@
-import { compatibilityMessage } from "../../store/compatibility";
-import { isThemeCompatible } from "../../store/themeBuildResolver";
+import { compatibilityMessage } from "@/options/store/compatibility";
+import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { t } from "@core/i18n";
 import { getSyncStorage } from "@core/storage";
 import { formatCreators, saveCustomCss } from "@core/customCss";
 import { getTransientStorage, setTransientStorage, STORE_THEME_PREFIX } from "@core/storage";
-import { getInstalledStoreThemes, getInstalledTheme, installMarketplaceTheme } from "../../store/themeStoreManager";
+import { getInstalledStoreThemes, getInstalledTheme, installMarketplaceTheme } from "@/options/store/themeStoreManager";
 import { fetchAllStats } from "../../store/themeStoreApi";
-import { fetchTopThemes } from "../../store/themeStoreService";
+import { fetchTopThemes } from "@/options/store/themeStoreService";
 import type { AllThemeStats, ThemeSource, ThemeStats } from "../../store/types";
 import {
   defaultTheme,

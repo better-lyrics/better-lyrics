@@ -994,19 +994,24 @@
   },
 
   "marketplace_oldLayout": {
-    "message": "Incompatible: built for an older version"
+    "message": "Incompatible: built for an older version",
+    "description": "Badge on themes built for the old lyric layout that can no longer be applied."
   },
   "marketplace_oldInstallConfirm": {
-    "message": "This theme was built for an older version. You can install it, but you can’t apply it until the author updates it. Install anyway?"
+    "message": "This theme was built for an older version. You can install it, but you can’t apply it until the author updates it. Install anyway?",
+    "description": "Confirmation shown before installing a theme built for the old lyric layout."
   },
   "theme_picker_empty": {
-    "message": "No marketplace themes support this version yet."
+    "message": "No marketplace themes support this version yet.",
+    "description": "Shown when the marketplace has no compatible themes for the theme picker."
   },
   "theme_picker_offline": {
-    "message": "You’re offline. Default and local themes are still available."
+    "message": "You’re offline. Default and local themes are still available.",
+    "description": "Shown in the theme picker when the device is offline. Default is the built-in theme name."
   },
   "theme_picker_unavailable": {
-    "message": "Couldn’t load marketplace themes."
+    "message": "Couldn’t load marketplace themes.",
+    "description": "Shown in the theme picker when the marketplace request fails."
   },
   "marketplace_loading": {
     "message": "Loading themes...",

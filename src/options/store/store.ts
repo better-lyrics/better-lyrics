@@ -1,5 +1,10 @@
-import { compatibilityMessage } from "./compatibility";
-import { isThemeCompatible, isOlderBuild, lowestBuildFloor, targetsOldLayout } from "./themeBuildResolver";
+import { compatibilityMessage } from "@/options/store/compatibility";
+import {
+  isThemeCompatible,
+  isOlderBuild,
+  lowestBuildFloor,
+  targetsOldLayout,
+} from "@/options/store/themeBuildResolver";
 import { formatCreators } from "@core/customCss";
 import { t, uiLocale } from "@core/i18n";
 import { formatTimeAgo } from "@core/relativeTime";
@@ -26,7 +31,7 @@ import {
   refreshUrlThemesMetadata,
   removeTheme,
   ThemeStorageFullError,
-} from "./themeStoreManager";
+} from "@/options/store/themeStoreManager";
 import {
   checkUrlInstallPermissions,
   fetchAllStoreThemes,
@@ -36,7 +41,7 @@ import {
   parseGitHubRepoUrl,
   requestUrlInstallPermissions,
   validateThemeRepo,
-} from "./themeStoreService";
+} from "@/options/store/themeStoreService";
 import { cleanupTurnstile, getTurnstileToken } from "./turnstile";
 import { errorStore, warnStore } from "@core/logger";
 import { attachDeclaredScrollFades, attachScrollFade } from "@/ui/scrollFade";

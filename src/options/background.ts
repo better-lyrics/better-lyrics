@@ -10,8 +10,8 @@
 
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
-import { isThemeCompatible } from "./store/themeBuildResolver";
-import { defaultTheme, getCustomThemes } from "./themes";
+import { isThemeCompatible } from "@/options/store/themeBuildResolver";
+import { defaultTheme, getCustomThemes } from "@/options/themes";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
 import {
   getInstalledStoreThemes,
@@ -19,9 +19,9 @@ import {
   clearActiveStoreTheme,
   performSilentUpdates,
   performUrlThemeUpdates,
-} from "./store/themeStoreManager";
+} from "@/options/store/themeStoreManager";
 import { initIdentityBackupWatcher, initIdentityFileDownloads } from "@/options/identityBackup";
-import { fetchAllStoreThemes } from "./store/themeStoreService";
+import { fetchAllStoreThemes } from "@/options/store/themeStoreService";
 import { logBackground, warnBackground } from "@core/logger";
 
 const THEME_UPDATE_ALARM = "theme-update-check";
@@ -115,19 +115,19 @@ function setupThemeUpdateAlarm(): void {
   });
 }
 
-chrome.runtime.onInstalled.addListener(async () => {
+async function initializeThemes(): Promise<void> {
   setupThemeUpdateAlarm();
-  await migrateThemeSelection();
+  try {
+    await migrateThemeSelection();
+  } catch (error) {
+    warnBackground("Theme selection migration failed", error);
+  }
   await resyncAppliedThemeCss();
-  checkAndApplyThemeUpdates();
-});
+  await checkAndApplyThemeUpdates();
+}
 
-chrome.runtime.onStartup.addListener(async () => {
-  setupThemeUpdateAlarm();
-  await migrateThemeSelection();
-  await resyncAppliedThemeCss();
-  checkAndApplyThemeUpdates();
-});
+chrome.runtime.onInstalled.addListener(initializeThemes);
+chrome.runtime.onStartup.addListener(initializeThemes);
 
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === THEME_UPDATE_ALARM) {

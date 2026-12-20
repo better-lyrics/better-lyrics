@@ -8,9 +8,9 @@ import {
   fetchThemeMetadata,
   fetchThemeShaderConfig,
   resolveRegistryInstallUrls,
-} from "./themeStoreService";
+} from "@/options/store/themeStoreService";
 import type { InstalledStoreTheme, StoreTheme, ThemeSource } from "./types";
-import { isThemeCompatible } from "./themeBuildResolver";
+import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { logStore, warnStore } from "@core/logger";
 
 async function fetchCssFromUrl(url: string): Promise<string> {

@@ -1,5 +1,5 @@
 import { THEME_DISCUSSIONS_URL, THEME_REGISTRY_URL } from "@constants";
-import { isVersionCompatible, resolveBuildForVersion } from "./themeBuildResolver";
+import { isVersionCompatible, resolveBuildForVersion } from "@/options/store/themeBuildResolver";
 import { resolveThemeBuild } from "./themeStoreApi";
 import type {
   LockfileEntry,
