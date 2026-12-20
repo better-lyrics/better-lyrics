@@ -80,6 +80,16 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
         if let Some((key, _)) = doc.pending.split_once(':') {
             let key = key.trim();
             let section = path.join(" ");
+            let composable = motion::FRAME.contains(&key) && !matches!(key, "easing" | "transform");
+            if path
+                .first()
+                .is_some_and(|name| name.starts_with("@keyframes "))
+                && composable
+            {
+                return expression::inputs("letter")
+                    .chain(["calc", "combine"])
+                    .collect();
+            }
             if !schema::fields(&section)
                 .iter()
                 .any(|(name, _)| *name == key)
@@ -96,8 +106,18 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
                         || matches!(key, "animation" | "animation-timeline" | "glow-radius")))
                     || ((*target == "line" && (path.len() == 1 || path.get(1) == Some(&"focus")))
                         && compile::LINE_EFFECTS.contains(&key));
-                if can_animate {
-                    return expression::inputs(target).collect();
+                if can_animate || matches!(*target, "instrumental" | "scroll" | "word" | "line") {
+                    let target = match section.as_str() {
+                        "word pulse" => "letter",
+                        "word" | "word glow" | "word highlight" if !can_animate => "syllable",
+                        _ => target,
+                    };
+                    let combine =
+                        composable && (path.len() == 1 || section.starts_with("line focus"));
+                    return expression::inputs(target)
+                        .chain(["calc"])
+                        .chain(combine.then_some("combine"))
+                        .collect();
                 }
             }
         }
@@ -513,6 +533,12 @@ mod tests {
         assert!(
             completions("@lyrics { when playing { word { pulse { sco", "sco").contains(&"scope")
         );
+        assert!(
+            completions("@lyrics { word { pulse { attack: let", "let").contains(&"letter.count")
+        );
+        assert!(
+            completions("@lyrics { @keyframes gain { to { width: com", "com").contains(&"combine")
+        );
         assert!(completions("@lyrics { when richsync and pl", "pl").contains(&"playing"));
         assert!(completions("@lyrics { /* paused", "paused").is_empty());
     }
@@ -549,6 +575,53 @@ mod tests {
                     .errors
                     .is_empty(),
                 "{source}"
+            );
+        }
+    }
+
+    #[test]
+    fn timeline_settings_and_combined_clips() {
+        let result = compile(
+            r#"@lyrics {
+          @keyframes thicken { from { font-weight: +0; width: combine(0); }
+            to { font-weight: +400; width: combine(0.125); blur: combine(2px); hue-rotate: combine(35deg); } }
+          line { transition: calc(line.duration / 4); focus { font-weight: combine(120 - abs(line.distance) * 20); scale: combine(1.1); } }
+          line:active { font-weight: +80; }
+          letter { animation: thicken calc(syllable.duration / 2) stagger(calc(10ms * playback.rate)); opacity: combine(1 - letter.highlight * 0.3); }
+          word {
+            pulse { scope: letter; attack: syllable.duration / letter.count * 2; weight: calc(200 * playback.rate); width: 0.125; timeline: letter.highlight; }
+            glow { min-duration: calc(0.3s + syllable.duration); radius-to: 12px * word.progress; }
+            highlight { duration: 1 + word.progress; lead: calc(15%); }
+            wobble-duration: syllable.duration;
+          }
+          instrumental { dot-wave: line.progress; ring { wave-duration: line.duration / 2; delay: calc(100ms); duration-scale: playback.rate; } }
+          scroll { duration: 500 + abs(line.distance) * 30; }
+        }"#,
+        );
+        assert!(result.errors.is_empty());
+        let dynamic=compile("@lyrics { @keyframes grow { to { width: combine(0.12 * letter.highlight); } } letter { animation: grow; } }");
+        assert!(dynamic.errors.is_empty());
+        let invalid=compile("@lyrics { @keyframes grow { to { width: combine(0.12 * letter.highlight); } } line { animation: grow; } }");
+        assert_eq!(invalid.errors.len(), 1);
+        let v = &result.rules[0].values;
+        assert_eq!(
+            v["--blyrics-word-pulse-attack"],
+            "formula(value number syllable.duration letter.count div 2 mul)"
+        );
+        assert!(v["--blyrics-focus-animation"].contains("formula(+font-weight"));
+        assert!(v["--blyrics-line-animation"].contains("formula(+font-weight"));
+        assert!(v["--blyrics-highlight-glow-min-duration"].contains("300"));
+        assert!(v["--blyrics-ring-wave-duration"].contains("line.duration"));
+        for invalid in [
+            "line { color: combine(red); }",
+            "word { glow { easing: combine(ease); } }",
+            "word { highlight { lead: letter.index; } }",
+        ] {
+            assert!(
+                !compile(&format!("@lyrics {{ {invalid} }}"))
+                    .errors
+                    .is_empty(),
+                "{invalid}"
             );
         }
     }

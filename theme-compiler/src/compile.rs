@@ -559,14 +559,94 @@ impl Style {
         if v == "album.primary" && !crate::schema::accepts_color(name) {
             return Err(f.invalid("Use album.primary as a color."));
         }
-        if path == "line" && LINE_EFFECTS.contains(&name) && v.contains("line.distance") {
+        let combine = v.starts_with("combine(") || v.starts_with('+') && FRAME.contains(&name);
+        if combine {
+            crate::motion::combined(f, v)?;
+        }
+        if path == "line:active"
+            && (combine
+                || FRAME.contains(&name)
+                    && (v.starts_with("calc(") || expression::needs_program(v, "")))
+        {
+            return self.motion.formula("line", f);
+        }
+        if path.starts_with("line focus")
+            && (combine
+                || !LINE_EFFECTS.contains(&name) && FRAME.contains(&name) && name != "easing")
+        {
+            let target = path.replace("line focus", "focus").replace(' ', "-");
+            return self.motion.formula(&target, f);
+        }
+        if path == "line" && !combine && LINE_EFFECTS.contains(&name) && v.contains("line.distance")
+        {
             return self.focus(roots, path, block, f);
         }
         if matches!(path, "line" | "word" | "syllable" | "letter")
-            && (FRAME.contains(&name) || name == "glow-radius")
-            && (path != "line" || expression::needs_program(v, ""))
+            && FRAME.contains(&name)
+            && (path != "line"
+                || combine
+                || matches!(name, "width" | "glow-radius")
+                || expression::needs_program(v, "")
+                || v.starts_with("calc("))
         {
             return self.motion.formula(path, f);
+        }
+        let numeric_key = match (path, name, output) {
+            ("line", "transition", _) => Some("scale-transition-duration"),
+            ("word glow", "opacity", _) => Some("highlight-glow-opacity"),
+            ("word highlight", "feather", _) => Some("highlight-swipe-feather"),
+            (_, _, Output::Variable(key) | Output::Setting(key)) => Some(*key),
+            _ => None,
+        };
+        if let Some(key) = numeric_key {
+            let target = match path {
+                "word pulse"
+                    if block.value("scope") == Some("letter")
+                        || v.contains("letter.")
+                        || v.contains("highlight.") =>
+                {
+                    "letter"
+                }
+                path if path.starts_with("word") => "syllable",
+                _ => "line",
+            };
+            let scroll_calc = path.starts_with("scroll")
+                && v.starts_with("calc(")
+                && !expression::inputs("line").any(|i| i != "line.distance" && v.contains(i));
+            let uses_input = v
+                .split(|c: char| !c.is_ascii_alphabetic() && c != '.')
+                .any(|token| {
+                    !token.is_empty() && expression::inputs("letter").any(|name| name == token)
+                });
+            let arithmetic = v.starts_with("calc(")
+                || [" + ", " - ", " * ", " / "].iter().any(|op| v.contains(op));
+            let css_units = ["var(", "rem", "vw", "vh", "cqw", "cqh"]
+                .iter()
+                .any(|s| v.contains(s));
+            if !scroll_calc
+                && !crate::schema::accepts_color(name)
+                && (name.ends_with("timeline") || uses_input || arithmetic && !css_units)
+            {
+                let kind = if name.ends_with("timeline") {
+                    "animation-timeline"
+                } else {
+                    "value"
+                };
+                let program = expression::program(
+                    &Field {
+                        name: kind.into(),
+                        ..f.clone()
+                    },
+                    target,
+                )?;
+                if key.starts_with("line-scroll-") {
+                    self.rule
+                        .settings
+                        .insert(format!("blyrics-{key}"), program.clone());
+                }
+                self.put(key, &program);
+                return Ok(());
+            }
         }
         match output {
             Output::Css(selector) => self.css(
@@ -719,6 +799,55 @@ impl Compiler {
             if let Err(e) = style.field(roots, scope, path, block, f) {
                 self.report(e)
             }
+        }
+        if path == "word pulse" {
+            let name = format!(
+                "bl-{}-pulse-{}",
+                style.motion.index,
+                style.motion.keyframes.len()
+            );
+            let mut peak = BTreeMap::new();
+            for (key, channel) in [
+                ("word-pulse-weight", "font-weight"),
+                ("word-pulse-width", "width"),
+            ] {
+                if let Some(value) = style.rule.values.get(&format!("--blyrics-{key}")) {
+                    peak.insert(channel.to_owned(), format!("+{value}"));
+                }
+            }
+            let rest = peak
+                .keys()
+                .map(|k| (k.clone(), "+0".to_owned()))
+                .collect::<BTreeMap<_, _>>();
+            let easing = |mut values: BTreeMap<String, String>, key: &str| {
+                if let Some(v) = style.rule.values.get(key) {
+                    values.insert("animation-timing-function".into(), v.clone());
+                }
+                values
+            };
+            let frames = [
+                (
+                    "from",
+                    easing(rest.clone(), "--blyrics-word-pulse-attack-easing"),
+                ),
+                ("attack", peak.clone()),
+                (
+                    "release",
+                    easing(peak, "--blyrics-word-pulse-settle-easing"),
+                ),
+                ("to", rest),
+            ];
+            style.motion.keyframes.insert(
+                name.clone(),
+                frames
+                    .into_iter()
+                    .map(|(offset, values)| crate::motion::Keyframe {
+                        offset: offset.into(),
+                        values,
+                    })
+                    .collect(),
+            );
+            style.put("word-pulse-animation", &name);
         }
         for child in &block.children {
             let nested = fields(path)

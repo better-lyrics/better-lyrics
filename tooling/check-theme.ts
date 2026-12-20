@@ -240,3 +240,18 @@ for (const invalid of [
   "singer(v2) { plate-origin: top; }",
 ])
   assert.ok(compileTheme("@lyrics {" + invalid + "}").errors.length, invalid);
+
+const pulseVariant = compileTheme(
+  readFileSync(new URL("./fixtures/themes/MaterialPulseTimeline.rics", import.meta.url), "utf8")
+);
+assert.deepEqual(pulseVariant.errors, []);
+const pulseRule = pulseVariant.rules![0];
+assert.match(
+  pulseRule.values["--blyrics-letter-animation"],
+  /expand formula\(animation-timeline number syllable.elapsed/
+);
+assert.ok(
+  Object.values(pulseRule.keyframes).some(stops =>
+    stops.some(({ values }) => values.width === "+0.125" && values["font-weight"] === "+400")
+  )
+);
