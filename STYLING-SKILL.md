@@ -28,7 +28,7 @@ $accent: #ffe5a1;
     word {
       wobble: false;
       highlight { progress: word.progress; feather: 0.1; }
-      pulse { scope: letter; weight: 180; width: 0.08; attack: 180ms; settle: 520ms; }
+      pulse { scope: letter; weight: 180; width: 0.08; attack: letter.duration * 2; settle: 520ms; }
     }
   }
 }
@@ -53,9 +53,55 @@ Preserve the user’s existing choices when editing. Merge declarations into one
 | A different look when paused or fullscreen | [`when`](STYLING.md#sync-playback-and-fullscreen) inside `@lyrics`. Combine one condition per group with `and`. |
 | Secondary text and breaks | [`translation`, `romanization`, `instrumental` and `credits`](STYLING.md#translations-and-extras). |
 
+## Choose the right clock
+
+Follow **line → word → syllable → letter**. A syllable is a separately timed part of a word, not a linguistic syllable. A letter is one visible character (grapheme cluster). Indices start at zero. Each target can read its own inputs and those of its ancestors.
+
+- `line.words` counts words across all wrapped rows.
+- `word.index` locates the word in the line. `word.syllables` and `word.letters` count its timed parts and letters.
+- `syllable.index` locates the part in the word. `syllable.letters` counts letters in that part.
+- `letter.index` counts from the start of the word. `letter.syllable-index` restarts at each part. In “Ne” + “ver”, the “v” has indices 2 and 0.
+- `letter.duration` divides `syllable.duration` by `syllable.letters` in milliseconds. Use `highlight.duration` for the visible sweep, which depends on the highlight settings.
+
+The editor suggests replacements for removed names. Review `letter.index` by hand because its spelling is still valid.
+
+| Previous spelling | Use now |
+| --- | --- |
+| `cluster` target | `letter` |
+| `cluster.index` | `letter.index` |
+| `cluster.count` | `word.letters` |
+| `cluster.progress` | `letter.progress` |
+| `letter.count` | `syllable.letters` |
+| `letter.index` within a timed part | `letter.syllable-index` |
+
+## Time and stack effects
+
+Numeric settings accept formulas using inputs available on the target. Times in formulas are milliseconds. Use `calc(…)` to group an expression, especially a duration, delay or stagger in an animation list. Geometry resolves at layout. Use motion for changes during playback.
+
+In `word`, `pulse` is shorthand for additive weight and width keyframes. Set `attack: letter.duration * 2;` in letter scope for a proportional rise. A pulse `timeline` drives the whole attack, hold and settle cycle from 0 to 1. Use explicit keyframes and `animation-timeline` for custom stops.
+
+Use `timeline` inside `highlight` or `glow`, `wobble-timeline` on `word`, `wave-timeline` on the instrumental ring and `dot-timeline` on the instrumental. Supply progress directly, for example `glow { timeline: syllable.progress; }`.
+
+In keyframes, motion formulas and focus, `combine(…)` stacks with the underlying value. A leading plus is shorthand (`font-weight: +180`). Use `combine(-50)` to subtract weight. Plain weight and glow radius set a base, with the last assignment winning. Colors, easing names and compound transforms cannot combine.
+
+| Rule | Properties |
+| --- | --- |
+| Add | `font-weight` (weight units), `width` (fraction of original advance), `letter-spacing` and `translate-x` / `translate-y` (px or em), `blur` and `glow-radius` (px), `hue-rotate` (degrees) |
+| Multiply | `scale`, `scale-x`, `scale-y`, `opacity`, `glow`, `brightness`, `saturate` |
+
+Keyframe `width` and `letter-spacing` shift neighbors in visual order, anchor the alignment edge or center and compress a full row to fit without rewrapping. Use `scale-x` to stretch glyphs in place.
+
+## Choose HTTPS font sources
+
+| Resource | Approved hosts |
+| --- | --- |
+| Fonts and stylesheets | `cdn.jsdelivr.net`, `unpkg.com`, `cdnjs.cloudflare.com`, `use.typekit.net`, `fonts.bunny.net`, `fonts.boidu.dev` |
+| Fonts only | `fonts.gstatic.com`, `cdn.fontshare.com`, `encore.scdn.co`, `r2.fonts.boidu.dev` |
+| Stylesheets only | `fonts.googleapis.com`, `api.fontshare.com` |
+
 ## Verify the result
 
-1. Check the source in the Better Lyrics editor. From a configured extension checkout, compile a theme file with the command below. Resolve diagnostics and keep the RICS source as the deliverable.
+1. Hover over a token in the Better Lyrics editor for its type, scope and example. The completion panel shows the same docs. From a configured extension checkout, compile a theme file with the command below. Resolve diagnostics and keep the RICS source as the deliverable.
 2. Test `richsync`, `synced` and `none`. Pause, seek and toggle fullscreen. Check wrapping at narrow width, a long note, mixed-direction lyrics and a translation. Keep connected letters together.
 3. Check legibility without motion. If animation is expensive, reduce glow and blur, try `font-weight-stages: 7;` and prefer whole-word motion when the effect permits it.
 4. Report which checks ran. Compiling validates the syntax. Playback verifies fonts, layout and animation.
