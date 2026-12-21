@@ -55,6 +55,7 @@ Better Lyrics upgrades your YouTube Music™ experience by providing beautiful t
 - [Contributing](#contributing)
 - [License](#license)
 - [Privacy](#privacy)
+- [Terms of Service](#terms-of-service)
 - [Trademarks](#trademarks)
 - [Star History](#star-history)
 - [Contributors ✨](#contributors-)
@@ -139,10 +140,12 @@ Settings are organized into tabs in the extension popup:
 
 ### Identity
 
-| Option           | Description                                            |
-| ---------------- | ------------------------------------------------------ |
-| Display name     | The handle attached to themes you publish              |
-| Export / Import  | Back up or transfer your identity key between devices  |
+| Option          | Description                                          |
+| --------------- | ---------------------------------------------------- |
+| Display name    | View or change the name shown on your Unison profile |
+| Export / Import | Back up or transfer your identity between devices    |
+
+Keep your identity backup private. Anyone with the file can use your identity.
 
 > [!TIP]
 >
@@ -162,14 +165,12 @@ Browse and install community-created themes directly from the extension. Access 
 
 ## Extension Permissions
 
-| Permission                          | Reason                                                                                                                                                          | Data Usage                                                                       |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| **Access to `music.youtube.com`**   | Required to inject the lyrics UI into YouTube Music™ pages.                                                                                                     | No data is read or sent from any other site.                                     |
-| **Storage**                         | Saves your settings, installed themes, identity key, and the local lyrics cache.                                                                                | All stored locally in your browser; settings are synced across devices via your browser's built-in sync. |
-| **Alarms**                          | Schedules background tasks such as periodic theme update checks and cache cleanup.                                                                              | Does not collect or transmit any data.                                           |
-| **Downloads** (optional)            | [Required when exporting themes or your identity key as a file.](https://github.com/better-lyrics/better-lyrics/blob/HEAD/src/options/editor/features/import.ts) | Only used at the moment you click an export button. Browser download history is not read or modified. |
-
-Better Lyrics **does not** collect any personal data or track your browsing activity. The extension is open-source and thoroughly reviewed by the community to ensure that your privacy is protected.
+| Permission                        | How Better Lyrics uses it                                         |
+| --------------------------------- | ----------------------------------------------------------------- |
+| **Access to `music.youtube.com`** | Reads the current track and displays lyrics alongside the player. |
+| **Storage**                       | Saves settings, themes, your identity, and cached lyrics.         |
+| **Alarms**                        | Checks for updates to installed themes.                           |
+| **Downloads** (optional)          | Saves exported themes and identity backups.                       |
 
 ## Manual Installation
 
@@ -353,17 +354,21 @@ Contributions are welcome! If you have any ideas, suggestions, or bug reports, p
 
 ## License
 
-This project is licensed under the [GNU GPLv3 License](LICENSE). As long as you attribute me or [Better Lyrics](https://betterlyrics.org) as the original creator and comply with the rest of the license terms, you can use this project for personal or commercial purposes.
+The extension software is licensed under the [GNU GPLv3 License](LICENSE). As long as you attribute me or [Better Lyrics](https://betterlyrics.org) as the original creator and comply with the rest of the license terms, you can use the software for personal or commercial purposes.
+
+Our software and database licenses do not cover artwork or themes. Lyrics and other content may belong to third parties. See [Software and content](TERMS.md#software-and-content) for details.
 
 ## Privacy
 
-We take your privacy very seriously. Better Lyrics is built to be privacy-conscious by design.
+**We never have and never will sell or monetize your personal data.** No email address or password is required.
 
-- We only collect the absolute minimum standard data needed for the extension to work (e.g., song metadata to fetch lyrics, and your IP address for security, authentication and service delivery).
-- API request logs are kept for a maximum of 7 days for debugging purposes.
-- **We never have and never will sell or monetize your personal data.**
+Better Lyrics sends song details to find lyrics. When the extension checks Unison, our community lyrics service, it includes a persistent ID even if you never contribute. Translation and romanization are off by default.
 
-For a complete overview, please read our full [**Privacy Policy**](PRIVACY.md).
+We keep API request logs for at most 7 days. Other records, such as contributions and theme ratings, can last longer. See our [Privacy Policy](PRIVACY.md) for details and your choices.
+
+## Terms of Service
+
+Our [Terms of Service](TERMS.md) cover contributions, API access, and use of our hosted services. To report a copyright concern or request removal, see [Copyright and takedown requests](TERMS.md#copyright-and-takedown-requests).
 
 ## Trademarks
 
