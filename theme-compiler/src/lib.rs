@@ -4,6 +4,7 @@ pub mod describe;
 mod diagnostic;
 mod expression;
 mod motion;
+mod paint;
 mod parser;
 mod schema;
 mod scope;
@@ -115,15 +116,38 @@ fn candidates(doc: &parser::Document, token: &str) -> Vec<&'static str> {
                     .flat_map(|g| g.names.split_ascii_whitespace())
                     .collect();
             }
-            let composable = motion::FRAME.contains(&key) && !matches!(key, "easing" | "transform");
-            if path
+            let composable = motion::FRAME.contains(&key) && !paint::exclusive(key);
+            let stop = path
                 .first()
-                .is_some_and(|name| name.starts_with("@keyframes "))
-                && composable
+                .is_some_and(|name| name.starts_with("@keyframes "));
+            if paint::COLORS.contains(&key)
+                && (stop || schema::fields(&section).iter().any(|(k, _)| *k == key))
             {
+                if doc.pending.contains("mix-color(") {
+                    let target = if stop {
+                        "letter"
+                    } else {
+                        path.first().copied().unwrap_or("line")
+                    };
+                    return expression::inputs(target)
+                        .chain(schema::math_functions())
+                        .collect();
+                }
+                return if stop {
+                    vec!["mix-color"]
+                } else {
+                    vec!["mix-color", "album.primary"]
+                };
+            }
+            if stop && (composable || paint::accepts(key)) {
                 return expression::inputs("letter")
                     .chain(schema::math_functions())
-                    .chain(["combine"])
+                    .chain(composable.then_some("combine"))
+                    .collect();
+            }
+            if paint::axis(key) {
+                return expression::inputs(path.first().copied().unwrap_or("line"))
+                    .chain(schema::math_functions())
                     .collect();
             }
             if !schema::fields(&section)
@@ -137,7 +161,8 @@ fn candidates(doc: &parser::Document, token: &str) -> Vec<&'static str> {
             }
             if let Some(target) = path.first() {
                 let can_animate = (path.len() == 1
-                    && matches!(*target, "line" | "word" | "syllable" | "letter")
+                    && (matches!(*target, "line" | "word" | "syllable" | "letter")
+                        || paint::ROWS.contains(target))
                     && (motion::FRAME.contains(&key)
                         || matches!(key, "animation" | "animation-timeline" | "glow-radius")))
                     || ((*target == "line" && (path.len() == 1 || path.get(1) == Some(&"focus")))

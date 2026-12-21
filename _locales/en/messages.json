@@ -3874,11 +3874,11 @@
     "description": "Value type for progress in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_direction": {
-    "message": "Follow the reading direction of the text.",
+    "message": "Turn the highlight ramp relative to the reading direction.",
     "description": "Explanation for direction in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_direction_type": {
-    "message": "auto",
+    "message": "auto or degrees",
     "description": "Value type for direction in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_start_from": {
@@ -4704,5 +4704,69 @@
   "options_editor_docs_property_handoff_type": {
     "message": "Time · 0ms–5s",
     "description": "Value type for handoff in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_rotate": {
+    "message": "Rotate clockwise or shear around transform-origin. Skews clamp to ±80 degrees.",
+    "description": "Explanation for rotate skew-x skew-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_rotate_type": {
+    "message": "Angle · degrees",
+    "description": "Value type for rotate skew-x skew-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transform_origin": {
+    "message": "Place the pivot relative to the glyph box.",
+    "description": "Explanation for transform-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transform_origin_type": {
+    "message": "Two percentages or fractions",
+    "description": "Value type for transform-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_axis_wdth": {
+    "message": "Use axis-TAG with a supported four-character tag. Up to 17 stages per axis.",
+    "description": "Explanation for axis-wdth axis-ROND axis-opsz axis-slnt in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_axis_wdth_type": {
+    "message": "Font axis · design units",
+    "description": "Value type for axis-wdth axis-ROND axis-opsz axis-slnt in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_shadow_x": {
+    "message": "Move or soften the animated text shadow.",
+    "description": "Explanation for shadow-x shadow-y shadow-blur in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_shadow_x_type": {
+    "message": "Length · px",
+    "description": "Value type for shadow-x shadow-y shadow-blur in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_glow_opacity": {
+    "message": "Scale each letter’s glow opacity.",
+    "description": "Explanation for glow-opacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_glow_opacity_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for glow-opacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_mix_color": {
+    "message": "Interpolate colors in OKLab using a formula for the fraction.",
+    "description": "Explanation for mix-color in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_mix_color_type": {
+    "message": "Two colors and a fraction · 0…1",
+    "description": "Value type for mix-color in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintFeather": {
+    "message": "Soften the moving sweep on a glyph.",
+    "description": "Explanation for paintFeather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintFeather_type": {
+    "message": "Length · px",
+    "description": "Value type for paintFeather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintShadow": {
+    "message": "Animate one text shadow in pixels. Use shadow-color for a separate color track.",
+    "description": "Explanation for paintShadow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_paintShadow_type": {
+    "message": "X Y blur and color",
+    "description": "Value type for paintShadow in Rics editor help. Keep code identifiers unchanged."
   }
 }

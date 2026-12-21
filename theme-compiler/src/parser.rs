@@ -58,7 +58,8 @@ impl Block {
         let value = raw.trim_start();
         if name.is_empty()
             || value.is_empty()
-            || !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+            || !crate::paint::axis(name)
+                && !name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
         {
             return Err(syntax());
         }

@@ -1,3 +1,4 @@
+#[derive(Clone, Copy)]
 pub enum Output {
     Css(&'static str),
     Variable(&'static str),
@@ -65,6 +66,64 @@ macro_rules! properties {
 }
 
 pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
+    type Fields = Vec<(&'static str, Output)>;
+    static EXPANDED: std::sync::LazyLock<std::collections::BTreeMap<&str, Fields>> =
+        std::sync::LazyLock::new(|| {
+            let mut all = std::collections::BTreeMap::new();
+            for path in [
+                "line",
+                "word",
+                "syllable",
+                "letter",
+                "line focus",
+                "line focus before",
+                "line focus after",
+            ]
+            .into_iter()
+            .chain(crate::paint::ROWS.iter().copied())
+            {
+                let mut list = base_fields(path).to_vec();
+                for &key in crate::motion::FRAME
+                    .iter()
+                    .chain(["animation", "animation-timeline", "handoff"].iter())
+                {
+                    if matches!(key, "transform" | "easing") || list.iter().any(|v| v.0 == key) {
+                        continue;
+                    }
+                    if path.starts_with("line focus") && !crate::paint::accepts(key) {
+                        continue;
+                    }
+                    if !matches!(path, "line" | "line:hover")
+                        && matches!(
+                            key,
+                            "background"
+                                | "plate-bands"
+                                | "plate-clip"
+                                | "plate-origin"
+                                | "plate-keyframe"
+                                | "border-color"
+                                | "backdrop"
+                                | "border-width"
+                                | "border-radius"
+                                | "plate-scale"
+                                | "plate-scale-y"
+                                | "plate-tail-color"
+                                | "plate-accent-color"
+                        )
+                    {
+                        continue;
+                    }
+                    list.push((key, Special));
+                }
+                all.insert(path, list);
+            }
+            all
+        });
+    EXPANDED
+        .get(path)
+        .map_or_else(|| base_fields(path), Vec::as_slice)
+}
+fn base_fields(path: &str) -> &'static [(&'static str, Output)] {
     match path {
         "stage" => properties!("stage-",
             "font-size",
@@ -663,6 +722,7 @@ pub const SECTIONS: &[Guide] = guides! {
 };
 
 pub const FUNCTIONS: &[Guide] = guides! {
+    "mix-color", "Two colors and a fraction · 0…1", "Interpolate colors in OKLab using a formula for the fraction.", "mix-color(#ff8040, #80c0ff, line.progress)";
     "abs", "Number or length → nonnegative magnitude", "Remove the sign and keep the unit.", "abs(line.distance)";
     "sin cos", "Radians → −1…1", "Sample a periodic wave.", "sin(time * 2 * pi)";
     "pi", "Number ≈ 3.14159", "Half a turn in radians.", "2 * pi";
@@ -685,6 +745,11 @@ pub const EASINGS: &[Guide] = guides! {
 };
 
 pub const PROPERTIES: &[Guide] = guides! {
+    "rotate skew-x skew-y", "Angle · degrees", "Rotate clockwise or shear around transform-origin. Skews clamp to ±80 degrees.", "12deg";
+    "transform-origin", "Two percentages or fractions", "Place the pivot relative to the glyph box.", "50% 100%";
+    "axis-wdth axis-ROND axis-opsz axis-slnt", "Font axis · design units", "Use axis-TAG with a supported four-character tag. Up to 17 stages per axis.", "90";
+    "shadow-x shadow-y shadow-blur", "Length · px", "Move or soften the animated text shadow.", "3px";
+    "glow-opacity", "Fraction · 0–1", "Scale each letter’s glow opacity.", "0.6";
     "line-synced-animation-delay", "Number · ≥0 ms", "Stagger word fades in line-synced lyrics. Use milliseconds without a unit suffix.", "50";
     "handoff", "Time · 0ms–5s", "Blend between competing motion values when the winner changes. Defaults to 100ms.", "120ms";
     "animation", "Clip list · up to 16", "Bind named keyframes with optional duration, delay and repeat count (1–256).", "lift 320ms";
@@ -697,7 +762,7 @@ pub const PROPERTIES: &[Guide] = guides! {
     "weight", "Weight delta · −800…800", "Add weight at the pulse peak.", "300";
     "lead", "Duration fraction · ≥0", "Advance the sweep before the timed part starts.", "0.1";
     "progress", "word.progress", "Follow the sung part with zero lead and a duration ratio of one.", "word.progress";
-    "direction", "auto", "Follow the reading direction of the text.", "auto";
+    "direction", "auto or degrees", "Turn the highlight ramp relative to the reading direction.", "30deg";
     "start-from start-to end-from end-to", "Position · 0–1 across text", "Place the start or end edge initially (from) or finally (to). Values outside the text are allowed.", "0.5";
     "feather", "Fraction · 0–1", "Set the final gap between sweep edges instead of end-to.", "0.12";
     "radius radius-to", "Length · px", "Set the initial or final extent of the glow.", "8px";
@@ -853,7 +918,12 @@ pub fn lookup<'a>(guides: &'a [Guide], name: &str) -> Option<&'a Guide> {
 }
 
 pub fn property(path: &str, name: &str) -> Option<Guide> {
+    if crate::paint::axis(name) {
+        return lookup(PROPERTIES, "axis-wdth").copied();
+    }
     let id = match (path, name) {
+        (p, "feather") if p != "word highlight" => "paintFeather",
+        ("stop" | "letter" | "syllable" | "word", "text-shadow") => "paintShadow",
         ("word pulse", "width") => "pulseWidth",
         ("word highlight", "duration") => "highlightDuration",
         ("instrumental ring", "gap") => "ringGap",
@@ -875,6 +945,8 @@ pub fn property(path: &str, name: &str) -> Option<Guide> {
 }
 
 pub const SPECIAL_PROPERTIES: &[Guide] = guides! {
+    "paintFeather", "Length · px", "Soften the moving sweep on a glyph.", "4px";
+    "paintShadow", "X Y blur and color", "Animate one text shadow in pixels. Use shadow-color for a separate color track.", "0 2px 4px #0008";
     "pulseWidth", "Advance fraction · −0.25…0.25", "Expand or contract the text at the pulse peak.", "0.05";
     "highlightDuration", "Duration fraction", "Set sweep length relative to the timed part.", "1";
     "ringGap", "Distance · 0–20 icon units", "Separate the ends of the progress arc.", "2";
@@ -893,5 +965,5 @@ pub fn math_functions() -> impl Iterator<Item = &'static str> {
     FUNCTIONS
         .iter()
         .flat_map(|g| g.names.split_ascii_whitespace())
-        .filter(|n| !matches!(*n, "combine" | "stagger" | "when"))
+        .filter(|n| !matches!(*n, "combine" | "stagger" | "when" | "mix-color"))
 }

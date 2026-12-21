@@ -91,6 +91,7 @@ fn overlap(a: &Source, b: &Source) -> Overlap {
 fn components(field: &Field) -> Vec<&str> {
     match field.name.as_str() {
         "scale" => vec!["scale-x", "scale-y"],
+        "text-shadow" => vec!["shadow-x", "shadow-y", "shadow-blur", "shadow-color"],
         "transform" => field
             .value
             .split_whitespace()
@@ -157,6 +158,22 @@ impl Motion {
             .flat_map(|l| &l.children)
             .find(|c| c.name == "focus");
         for (target, sources) in &self.sources {
+            let mut axes = std::collections::BTreeSet::new();
+            for field in sources
+                .iter()
+                .flat_map(|s| s.fields.iter())
+                .filter(|f| crate::paint::axis(&f.name))
+            {
+                axes.insert(&field.name);
+                if axes.len() > 4 {
+                    errors.push(error(
+                        &field.at,
+                        "LY003",
+                        "Animate at most four font axes on one target.",
+                    ));
+                    break;
+                }
+            }
             let mut prior: Vec<(&Source, BTreeMap<&str, &Field>)> = Vec::new();
             let mut plan = Vec::new();
             let mut touched = std::collections::BTreeSet::new();
@@ -224,8 +241,8 @@ impl Motion {
                         })
                         .chain(builtin.map(|f| (f, Overlap::Always)));
                     for (earlier, relation) in candidates {
-                        let exclusive = earlier.name == "transform"
-                            || matches!(name, "transform" | "easing" | "color");
+                        let exclusive =
+                            crate::paint::exclusive(&earlier.name) || crate::paint::exclusive(name);
                         let priority = (exclusive, relation);
                         let entry = conflicts.entry(name).or_insert((priority, field, earlier));
                         if priority > entry.0 {

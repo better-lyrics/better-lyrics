@@ -144,6 +144,7 @@ fn describe(path: &str, pending: &str, name: &str) -> Option<Documentation> {
         let target = match name {
             "when" | "stagger" => "animation",
             "combine" => "motion, focus and stops",
+            "mix-color" => "animated colors",
             _ => "numeric formulas",
         };
         return lookup(schema::FUNCTIONS, name).map(|g| entry(name, "function", target, g));
@@ -160,7 +161,14 @@ fn describe(path: &str, pending: &str, name: &str) -> Option<Documentation> {
         "singer" => schema::SINGER.contains(&name),
         _ => schema::fields(path).iter().any(|(k, _)| *k == name),
     };
-    if !valid {
+    if !(valid
+        || crate::paint::axis(name)
+            && matches!(
+                path,
+                "stop" | "line" | "word" | "letter" | "syllable" | "line focus"
+            )
+        || crate::paint::axis(name) && crate::paint::ROWS.contains(&path))
+    {
         return None;
     }
     schema::property(path, name).map(|g| entry(name, "property", path, &g))

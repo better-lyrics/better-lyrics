@@ -95,6 +95,12 @@ Keyframe `width` and `letter-spacing` shift neighbors in visual order, anchor th
 
 Read [overlapping animations](STYLING.md#when-animations-overlap) in order. Start with base, active and focus values, then built-ins, then clips and formulas in source order. Plain values replace, and `combine()` stacks. Use disjoint guards for compound transforms or easing. The default handoff is 100ms. Set `handoff: 150ms;` on the affected target to adjust it.
 
+### Ink and row motion
+
+Use [the combination table](STYLING.md#combining-effects). Add rotation, skew, sepia, sweep direction, feather and shadow lengths. Multiply glow opacity and plate scales. Replace colors with OKLab keyframes or `mix-color(#f60, #0cf, word.progress)`. A shadow takes X, Y, blur and color. Set `transform-origin: 50% 85%` to pivot near the baseline. Animate `scale` while keeping font size and line height static.
+
+Use up to four supported `axis-TAG` values in design units per glyph, with 17 stages each. Keep tag case, e.g. `axis-ROND`. Use the line clock for backing, translation, romanization, credits and instrumental motion. Animate box and backdrop colors on the line and plate geometry on hover. See [ink and secondary rows](STYLING.md#animating-ink-and-secondary-rows).
+
 ## HDR highlights
 
 Keep the base colors readable on SDR. Use [`when hdr` or `when sdr`](STYLING.md#hdr-highlights) once per nesting path. The renderer follows display changes and requires extended WebGPU output for HDR. Use `hdr-gain` in focus, keyframes or motion on any lyric target. Gains multiply in linear light up to 4× and SDR ignores them. Use `line:active` for sung color, `word glow` for the halo, or set gain on backing, translations, romanization and instrumental fills or rings.
