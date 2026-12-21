@@ -91,6 +91,10 @@ In keyframes, motion formulas and focus, `combine(…)` stacks with the underlyi
 
 Keyframe `width` and `letter-spacing` shift neighbors in visual order, anchor the alignment edge or center and compress a full row to fit without rewrapping. Use `scale-x` to stretch glyphs in place.
 
+### Competing animations
+
+Read [overlapping animations](STYLING.md#when-animations-overlap) in order. Start with base, active and focus values, then built-ins, then clips and formulas in source order. Plain values replace, and `combine()` stacks. Use disjoint guards for compound transforms or easing. The default handoff is 100ms. Set `handoff: 150ms;` on the affected target to adjust it.
+
 ## HDR highlights
 
 Keep the base colors readable on SDR. Use [`when hdr` or `when sdr`](STYLING.md#hdr-highlights) once per nesting path. The renderer follows display changes and requires extended WebGPU output for HDR. Use `hdr-gain` in focus, keyframes or motion on any lyric target. Gains multiply in linear light up to 4× and SDR ignores them. Use `line:active` for sung color, `word glow` for the halo, or set gain on backing, translations, romanization and instrumental fills or rings.

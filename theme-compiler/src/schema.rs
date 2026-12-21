@@ -229,6 +229,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             "fade-out" => Variable("lyric-highlight-fade-out-duration"),
             "fade-in" => Variable("lyric-highlight-fade-in-duration"),
             "animation" => Special,
+            "handoff" => Special,
             "animation-timeline" => Special,
             "translate-x" => Special,
             "translate-y" => Special,
@@ -395,6 +396,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             "saturate" => Special,
             "glow-radius" => Special,
             "animation" => Special,
+            "handoff" => Special,
             "animation-timeline" => Special,
             "translate-x" => Special,
             "translate-y" => Special,
@@ -457,6 +459,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("brightness", Special),
             ("hue-rotate", Special),
             ("saturate", Special),
+            ("handoff", Special),
             ("animation-timeline", Special),
             ("translate-x", Special),
             ("translate-y", Special),
@@ -477,6 +480,7 @@ pub fn fields(path: &str) -> &'static [(&'static str, Output)] {
             ("brightness", Special),
             ("hue-rotate", Special),
             ("saturate", Special),
+            ("handoff", Special),
             ("animation-timeline", Special),
             ("translate-x", Special),
             ("translate-y", Special),
@@ -682,6 +686,7 @@ pub const EASINGS: &[Guide] = guides! {
 
 pub const PROPERTIES: &[Guide] = guides! {
     "line-synced-animation-delay", "Number · ≥0 ms", "Stagger word fades in line-synced lyrics. Use milliseconds without a unit suffix.", "50";
+    "handoff", "Time · 0ms–5s", "Blend between competing motion values when the winner changes. Defaults to 100ms.", "120ms";
     "animation", "Clip list · up to 16", "Bind named keyframes with optional duration, delay and repeat count (1–256).", "lift 320ms";
     "animation-timeline timeline dot-timeline wave-timeline wobble-timeline", "Progress formula · 0–1", "Drive progress directly instead of using elapsed time.", "line.progress";
     "scope", "word or letter", "Run one pulse per word or distribute pulses across its letters.", "letter";

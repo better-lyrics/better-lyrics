@@ -629,9 +629,28 @@ Compare matching units with `<`, `<=`, `>`, `>=`, `==` or `!=`. A true compariso
 
 Add or subtract matching units. Multiply a length by a unitless factor and use unitless divisors. Avoid divisors that can reach zero. Each formula can use up to 64 terms and 1024 bytes.
 
+### When animations overlap
+
+Start with the line, active and focus values. Apply pulse, wobble and the glow envelope next. Then read motion formulas and clips on the same target in declaration order, left to right within an animation list. A plain value replaces the earlier value for that property. `combine(…)` adds or multiplies using the table below. A later plain value can replace that contribution too.
+
+```css
+@lyrics {
+  @keyframes lift { 50% { translate-y: -0.04em; } }
+  @keyframes accent { 50% { translate-y: combine(-0.02em); } }
+  letter {
+    animation: lift, accent when(playback.rate > 1);
+    handoff: 120ms;
+  }
+}
+```
+
+When a guard changes or a competing clip starts or ends, the renderer blends from the last visible pose for 100ms by default. Set `handoff` on the target from `0ms` (instant) to `5s`. The first sample starts at the current pose.
+
+The editor warns about overlapping plain values and offers a `combine()` fix. Apply it at each stop that should stack. Compound transforms and easing names cannot combine. Use separate time windows or complementary guards. A definite collision is an error, and uncertain overlap gets a warning and a handoff. Easing curves on independent properties can differ.
+
 ### Combining effects
 
-Use `combine(…)` in a keyframe, motion formula or focus block to keep the contribution underneath. A leading plus is shorthand, so `font-weight: +400` and `font-weight: combine(400)` do the same thing. Use `combine(-50)` to subtract. An ordinary weight or glow radius sets a base value. When several clips set that base, the last one wins. Combined contributions stack on top of it. Colors, easing names and compound transforms cannot use `combine()`.
+Use `combine(…)` in a keyframe, motion formula or focus block to keep the contribution underneath. A leading plus is shorthand, so `font-weight: +400` and `font-weight: combine(400)` do the same thing. Use `combine(-50)` to subtract. Colors, easing names and compound transforms cannot use `combine()`.
 
 | Property | How it combines | Example |
 | --- | --- | --- |
@@ -985,7 +1004,7 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `scroll active` | `duration`, `easing` |
 | `scroll above` | `duration`, `easing` |
 | `scroll below` | `duration`, `easing` |
-| `line` | `hdr-gain`, `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus` |
+| `line` | `hdr-gain`, `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus` |
 | `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `hdr-gain`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after` |
 | `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `hdr-gain`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
 | `line focus after` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `hdr-gain`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
@@ -993,12 +1012,12 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `line:rtl` | `align`, `letter-spacing` |
 | `line:hover` | `color`, `border-color`, `opacity`, `blur`, `scale`, `duration`, `easing`, `active-text-shadow`, `plate-clip`, `plate-tail-color`, `plate-accent-color`, `plate-bands`, `plate-keyframe`, `plate-origin`, `plate-scale-y`, `plate-scale`, `plate-duration`, `plate-easing`, `plate-lyrics-only`, `background` |
 | `backing` | `hdr-gain`, `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size` |
-| `word` | `hdr-gain`, `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse` |
+| `word` | `hdr-gain`, `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse` |
 | `word glow` | `timeline`, `hdr-gain`, `enabled`, `color`, `long-color`, `long-threshold`, `radius`, `radius-to`, `duration-ratio`, `min-duration`, `easing`, `opacity` |
 | `word highlight` | `timeline`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
 | `word pulse` | `timeline`, `scope`, `start`, `weight`, `width`, `attack`, `attack-easing`, `hold`, `settle`, `settle-easing` |
-| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `hdr-gain` |
-| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `hdr-gain` |
+| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `hdr-gain` |
+| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `hdr-gain` |
 | `translation` | `hdr-gain`, `paired-color`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `paired-font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color` |
 | `romanization` | `hdr-gain`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `background`, `border-radius` |
 | `instrumental` | `hdr-gain`, `background`, `border-width`, `border-color`, `border-radius`, `icon-padding`, `enabled`, `fade-duration`, `fade-easing`, `oscillation-duration`, `line-height`, `icon`, `align`, `enter-delay`, `exit-delay`, `opacity-duration`, `opacity-easing`, `pulse-delay`, `pulse-from-scale`, `browsing-opacity`, `dot-wave`, `dot-timeline`, `dot-wavelength`, `dot-start`, `dot-end`, `dot-direction`, `icon-origin`, `dot-radius`, `dot-spacing`, `dot-feather`, `idle-opacity`, `pulse-scale`, `pulse-opacity`, `pulse-duration`, `pause-pulse-browsing`, `font-size`, `gap`, `color`, `pulse-from-opacity`, `pulse-origin`, `pulse-glow-color`, `pulse-glow-radius`, `blank-icon`, `blank-line-height`, `ring` |

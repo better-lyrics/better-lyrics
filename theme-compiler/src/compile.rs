@@ -560,6 +560,15 @@ impl Style {
                 spec.iter().map(|x| x.0),
             ));
         };
+        if name == "handoff" {
+            if !crate::motion::time(v)
+                .is_some_and(|n| n >= 0. && n <= if v.ends_with("ms") { 5000. } else { 5. })
+            {
+                return Err(f.invalid("Use a handoff between 0ms and 5s."));
+            }
+            self.put(&format!("{path}-handoff"), v);
+            return Ok(());
+        }
         if v == "album.primary" && !crate::schema::accepts_color(name) {
             return Err(f.invalid("Use album.primary as a color."));
         }
@@ -849,6 +858,7 @@ impl Style {
 
 #[derive(Default)]
 pub struct Compiler {
+    pub warnings: Vec<Issue>,
     pub issues: Vec<Issue>,
     pub rules: Vec<Rule>,
 }
@@ -866,12 +876,18 @@ impl Compiler {
         path: &str,
         block: &Block,
     ) {
-        if matches!(path, "empty" | "line" | "word" | "syllable" | "letter") {
+        let binds = matches!(path, "empty" | "line" | "word" | "syllable" | "letter");
+        if binds && block.field("animation").is_none() {
             if let Err(e) = style.motion.bind(path, block) {
                 self.report(e)
             }
         }
         for f in &block.fields {
+            if binds && f.name == "animation" {
+                if let Err(e) = style.motion.bind(path, block) {
+                    self.report(e)
+                }
+            }
             if let Err(e) = style.field(roots, scope, path, block, f) {
                 self.report(e)
             }
@@ -964,6 +980,7 @@ impl Compiler {
         self.rules.push(Rule::default());
         style.motion.index = slot;
         if let Some(parent) = parent {
+            style.motion.definitions.clone_from(&parent.definitions);
             style.motion.names.clone_from(&parent.names);
         }
         if let Some(f) = root.fields.first() {
@@ -1019,6 +1036,12 @@ impl Compiler {
                 _ => name,
             };
             self.visit(&mut style, &roots, scope, path, child);
+        }
+        for (key, value) in style
+            .motion
+            .conflicts(&roots, &mut self.warnings, &mut self.issues)
+        {
+            style.put(&key, &value);
         }
         style.finish(scope, &mut self.rules[slot]) + &variants
     }

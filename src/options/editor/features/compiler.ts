@@ -32,7 +32,11 @@ export const themeLinter = linter(
         [...result.errors.filter(e => !e.report), ...result.warnings],
         doc
       );
-      for (const { message, report } of result.errors) {
+      const warnings = (result.motionWarnings ?? []).map(report => ({
+        report,
+        message: [report.message, ...report.help].join(" "),
+      }));
+      for (const { message, report } of [...result.errors, ...warnings]) {
         if (!report) continue;
         const { from, to, code, replacement, related } = report;
         const source = "lyrics " + code;
@@ -41,7 +45,7 @@ export const themeLinter = linter(
           to,
           message,
           source,
-          severity: "error",
+          severity: result.motionWarnings?.includes(report) ? "warning" : "error",
           actions: replacement
             ? [
                 {
@@ -57,7 +61,15 @@ export const themeLinter = linter(
       }
       return diagnostics.concat(fontDiagnostics(sourceText));
     } catch (error) {
-      return [{ from: 0, to: doc.line(1).to, severity: "error", source: "lyrics", message: String(error) }];
+      return [
+        {
+          from: 0,
+          to: doc.line(1).to,
+          severity: "error",
+          source: "lyrics",
+          message: String(error),
+        },
+      ];
     }
   },
   { delay: 150 }

@@ -1,4 +1,5 @@
 mod compile;
+mod conflict;
 pub mod describe;
 mod diagnostic;
 mod expression;
@@ -15,6 +16,7 @@ pub struct Compiled {
     pub rules: Vec<compile::Rule>,
     pub blocks: Vec<Replacement>,
     pub errors: Vec<Message>,
+    pub warnings: Vec<Message>,
 }
 #[derive(Serialize)]
 pub struct Replacement {
@@ -50,6 +52,26 @@ pub fn compile(source: &str) -> Compiled {
             }
         }
         Err(e) => compiler.issues.push(e),
+    }
+    out.warnings = compiler
+        .warnings
+        .iter()
+        .map(|e| e.message(source))
+        .collect();
+    let mut layered = std::collections::BTreeSet::new();
+    for rule in &mut compiler.rules {
+        for target in ["line", "word", "syllable", "letter"] {
+            let key = format!("--blyrics-{target}-layers");
+            if rule.values.contains_key(&key) {
+                layered.insert(target);
+            } else if layered.contains(target)
+                && rule
+                    .values
+                    .contains_key(&format!("--blyrics-{target}-animation"))
+            {
+                rule.values.insert(key, String::new());
+            }
+        }
     }
     out.rules = compiler.rules;
     out.errors = compiler.issues.iter().map(|e| e.message(source)).collect();
