@@ -57,6 +57,20 @@ pub const EXTRA: &[&str] = &[
     "axis-opsz",
     "axis-slnt",
 ];
+pub fn motion_target(path: &str) -> bool {
+    ROWS.contains(&path)
+        || matches!(
+            path,
+            "word"
+                | "syllable"
+                | "line"
+                | "letter"
+                | "line focus"
+                | "line focus before"
+                | "line focus after"
+        )
+}
+
 pub fn axis(key: &str) -> bool {
     key.strip_prefix("axis-").is_some_and(|tag| {
         tag.len() == 4 && tag.bytes().all(|b| b.is_ascii_alphanumeric()) && tag != "wght"

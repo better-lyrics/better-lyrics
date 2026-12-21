@@ -553,9 +553,7 @@ impl Style {
         }
         let target = path.replace("line focus", "focus").replace([' ', ':'], "-");
         let row = crate::paint::ROWS.contains(&path);
-        let moving = row
-            || path.starts_with("line focus")
-            || matches!(path, "word" | "syllable" | "line" | "letter");
+        let moving = crate::paint::motion_target(path);
         let animated = v != "album.primary"
             && (v.starts_with("mix-color(")
                 || v.starts_with("combine(")

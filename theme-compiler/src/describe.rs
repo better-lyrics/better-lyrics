@@ -161,13 +161,7 @@ fn describe(path: &str, pending: &str, name: &str) -> Option<Documentation> {
         "singer" => schema::SINGER.contains(&name),
         _ => schema::fields(path).iter().any(|(k, _)| *k == name),
     };
-    if !(valid
-        || crate::paint::axis(name)
-            && matches!(
-                path,
-                "stop" | "line" | "word" | "letter" | "syllable" | "line focus"
-            )
-        || crate::paint::axis(name) && crate::paint::ROWS.contains(&path))
+    if !(valid || crate::paint::axis(name) && (path == "stop" || crate::paint::motion_target(path)))
     {
         return None;
     }
@@ -358,6 +352,16 @@ mod tests {
             "@lyrics { panel { no-lyrics-text: \"color\"; } }",
         ] {
             assert!(hover(s, s.find("color").unwrap()).is_none());
+        }
+    }
+
+    #[test]
+    fn custom_axis_help_in_directional_focus() {
+        for direction in ["before", "after"] {
+            let source =
+                format!("@lyrics {{ line {{ focus {{ {direction} {{ axis-GRAD: 40; }} }} }} }}");
+            assert!(crate::compile(&source).errors.is_empty());
+            assert_eq!(at(&source, "axis-GRAD").docs.label, "axis-GRAD");
         }
     }
 
