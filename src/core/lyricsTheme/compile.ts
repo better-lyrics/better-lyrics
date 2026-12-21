@@ -1,6 +1,6 @@
 import { resolveTokens, sourceSettings, type Rule } from "@core/lyricsTheme/program";
 import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
-import { default as init, compile_lyrics, complete_lyrics } from "@theme-compiler/lyrics_theme.js";
+import { default as init, compile_lyrics, complete_lyrics, describe_lyrics } from "@theme-compiler/lyrics_theme.js";
 
 interface Report {
   code: string;
@@ -28,8 +28,22 @@ export async function prepareTheme(source: string) {
   await ready;
 }
 
-export function completeTheme(source: string, token: string): string[] {
-  return complete_lyrics(source, token);
+export interface ThemeDocumentation {
+  label: string;
+  kind: string;
+  detail: string;
+  markdown: string;
+}
+
+export function describeTheme(
+  source: string,
+  offset: number
+): { from: number; to: number; docs: ThemeDocumentation } | undefined {
+  return describe_lyrics(source, offset);
+}
+
+export function completeTheme(source: string, token: string, suffix: string): ThemeDocumentation[] {
+  return complete_lyrics(source, token, suffix);
 }
 
 interface Result {

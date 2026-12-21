@@ -1,4 +1,5 @@
 mod compile;
+pub mod describe;
 mod diagnostic;
 mod expression;
 mod motion;
@@ -59,14 +60,11 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
     let Ok(doc) = parser::parse(source, true) else {
         return vec![];
     };
-    if !doc.cursor.is_empty() && doc.pending.starts_with("when ") {
-        return scope::CONDITIONS.to_vec();
-    }
-    if doc.cursor.is_empty() {
-        return vec![];
-    }
-    let path: Vec<_> = doc
-        .cursor
+    candidates(&doc, token)
+}
+
+fn path(doc: &parser::Document) -> Vec<&str> {
+    doc.cursor
         .iter()
         .skip(1)
         .filter(|v| !v.starts_with("when "))
@@ -74,11 +72,27 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
             "word:active" => "word",
             s => s,
         })
-        .collect();
+        .collect()
+}
+
+fn candidates(doc: &parser::Document, token: &str) -> Vec<&'static str> {
+    if !doc.cursor.is_empty() && doc.pending.starts_with("when ") {
+        return scope::CONDITIONS.to_vec();
+    }
+    if doc.cursor.is_empty() {
+        return vec![];
+    }
+    let path = path(doc);
     if doc.pending != token {
         if let Some((key, _)) = doc.pending.split_once(':') {
             let key = key.trim();
             let section = path.join(" ");
+            if key.ends_with("easing") {
+                return schema::EASINGS
+                    .iter()
+                    .flat_map(|g| g.names.split_ascii_whitespace())
+                    .collect();
+            }
             let composable = motion::FRAME.contains(&key) && !matches!(key, "easing" | "transform");
             if path
                 .first()
@@ -86,7 +100,8 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
                 && composable
             {
                 return expression::inputs("letter")
-                    .chain(["calc", "combine"])
+                    .chain(schema::math_functions())
+                    .chain(["combine"])
                     .collect();
             }
             if !schema::fields(&section)
@@ -114,7 +129,7 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
                     let combine =
                         composable && (path.len() == 1 || section.starts_with("line focus"));
                     return expression::inputs(target)
-                        .chain(["calc"])
+                        .chain(schema::math_functions())
                         .chain(combine.then_some("combine"))
                         .collect();
                 }
@@ -126,6 +141,9 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
         let mut names = schema::ROOT.to_vec();
         names.push("when");
         return names;
+    }
+    if path[0].starts_with("singer(") {
+        return schema::SINGER.to_vec();
     }
     if path[0].starts_with("@keyframes ") {
         return if path.len() == 1 {
@@ -152,9 +170,15 @@ mod wasm {
         .map_err(Into::into)
     }
     #[wasm_bindgen]
-    pub fn complete_lyrics(source: &str, token: &str) -> Result<JsValue, JsValue> {
-        Ok(serde_wasm_bindgen::to_value(&super::completions(
-            source, token,
+    pub fn describe_lyrics(source: &str, offset: usize) -> Result<JsValue, JsValue> {
+        Ok(serde_wasm_bindgen::to_value(&super::describe::hover(
+            source, offset,
+        ))?)
+    }
+    #[wasm_bindgen]
+    pub fn complete_lyrics(source: &str, token: &str, suffix: &str) -> Result<JsValue, JsValue> {
+        Ok(serde_wasm_bindgen::to_value(&super::describe::options(
+            source, token, suffix,
         ))?)
     }
 }

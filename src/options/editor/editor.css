@@ -349,3 +349,33 @@
 		transition: none;
 	}
 }
+
+.cm-editor .lyrics-docs {
+  box-sizing: border-box;
+  max-width: min(380px, 80vw);
+  padding: 12px 14px;
+  background: var(--raised-bg);
+  color: var(--text-strong);
+  font: var(--font-size-md)/1.45 var(--font-sans);
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.lyrics-docs strong, .lyrics-docs code {
+  font-family: "JetBrains Mono", monospace;
+  color: #ffcb6b;
+}
+
+.lyrics-docs span {
+  display: block;
+  color: #a8dce7;
+  font-size: var(--font-size-sm);
+}
+
+.lyrics-docs p {
+  margin: 7px 0 0;
+}
+
+.lyrics-docs code {
+  font-size: 0.9em;
+}

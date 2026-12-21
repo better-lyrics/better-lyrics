@@ -1,8 +1,15 @@
 import { fontDiagnostics } from "@/options/editor/features/fontDiagnostics";
 import { type CompletionContext } from "@codemirror/autocomplete";
+import { hoverTooltip } from "@codemirror/view";
 import { type Diagnostic, linter } from "@codemirror/lint";
 import { toDiagnostics } from "codemirror-lang-rics";
-import { compileTheme, completeTheme, prepareTheme } from "@core/lyricsTheme/compile";
+import {
+  compileTheme,
+  completeTheme,
+  describeTheme,
+  prepareTheme,
+  type ThemeDocumentation,
+} from "@core/lyricsTheme/compile";
 
 let previous: { source: string; result: ReturnType<typeof compileTheme> } | undefined;
 
@@ -55,18 +62,60 @@ export const themeLinter = linter(
   { delay: 150 }
 );
 
+function documentation({ label, detail, markdown }: ThemeDocumentation) {
+  const card = document.createElement("div");
+  card.className = "lyrics-docs";
+  const title = document.createElement("strong");
+  title.textContent = label;
+  const type = document.createElement("span");
+  type.textContent = detail;
+  card.append(title, type);
+  for (const paragraph of markdown.split("\n\n")) {
+    const row = document.createElement("p");
+    for (const [i, text] of paragraph.split("`").entries()) {
+      if (i % 2 === 0) row.append(text);
+      else {
+        const code = document.createElement("code");
+        code.textContent = text;
+        row.append(code);
+      }
+    }
+    card.append(row);
+  }
+  return card;
+}
+
+export const themeHover = hoverTooltip(
+  async (view, pos, side) => {
+    const doc = view.state.doc;
+    const source = doc.toString();
+    if (!source.includes("@lyrics")) return null;
+    await prepareTheme(source);
+    if (view.state.doc !== doc) return null;
+    const hit = describeTheme(source, side < 0 ? Math.max(0, pos - 1) : pos);
+    if (!hit) return null;
+    return { pos: hit.from, end: hit.to, above: true, create: () => ({ dom: documentation(hit.docs) }) };
+  },
+  { hoverTime: 350 }
+);
+
 export async function themeCompletions(context: CompletionContext) {
-  const token = context.matchBefore(/[@a-z.:-]*/);
+  const token = context.matchBefore(/(?:line:|word:)?[@a-z.-]*/);
   if (!token || (!token.text && !context.explicit)) return null;
-  if (token.text.startsWith("@") && "@lyrics".startsWith(token.text))
-    return { from: token.from, options: [{ label: "@lyrics", type: "keyword" }] };
+  if (token.text.startsWith("@") && "@lyrics".startsWith(token.text)) {
+    await prepareTheme("@lyrics");
+    const hit = describeTheme("@lyrics", 0);
+    if (hit) return { from: token.from, options: [completion(hit.docs)] };
+  }
   const source = context.state.sliceDoc(0, context.pos);
   if (!source.includes("@lyrics")) return null;
   await prepareTheme(source);
   if (context.aborted) return null;
-  const names = completeTheme(source, token.text);
+  const names = completeTheme(source, token.text, context.state.sliceDoc(context.pos));
   if (!names.length) return null;
-  const inputs = names[0].includes(".");
-  const from = inputs ? token.from + token.text.lastIndexOf(":") + 1 : token.from;
-  return { from, options: names.map(label => ({ label, type: inputs ? "variable" : "property" })) };
+  return { from: token.from, options: names.map(completion) };
+}
+
+function completion(doc: ThemeDocumentation) {
+  return { label: doc.label, type: doc.kind, detail: doc.detail, info: () => documentation(doc) };
 }

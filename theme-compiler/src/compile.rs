@@ -3,7 +3,7 @@ use crate::{
     expression,
     motion::{arguments, number, time, Motion, FRAME},
     parser::{Block, Field},
-    schema::{fields, Output, ROOT},
+    schema::{fields, Output, ROOT, SINGER},
     scope::Scope,
 };
 use std::collections::BTreeMap;
@@ -529,16 +529,7 @@ impl Style {
             if name == "icon-origin" {
                 f.number(-4., 4.)?;
             }
-            if !matches!(
-                name,
-                "color"
-                    | "active-color"
-                    | "glow-color"
-                    | "align"
-                    | "plate-origin"
-                    | "icon-origin"
-                    | "icon-margin-right"
-            ) {
+            if !SINGER.contains(&name) {
                 return Err(f.invalid("Use color, active-color, glow-color, align, plate-origin, icon-origin or icon-margin-right for a singer."));
             }
             if name == "align" && !matches!(v, "left" | "right" | "start" | "end" | "center") {
