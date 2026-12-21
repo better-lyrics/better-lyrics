@@ -8,6 +8,7 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+color = "0.3"
 codespan-reporting = { version = "0.13", default-features = false }
 strsim = "0.11"
 serde = { version = "1", features = ["derive"] }

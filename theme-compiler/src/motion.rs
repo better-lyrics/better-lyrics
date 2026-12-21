@@ -5,26 +5,31 @@ use crate::{
 };
 use std::collections::{BTreeMap, BTreeSet};
 
-pub const FRAME: &[&str] = &[
-    "translate-x",
-    "translate-y",
-    "scale",
-    "scale-x",
-    "scale-y",
-    "width",
-    "letter-spacing",
-    "glow-radius",
-    "blur",
-    "saturate",
-    "brightness",
-    "hue-rotate",
-    "font-weight",
-    "opacity",
-    "glow",
-    "hdr-gain",
-    "transform",
-    "easing",
-];
+pub static FRAME: std::sync::LazyLock<Vec<&str>> = std::sync::LazyLock::new(|| {
+    let mut fields = vec![
+        "translate-x",
+        "translate-y",
+        "scale",
+        "scale-x",
+        "scale-y",
+        "width",
+        "letter-spacing",
+        "glow-radius",
+        "blur",
+        "saturate",
+        "brightness",
+        "hue-rotate",
+        "font-weight",
+        "opacity",
+        "glow",
+        "hdr-gain",
+        "transform",
+        "easing",
+    ];
+    fields.extend_from_slice(crate::paint::EXTRA);
+    fields.extend_from_slice(crate::paint::COLORS);
+    fields
+});
 use expression::CUES;
 
 pub(crate) fn arguments(value: &str) -> impl Iterator<Item = &str> {
@@ -78,8 +83,7 @@ pub fn combined<'a>(field: &Field, v: &'a str) -> Result<Option<&'a str>> {
         .and_then(|s| s.strip_suffix(')'))
         .or_else(|| v.strip_prefix('+'));
     if inner.is_some()
-        && (!FRAME.contains(&field.name.as_str())
-            || matches!(field.name.as_str(), "easing" | "transform"))
+        && (!FRAME.contains(&field.name.as_str()) || crate::paint::exclusive(&field.name))
     {
         return Err(field.invalid("Only numeric motion properties can use combine()."));
     }
@@ -96,6 +100,20 @@ fn frame<'a>(
     let mut motion = Vec::new();
     for (field, v) in fields {
         let name = field.name.as_str();
+        if matches!(name, "font-size" | "line-height") {
+            return Err(
+                field.invalid("Keep font-size and line-height static. Animate scale instead.")
+            );
+        }
+        if crate::paint::accepts(name) {
+            let mut encoded = BTreeMap::new();
+            crate::paint::encode(field, "letter", &mut encoded)?;
+            for (k, v) in encoded {
+                out += &format!("{k}: {v}; ");
+                values.insert(k, v);
+            }
+            continue;
+        }
         let combined = combined(field, v)?;
         let v = combined.unwrap_or(v);
         let function = match name {
@@ -245,6 +263,7 @@ impl Motion {
             .flat_map(|stop| &stop.fields)
             .filter(|f| {
                 FRAME.contains(&f.name.as_str())
+                    && !crate::paint::accepts(&f.name)
                     && !matches!(f.name.as_str(), "easing" | "transform")
                     && {
                         let value = combined(f, &f.value).ok().flatten().unwrap_or(&f.value);
@@ -404,7 +423,7 @@ impl Motion {
                 for value in stops
                     .iter()
                     .flat_map(|s| s.values.values())
-                    .filter(|v| v.starts_with("formula("))
+                    .filter(|v| v.contains("formula("))
                 {
                     if let Some(input) =
                         value

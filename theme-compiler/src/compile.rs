@@ -551,6 +551,17 @@ impl Style {
             }
             return Ok(());
         }
+        let target = path.replace("line focus", "focus").replace([' ', ':'], "-");
+        let row = crate::paint::ROWS.contains(&path);
+        let moving = crate::paint::motion_target(path);
+        let animated = v != "album.primary"
+            && (v.starts_with("mix-color(")
+                || v.starts_with("combine(")
+                || v.starts_with("calc(")
+                || expression::needs_program(v, ""));
+        if moving && crate::paint::axis(name) {
+            return self.motion.paint(&target, f);
+        }
         let spec = fields(path);
         let Some((_, output)) = spec.iter().find(|(n, _)| *n == name) else {
             return Err(unknown(
@@ -560,19 +571,50 @@ impl Style {
                 spec.iter().map(|x| x.0),
             ));
         };
+        if moving
+            && crate::paint::accepts(name)
+            && !(name == "sepia" && path.starts_with("line") && !animated)
+            && (matches!(output, Output::Special)
+                || animated && !v.starts_with("var(") && v != "album.primary")
+        {
+            return self.motion.paint(&target, f);
+        }
+        if row && FRAME.contains(&name) && (matches!(output, Output::Special) || animated) {
+            return self.motion.formula(&target, f);
+        }
+        if matches!(path, "word glow" | "word highlight")
+            && (animated || name == "direction" && v != "auto")
+        {
+            let key = match (path, name) {
+                ("word glow", "color") => Some("glow-color"),
+
+                ("word glow", "long-color") | ("word highlight", "direction") => Some(name),
+                _ => None,
+            };
+            if let Some(key) = key {
+                return self.motion.paint(
+                    "word",
+                    &Field {
+                        name: key.into(),
+                        ..f.clone()
+                    },
+                );
+            }
+        }
         if name == "handoff" {
             if !crate::motion::time(v)
                 .is_some_and(|n| n >= 0. && n <= if v.ends_with("ms") { 5000. } else { 5. })
             {
                 return Err(f.invalid("Use a handoff between 0ms and 5s."));
             }
-            self.put(&format!("{path}-handoff"), v);
+            self.put(&format!("{target}-handoff"), v);
             return Ok(());
         }
         if v == "album.primary" && !crate::schema::accepts_color(name) {
             return Err(f.invalid("Use album.primary as a color."));
         }
-        let combine = v.starts_with("combine(") || v.starts_with('+') && FRAME.contains(&name);
+        let combine = v.starts_with("combine(")
+            || v.starts_with('+') && (FRAME.contains(&name) && !crate::paint::accepts(name));
         if combine {
             crate::motion::combined(f, v)?;
         }
@@ -597,7 +639,7 @@ impl Style {
         if path == "line:active"
             && name != "hdr-gain"
             && (combine
-                || FRAME.contains(&name)
+                || (FRAME.contains(&name) && !crate::paint::accepts(name))
                     && (v.starts_with("calc(")
                         || expression::needs_program(v, "")
                         || matches!(output, Output::Special) && !LINE_EFFECTS.contains(&name)))
@@ -607,7 +649,7 @@ impl Style {
         if path.starts_with("line focus")
             && (combine
                 || (!LINE_EFFECTS.contains(&name) || v.starts_with("calc("))
-                    && FRAME.contains(&name)
+                    && (FRAME.contains(&name) && !crate::paint::accepts(name))
                     && name != "easing")
         {
             let target = path.replace("line focus", "focus").replace(' ', "-");
@@ -618,7 +660,7 @@ impl Style {
             return self.focus(roots, path, block, f);
         }
         if matches!(path, "line" | "word" | "syllable" | "letter")
-            && FRAME.contains(&name)
+            && (FRAME.contains(&name) && !crate::paint::accepts(name))
             && (path != "line"
                 || combine
                 || matches!(name, "width" | "glow-radius" | "hdr-gain")
@@ -876,15 +918,16 @@ impl Compiler {
         path: &str,
         block: &Block,
     ) {
-        let binds = matches!(path, "empty" | "line" | "word" | "syllable" | "letter");
+        let binds = crate::paint::ROWS.contains(&path)
+            || matches!(path, "empty" | "line" | "word" | "syllable" | "letter");
         if binds && block.field("animation").is_none() {
-            if let Err(e) = style.motion.bind(path, block) {
+            if let Err(e) = style.motion.bind(&path.replace(':', "-"), block) {
                 self.report(e)
             }
         }
         for f in &block.fields {
             if binds && f.name == "animation" {
-                if let Err(e) = style.motion.bind(path, block) {
+                if let Err(e) = style.motion.bind(&path.replace(':', "-"), block) {
                     self.report(e)
                 }
             }
