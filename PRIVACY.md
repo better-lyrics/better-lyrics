@@ -1,77 +1,55 @@
 # Privacy Policy for Better Lyrics
 
-**Last Updated:** December 19, 2026
+**Last updated December 21, 2026**
 
-Thank you for using Better Lyrics! This Privacy Policy outlines how we collect, use, and protect your information when you use our browser extension. We are committed to protecting your privacy and being transparent about our data practices.
+This policy covers how we handle information through the Better Lyrics extension and the services we operate, including Unison and the Theme Marketplace. Our [Terms of Service](TERMS.md) describe the rules for using these services.
 
-## 1. Introduction
+You can use Better Lyrics without an email address or password. **We never have and never will sell or monetize your personal data.** We do not rent or lease it to anyone.
 
-Better Lyrics is an open-source browser extension that enhances the YouTube Music™ experience with features like time-synced lyrics and an improved user interface. Our goal is to provide these features while collecting the minimum amount of information necessary.
+## When you listen
 
-## 2. Information We Collect
+Better Lyrics reads the current song on YouTube Music™ and sends song details, such as the title, artist, and video ID, to our services to find lyrics. We may check several lyrics providers for the same song, even if you only see one result.
 
-We collect the following types of information to provide and improve our service:
+The extension creates an identity in your browser. When it checks Unison, our community lyrics service, it sends a persistent ID with the song details, even if you have never contributed. This lets Unison recognize your requests across songs and sessions, select lyrics, and show your previous votes. Opening settings can create a Unison profile for that ID.
 
-### 2.1. Information Collected Automatically
+## Optional features
 
-When you use Better Lyrics, we automatically collect certain information that your browser sends with every request. This includes:
+- **Translation and romanization** are off by default. If you enable them, Unison and Google may receive lyrics and language preferences to process your request.
+- **Community contributions** such as submissions, edits, requests, votes, and reports are linked to your identity for attribution, ranking, and moderation. Your profile and contributions can be public. Avoid posting personal information. Others may keep copies of public lyrics and requests even after we remove the originals.
+- **Sign-in** lets Unison and [supported community sites](manifest.json) verify your identity. The prompt names the site. If you approve, it receives your public key, ID, and a signed message. You can let the extension remember your approval for 24 hours. If you link Discord, Unison stores your Discord account and profile details. You can disconnect it from your profile.
+- **Themes** use the same ID to count installs and manage ratings. The Theme Marketplace can check for updates automatically.
 
-* **IP Address:** Your IP address is automatically sent with every request as part of standard internet protocol - this is necessary for our servers to send lyrics back to your browser. We only use it temporarily for security purposes (rate limiting, authentication and abuse prevention). Your IP address is *not* permanently stored and is automatically deleted from our logs after a maximum of 7 days.
-* **User-Agent:** Your browser's user-agent string, which includes information about your browser type, version, and operating system. This helps us debug issues and understand our user base. Your User-Agent is *not* permanently stored and is automatically deleted from our logs after a maximum of 7 days.
-* **Song Metadata:** To fetch lyrics, we send the song name, artist name, album name, and the YouTube™ video ID to our API.
+## Who receives information
 
-### 2.2. Information You Provide to Us
+- Our servers may share song details with YouTube, LRCLIB, BiniLyrics, lrc.red, Apple Music, Spotify, Spicy Lyrics, QQ Music, and Kugou to find lyrics. We exclude your IP address and Better Lyrics ID from the song data we send to these providers. Unison may send song details and lyric edits to TypeSafe for matching and moderation.
+- [Cloudflare](https://www.cloudflare.com/privacypolicy/) and Railway help host and protect our services. Your browser may contact GitHub for updates and themes, and YouTube, Discord, Google, Placehold.co, or other sites for images and theme assets.
+- Google Fonts and other [approved font providers](STYLING.md#fonts-and-bidirectional-text) receive your IP address and the requested file path when the extension downloads fonts. File names can reveal the writing system and character ranges used in a song. The extension selects fonts locally and sends no lyrics, song title, video ID, credentials, or referrer with these requests. It caches up to 48 MiB of font data locally.
+- If you click the Genius search link, your browser sends the song title and artist to DuckDuckGo.
 
-We do not have user accounts and do not require you to provide any personal information to use Better Lyrics.
+Independent sites you visit and third-party versions of the extension have their own privacy practices. If a modified version connects to our servers, this policy still covers how we handle those requests.
 
-## 3. How We Use Your Information
+We may disclose information when required by law, such as in response to a binding court order.
 
-We use the information we collect for the following purposes:
+## Storage and retention
 
-* **To Provide and Maintain the Service:** We use song metadata to fetch lyrics from our own and third-party sources. We use your IP address to send the lyrics back to you.
-* **For Debugging and Development:** We log API requests for up to 7 days to monitor the health of our service, troubleshoot issues, and for development purposes. After 7 days, this data is deleted, and only aggregated, anonymized analytics data is retained.
-* **For Security and Abuse Prevention:** We use information such as your IP address to protect our API from abuse and to ensure the security and stability of our service.
+Services your browser contacts receive your IP address and may receive browser details. We use this information to deliver lyrics, prevent abuse, and troubleshoot problems. We take reasonable measures to protect your information, but no method of transmission or storage is completely secure.
 
-## 4. Information We Share
+**We keep API request logs for at most 7 days.** After that, we retain only aggregated, anonymized statistics from those logs.
 
-We do not sell, rent, or lease your personal information. We only share information in the following circumstances:
+Other records have separate lifetimes. The Theme Marketplace may keep IP addresses after a rate limit expires. We may cache lyrics and translations for years. Profiles, contributions, moderation records, theme installs, and ratings can remain on our servers indefinitely.
 
-* **With Third-Party Service Providers:** We use third-party services to provide our service. These services have their own privacy policies, which we encourage you to review.
-  * **Cloudflare:** We use Cloudflare for our API infrastructure, including Cloudflare Workers for observability and Cloudflare Turnstile for security. You are subject to Cloudflare's Privacy Policy.
-  * **LRCLib:** By default, Better Lyrics will fetch lyrics from LRCLib as a fallback source. You can disable this feature in the extension settings. When this feature is enabled, you are subject to LRCLib's privacy standards.
-* **To Fetch Lyrics:** We may forward song metadata (song name, artist name, album name, video ID) to third-party APIs to search for lyrics. We do not send any personal information to these third parties.
+## Your choices
 
-## 5. Third-Party Services
+You can clear cached lyrics in settings, change which sources you see, and turn off language features. Clearing the cache or uninstalling the extension leaves server records in place.
 
-Better Lyrics uses the following third-party services:
+Your browser stores your identity, themes, and cached lyrics locally. It may sync preferences and custom styles across devices. **Your private key stays in your browser unless you export it.** Keep your identity backup private. Anyone with the file can use your identity.
 
-* **Cloudflare:** For API hosting, analytics, and security. You can find their privacy policy here: [https://www.cloudflare.com/privacypolicy/](https://www.cloudflare.com/privacypolicy/)
-* **Theme fonts** may load from the [approved font providers](STYLING.md#fonts-and-bidirectional-text) when you select a custom theme. Providers receive your IP address and the requested asset path. The extension caches WOFF2 fonts locally.
-* **Google Fonts** supplies versioned script-specific subsets and theme fonts from `fonts.gstatic.com`. Default reuses the Satoshi font included for the options pages. The extension selects slices locally and omits credentials and the referrer. Google receives the IP address and requested file names, which can reveal the script and character ranges used in a song. These requests contain no lyrics, song title or video ID. The extension caches downloaded and decoded fonts locally, up to 48 MiB.
-* **LRCLib:** As an optional, fallback source for lyrics. You can find their privacy information here: [https://lrclib.net/](https://lrclib.net/)
+Depending on where you live, you may have rights to access, correct, or delete your personal data. For questions or requests, contact <better-lyrics@boidu.dev>. We may ask you to verify that the information belongs to you. Never send your private key or backup.
 
-## 6. Data Retention
+## Children's privacy
 
-We retain API request logs, which include your IP address and other information sent with the request, for a maximum of 7 days for debugging and development purposes. After this period, only aggregated and anonymized data, which cannot be correlated to a specific user, is saved.
+Better Lyrics is not intended for children under 13. We do not knowingly collect their personal information. If we learn that we have, we will take steps to delete it.
 
-## 7. Security
+## Changes to this policy
 
-We take reasonable measures to protect the information we collect from loss, theft, misuse, and unauthorized access, disclosure, alteration, and destruction.
-
-## 8. Your Rights
-
-Depending on your location, you may have certain rights regarding your personal information, such as the right to access, correct, or delete the personal data we hold about you. As we do not have user accounts and only store logs for a short period, the personal information we hold is limited. If you have any questions about your rights, please contact us.
-
-## 9. Children's Privacy
-
-Better Lyrics is not intended for use by children under the age of 13. We do not knowingly collect personal information from children under 13. If we become aware that we have collected personal information from a child under 13, we will take steps to delete such information.
-
-## 10. Changes to This Privacy Policy
-
-We may update this Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page. You are advised to review this Privacy Policy periodically for any changes.
-
-## 11. Contact Us
-
-If you have any questions about this Privacy Policy, please contact us at:
-
-<better-lyrics@boidu.dev>
+We will post changes here and update the date above.

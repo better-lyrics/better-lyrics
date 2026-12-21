@@ -1,0 +1,23 @@
+name: Rebuild website legal pages
+
+on:
+  push:
+    branches: [master]
+    paths: [PRIVACY.md, TERMS.md]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request a website build
+        env:
+          WEBSITE_DEPLOY_HOOK_URL: ${{ secrets.WEBSITE_DEPLOY_HOOK_URL }}
+        run: |
+          if [ -z "$WEBSITE_DEPLOY_HOOK_URL" ]; then
+            echo "::warning::WEBSITE_DEPLOY_HOOK_URL is missing. Rebuild the website manually to publish these changes."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 30 --request POST --output /dev/null "$WEBSITE_DEPLOY_HOOK_URL"
