@@ -213,7 +213,13 @@ pub fn hover(source: &str, offset: usize) -> Option<Hover> {
     if start == end {
         return None;
     }
-    for selector in ["line:active", "line:hover", "line:rtl", "word:active"] {
+    for selector in [
+        "line:active",
+        "line:hover",
+        "line:rtl",
+        "word:active",
+        "credits:hover",
+    ] {
         let Some((base, state)) = selector.split_once(':') else {
             continue;
         };
@@ -352,6 +358,43 @@ mod tests {
             "@lyrics { panel { no-lyrics-text: \"color\"; } }",
         ] {
             assert!(hover(s, s.find("color").unwrap()).is_none());
+        }
+    }
+
+    #[test]
+    fn credits_and_pre_activation_help() {
+        let source = "@lyrics {
+            line { lead-blur: 0px; lead-blur-duration: line.duration / 4; lead-blur-easing: ease-out;
+                focus { after { blur: 0px 9px; filter-step: lines 1s; } }
+            }
+            credits { margin-top: 1em; }
+            credits:hover { color: white; opacity: 0.9; }
+        }";
+        let result = crate::compile(source);
+        assert!(result.errors.is_empty());
+        let vars = &result.rules[0].values;
+        assert!(vars["--blyrics-line-lead-blur-duration"].contains("line.duration"));
+        assert_eq!(vars["--blyrics-line-lead-blur-easing"], "ease-out");
+        assert_eq!(vars["--blyrics-line-blur-after-step"], "lines 1s");
+        assert_eq!(vars["--blyrics-credits-margin-top"], "1em");
+        assert_eq!(vars["--blyrics-credits-hover-opacity"], "0.9");
+        assert_eq!(vars["--blyrics-credits-hover-color"], "white");
+        for name in [
+            "lead-blur-duration",
+            "lead-blur-easing",
+            "filter-step",
+            "margin-top",
+            "credits:hover",
+        ] {
+            assert_eq!(at(source, name).docs.label, name);
+        }
+        for bad in [
+            "line { lead-blur-duration: -1ms; }",
+            "credits:hover { opacity: 2; }",
+        ] {
+            assert!(!crate::compile(&format!("@lyrics {{ {bad} }}"))
+                .errors
+                .is_empty());
         }
     }
 

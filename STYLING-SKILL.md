@@ -91,6 +91,10 @@ In keyframes, motion formulas and focus, `combine(…)` stacks with the underlyi
 
 Keyframe `width` and `letter-spacing` shift neighbors in visual order, anchor the alignment edge or center and compress a full row to fit without rewrapping. Use `scale-x` to stretch glyphs in place.
 
+For smooth pre-unblur, use `line { lead-blur: 0px; lead-blur-duration: line.duration / 4; lead-blur-easing: ease-out; }`. Both this ramp and upcoming focus `filter-step: lines 600ms` finish at activation. Omitting the duration keeps the two-second lead switch.
+
+In scrolling views, separate songwriters from the last line with `credits { margin-top: 24px; }`. Use `credits:hover { color: #fff; opacity: 1; }` for pointer feedback.
+
 ### Competing animations
 
 Read [overlapping animations](STYLING.md#when-animations-overlap) in order. Start with base, active and focus values, then built-ins, then clips and formulas in source order. Plain values replace, and `combine()` stacks. Use disjoint guards for compound transforms or easing. The default handoff is 100ms. Set `handoff: 150ms;` on the affected target to adjust it.

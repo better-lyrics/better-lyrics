@@ -262,7 +262,10 @@ impl Style {
             {
                 return Err(f.invalid("Expected a boolean."))
             }
-            "stage-credits-opacity" | "pip-credits-opacity" | "backing-opacity" => {
+            "credits-hover-opacity"
+            | "stage-credits-opacity"
+            | "pip-credits-opacity"
+            | "backing-opacity" => {
                 f.number(0., 1.)?;
             }
             "ring-gap" => {
@@ -305,6 +308,7 @@ impl Style {
             | "ring-delay"
             | "ring-trim"
             | "line-browsing-scale-duration"
+            | "line-lead-blur-duration"
             | "line-browsing-blur-duration"
             | "line-browsing-duration"
             | "word-pulse-attack"

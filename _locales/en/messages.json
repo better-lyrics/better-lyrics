@@ -4768,5 +4768,45 @@
   "options_editor_docs_property_paintShadow_type": {
     "message": "X Y blur and color",
     "description": "Value type for paintShadow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_credits_hover": {
+    "message": "Override the songwriter text color and opacity while the pointer is over the credits row.",
+    "description": "Explanation for credits:hover in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_credits_hover_type": {
+    "message": "State",
+    "description": "Value type for credits:hover in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurDuration": {
+    "message": "Ease to the lead blur by focus activation. A formula can use the upcoming line’s duration.",
+    "description": "Explanation for leadBlurDuration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurDuration_type": {
+    "message": "Time · ms or s, ≥ 0",
+    "description": "Value type for leadBlurDuration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurEasing": {
+    "message": "Shape the transition to lead-blur during lead-blur-duration.",
+    "description": "Explanation for leadBlurEasing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_leadBlurEasing_type": {
+    "message": "Easing curve",
+    "description": "Value type for leadBlurEasing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_creditsGap": {
+    "message": "Leave room above the songwriter credits in scrolling layouts.",
+    "description": "Explanation for creditsGap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_creditsGap_type": {
+    "message": "Length · px or em, ≥ 0",
+    "description": "Value type for creditsGap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_filterStep": {
+    "message": "Use lines with a time to finish the upcoming line’s filter transition by focus activation.",
+    "description": "Explanation for filterStep in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_filterStep_type": {
+    "message": "Lines or time",
+    "description": "Value type for filterStep in Rics editor help. Keep code identifiers unchanged."
   }
 }

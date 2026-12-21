@@ -53,6 +53,7 @@ pub const ROOT: &[&str] = &[
     "romanization",
     "instrumental",
     "credits",
+    "credits:hover",
     "word:active",
     "@keyframes",
 ];
@@ -273,6 +274,8 @@ fn base_fields(path: &str) -> &'static [(&'static str, Output)] {
             "shadow-easing",
             "hide-shadow-browsing",
             "lead-blur",
+            "lead-blur-duration",
+            "lead-blur-easing",
             "browsing-blur-duration",
             "browsing-blur-easing",
             "browsing-duration",
@@ -649,8 +652,10 @@ fn base_fields(path: &str) -> &'static [(&'static str, Output)] {
             "lobes",
             "amplitude",
         ),
+        "credits:hover" => properties!("credits-hover-", "color", "opacity"),
         "credits" => properties!(
             "credits-",
+            "margin-top",
             "background",
             "border-width",
             "border-color",
@@ -716,6 +721,7 @@ pub const SECTIONS: &[Guide] = guides! {
     "translation romanization", "Secondary text", "Style this text layer alongside the original lyric.", "font-size: 0.8em;";
     "instrumental", "Interlude", "Style the progress indicator between vocals.", "instrumental { icon: dots; }";
     "ring", "Instrumental", "Set the arc, track and wave of the progress ring.", "ring { stroke-width: 1; }";
+    "credits:hover", "State", "Override the songwriter text color and opacity while the pointer is over the credits row.", "credits:hover { color: white; opacity: 1; }";
     "credits", "Attribution", "Style the credits at the end of the lyrics.", "credits { opacity: 0.7; }";
     "@keyframes", "Named animation", "Define up to 256 stops and bind the name with animation.", "@keyframes lift { to { translate-y: -2px; } }";
     "from to", "Stop · 0% or 100%", "Set the starting or ending pose of an animation.", "from { scale: 1; }";
@@ -922,6 +928,10 @@ pub fn property(path: &str, name: &str) -> Option<Guide> {
         return lookup(PROPERTIES, "axis-wdth").copied();
     }
     let id = match (path, name) {
+        ("line", "lead-blur-duration") => "leadBlurDuration",
+        ("line", "lead-blur-easing") => "leadBlurEasing",
+        ("credits", "margin-top") => "creditsGap",
+        (_, "filter-step") => "filterStep",
         (p, "feather") if p != "word highlight" => "paintFeather",
         ("stop" | "letter" | "syllable" | "word", "text-shadow") => "paintShadow",
         ("word pulse", "width") => "pulseWidth",
@@ -945,6 +955,10 @@ pub fn property(path: &str, name: &str) -> Option<Guide> {
 }
 
 pub const SPECIAL_PROPERTIES: &[Guide] = guides! {
+    "leadBlurDuration", "Time · ms or s, ≥ 0", "Ease to the lead blur by focus activation. A formula can use the upcoming line’s duration.", "line.duration / 4";
+    "leadBlurEasing", "Easing curve", "Shape the transition to lead-blur during lead-blur-duration.", "ease-out";
+    "creditsGap", "Length · px or em, ≥ 0", "Leave room above the songwriter credits in scrolling layouts.", "1em";
+    "filterStep", "Lines or time", "Use lines with a time to finish the upcoming line’s filter transition by focus activation.", "lines 500ms";
     "paintFeather", "Length · px", "Soften the moving sweep on a glyph.", "4px";
     "paintShadow", "X Y blur and color", "Animate one text shadow in pixels. Use shadow-color for a separate color track.", "0 2px 4px #0008";
     "pulseWidth", "Advance fraction · −0.25…0.25", "Expand or contract the text at the pulse peak.", "0.05";
