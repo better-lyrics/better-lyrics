@@ -49,7 +49,7 @@ impl Source {
     }
 }
 
-#[derive(PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Overlap {
     Never,
     Unknown,
@@ -172,7 +172,7 @@ impl Motion {
                 touched.extend(channels);
                 let fields = writes(source);
                 let mut mask = std::collections::BTreeSet::new();
-                let mut reported = std::collections::BTreeSet::new();
+                let mut conflicts = BTreeMap::new();
                 for (&channel, &field) in &fields {
                     let name = field.name.as_str();
                     if name != "easing" {
@@ -186,25 +186,6 @@ impl Motion {
                     {
                         conflict = true;
                     }
-                    let competing = prior
-                        .iter()
-                        .filter_map(|(s, previous)| {
-                            let earlier = *previous.get(channel)?;
-                            if channel == "easing"
-                                && !fields
-                                    .keys()
-                                    .any(|&key| key != "easing" && previous.contains_key(key))
-                            {
-                                return None;
-                            }
-                            let relation = overlap(s, source);
-                            (relation != Overlap::Never).then_some((earlier, relation))
-                        })
-                        .max_by_key(|(f, relation)| {
-                            (f.name == "transform", relation == &Overlap::Always)
-                        });
-                    conflict |= competing.is_some();
-
                     let builtin = match name {
                         "font-weight" | "width" => pulse
                             .filter(|p| p.field("scope").map_or("word", |f| &f.value) == target)
@@ -227,47 +208,68 @@ impl Motion {
                         }
                         _ => None,
                     };
-                    if let Some((earlier, overlap)) =
-                        competing.or_else(|| builtin.map(|f| (f, Overlap::Always)))
-                    {
-                        conflict = true;
-                        if !reported.insert(name) || errors.len() >= 24 {
-                            continue;
+                    let candidates = prior
+                        .iter()
+                        .filter_map(|(s, previous)| {
+                            let earlier = *previous.get(channel)?;
+                            if channel == "easing"
+                                && !fields
+                                    .keys()
+                                    .any(|&key| key != "easing" && previous.contains_key(key))
+                            {
+                                return None;
+                            }
+                            let relation = overlap(s, source);
+                            (relation != Overlap::Never).then_some((earlier, relation))
+                        })
+                        .chain(builtin.map(|f| (f, Overlap::Always)));
+                    for (earlier, relation) in candidates {
+                        let exclusive = earlier.name == "transform"
+                            || matches!(name, "transform" | "easing" | "color");
+                        let priority = (exclusive, relation);
+                        let entry = conflicts.entry(name).or_insert((priority, field, earlier));
+                        if priority > entry.0 {
+                            *entry = (priority, field, earlier);
                         }
-                        if earlier.name == "transform"
-                            || matches!(name, "transform" | "easing" | "color")
-                        {
-                            let issue = error(
-                                &field.at,
-                                "LY009",
-                                format!("Overlapping {name} values on {target}"),
-                            )
-                            .previous(&earlier.span);
-                            let help="Choose disjoint time windows or mutually exclusive when conditions.";
-                            let issue = issue.help(help);
-                            if overlap == Overlap::Always {
-                                errors.push(issue)
-                            } else if warnings.len() < 24 {
-                                warnings.push(issue)
+                    }
+                }
+                conflict |= !conflicts.is_empty();
+                for (name, ((exclusive, relation), field, earlier)) in conflicts {
+                    if errors.len() >= 24 {
+                        break;
+                    }
+                    if exclusive {
+                        let issue = error(
+                            &field.at,
+                            "LY009",
+                            format!("Overlapping {name} values on {target}"),
+                        )
+                        .previous(&earlier.span);
+                        let help =
+                            "Choose disjoint time windows or mutually exclusive when conditions.";
+                        let issue = issue.help(help);
+                        if relation == Overlap::Always {
+                            errors.push(issue)
+                        } else if warnings.len() < 24 {
+                            warnings.push(issue)
+                        }
+                    } else {
+                        for stop in source.fields.iter().filter(|f| {
+                            f.name == name && combined(f, &f.value).ok().flatten().is_none()
+                        }) {
+                            if warnings.len() >= 24 {
+                                break;
                             }
-                        } else {
-                            for stop in source.fields.iter().filter(|f| {
-                                f.name == name && combined(f, &f.value).ok().flatten().is_none()
-                            }) {
-                                if warnings.len() >= 24 {
-                                    break;
-                                }
-                                let message = format!("Overlapping {name} values on {target}");
-                                let replacement = format!("combine({})", stop.value);
-                                let help =
-                                    "The later value wins. Use combine() to stack contributions.";
-                                warnings.push(
-                                    error(&stop.at, "LY009", message)
-                                        .previous(&earlier.span)
-                                        .help(help)
-                                        .fix(&replacement),
-                                );
-                            }
+                            let message = format!("Overlapping {name} values on {target}");
+                            let replacement = format!("combine({})", stop.value);
+                            let help =
+                                "The later value wins. Use combine() to stack contributions.";
+                            warnings.push(
+                                error(&stop.at, "LY009", message)
+                                    .previous(&earlier.span)
+                                    .help(help)
+                                    .fix(&replacement),
+                            );
                         }
                     }
                 }
@@ -347,6 +349,21 @@ mod tests {
 #[cfg(test)]
 mod overlap_tests {
     use crate::compile;
+
+    #[test]
+    fn definite_transform_conflicts_win_across_clips_and_axes() {
+        for first in ["translateY(1px)", "translateX(1px)"] {
+            let result = compile(&format!(
+                "@lyrics {{
+                @keyframes a {{ to {{ transform: {first}; }} }}
+                @keyframes b {{ to {{ translate-y: 2px; }} }}
+                @keyframes c {{ to {{ transform: translateX(3px) translateY(4px); }} }}
+                letter {{ animation: a calc(letter.duration), b, c; }}
+            }}"
+            ));
+            assert_eq!(result.errors.len(), 1, "{first}");
+        }
+    }
 
     #[test]
     fn independent_easing_curves_in_adjacent_windows() {
