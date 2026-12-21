@@ -495,7 +495,10 @@ impl Motion {
                     .get(name)
                     .cloned()
                     .unwrap_or_default()
-                    .bound(spec.trim(), timeline.is_some()),
+                    .bound(
+                        spec.trim(),
+                        timeline.is_some() || !programs.is_empty() || seen.contains("stagger"),
+                    ),
             );
             clips.push(format!("bl-{index}-{normalized}{suffix}{guard}{programs}"));
         }

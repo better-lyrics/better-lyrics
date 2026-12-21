@@ -9,7 +9,15 @@ use std::collections::BTreeMap;
 pub struct Source {
     pub fields: std::rc::Rc<[Field]>,
     pub guard: String,
-    pub interval: Option<(f64, f64)>,
+    pub(crate) window: Window,
+}
+
+#[derive(Clone, Default)]
+pub(crate) enum Window {
+    #[default]
+    Target,
+    Dynamic,
+    Fixed(f64, f64),
 }
 
 fn seconds(s: &str) -> Option<f64> {
@@ -17,36 +25,35 @@ fn seconds(s: &str) -> Option<f64> {
 }
 
 impl Source {
-    pub fn bound(mut self, spec: &str, timeline: bool) -> Self {
+    pub fn bound(mut self, spec: &str, dynamic: bool) -> Self {
         let (args, guard) = spec.split_once("when(").unwrap_or((spec, ""));
         self.guard = guard
             .strip_suffix(')')
             .unwrap_or(guard)
             .split_whitespace()
             .collect();
-        if !timeline {
-            let mut times = args.split_whitespace().skip(1).filter_map(seconds);
+        if dynamic {
+            self.window = Window::Dynamic;
+        } else {
+            let mut times = crate::motion::arguments(args).skip(1).filter_map(seconds);
             if let Some(duration) = times.next() {
                 let start = times.next().unwrap_or(0.);
-                let repeats = args
-                    .split_whitespace()
+                let repeats = crate::motion::arguments(args)
                     .skip(1)
                     .find_map(|s| s.parse::<u16>().ok())
                     .unwrap_or(1);
-                if !args.contains("stagger(") && !args.contains("calc(") {
-                    self.interval = Some((start, start + duration * f64::from(repeats)));
-                }
+                self.window = Window::Fixed(start, start + duration * f64::from(repeats));
             }
         }
         self
     }
 }
 
-#[derive(PartialEq)]
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum Overlap {
+    Never,
     Unknown,
     Always,
-    Never,
 }
 
 fn comparison(s: &str) -> Option<(&str, bool, f64, bool)> {
@@ -61,13 +68,15 @@ fn comparison(s: &str) -> Option<(&str, bool, f64, bool)> {
     None
 }
 fn overlap(a: &Source, b: &Source) -> Overlap {
-    if let (Some((x, y)), Some((u, v))) = (a.interval, b.interval) {
-        if y <= u || v <= x {
-            return Overlap::Never;
+    let timing = match (&a.window, &b.window) {
+        (Window::Fixed(x, y), Window::Fixed(u, v)) if y <= u || v <= x => return Overlap::Never,
+        (Window::Fixed(..), Window::Fixed(..)) | (Window::Target, Window::Target) => {
+            Overlap::Always
         }
-    }
+        _ => Overlap::Unknown,
+    };
     if a.guard == b.guard {
-        return Overlap::Always;
+        return timing;
     }
     if let (Some((x, up, p, eq)), Some((y, other, q, inc))) =
         (comparison(&a.guard), comparison(&b.guard))
@@ -77,6 +86,47 @@ fn overlap(a: &Source, b: &Source) -> Overlap {
         }
     }
     Overlap::Unknown
+}
+
+fn components(field: &Field) -> Vec<&str> {
+    match field.name.as_str() {
+        "scale" => vec!["scale-x", "scale-y"],
+        "transform" => field
+            .value
+            .split_whitespace()
+            .flat_map(|op| match op.split_once('(').map(|p| p.0) {
+                Some("translateX") => &["translate-x"][..],
+                Some("translateY") => &["translate-y"],
+                Some("scaleX") => &["scale-x"],
+                Some("scaleY") => &["scale-y"],
+                Some("scale") => &["scale-x", "scale-y"],
+                _ => &[],
+            })
+            .copied()
+            .collect(),
+        name => vec![name],
+    }
+}
+
+fn writes(source: &Source) -> BTreeMap<&str, &Field> {
+    let mut result = BTreeMap::new();
+    for f in source
+        .fields
+        .iter()
+        .filter(|f| combined(f, &f.value).ok().flatten().is_none())
+    {
+        for key in components(f) {
+            result
+                .entry(key)
+                .and_modify(|previous| {
+                    if f.name == "transform" {
+                        *previous = f
+                    }
+                })
+                .or_insert(f);
+        }
+    }
+    result
 }
 
 impl Motion {
@@ -107,29 +157,26 @@ impl Motion {
             .flat_map(|l| &l.children)
             .find(|c| c.name == "focus");
         for (target, sources) in &self.sources {
-            let mut touched = std::collections::BTreeSet::new();
-            let mut seen: BTreeMap<&str, Vec<(&Source, &Field)>> = BTreeMap::new();
+            let mut prior: Vec<(&Source, BTreeMap<&str, &Field>)> = Vec::new();
             let mut plan = Vec::new();
+            let mut touched = std::collections::BTreeSet::new();
             let mut conflict = false;
             for source in sources {
-                let mut mask = Vec::new();
-                for field in source.fields.iter() {
+                let channels: std::collections::BTreeSet<_> = source
+                    .fields
+                    .iter()
+                    .flat_map(components)
+                    .filter(|&key| key != "easing")
+                    .collect();
+                conflict |= !touched.is_disjoint(&channels);
+                touched.extend(channels);
+                let fields = writes(source);
+                let mut mask = std::collections::BTreeSet::new();
+                let mut reported = std::collections::BTreeSet::new();
+                for (&channel, &field) in &fields {
                     let name = field.name.as_str();
-                    if name == "easing"
-                        && !sources.iter().any(|other| {
-                            !std::ptr::eq(source, other)
-                                && other.fields.iter().any(|f| f.name == "easing")
-                                && source.fields.iter().any(|f| {
-                                    f.name != "easing"
-                                        && combined(f, &f.value).ok().flatten().is_none()
-                                        && other.fields.iter().any(|g| {
-                                            g.name == f.name
-                                                && combined(g, &g.value).ok().flatten().is_none()
-                                        })
-                                })
-                        })
-                    {
-                        continue;
+                    if name != "easing" {
+                        mask.insert(channel);
                     }
                     if target == "line"
                         && (focus.is_some_and(|b| b.field(name).is_some())
@@ -139,35 +186,25 @@ impl Motion {
                     {
                         conflict = true;
                     }
-                    if touched.contains(name) {
-                        conflict = true;
-                    }
-                    if combined(field, &field.value).ok().flatten().is_some() {
-                        continue;
-                    }
-                    if mask.contains(&name) {
-                        continue;
-                    }
-                    mask.push(name);
-                    let siblings: &[&str] = match name {
-                        "scale" => &["scale-x", "scale-y"],
-                        "scale-x" | "scale-y" => &["scale"],
-                        _ => &[],
-                    };
-                    let sibling = siblings
+                    let competing = prior
                         .iter()
-                        .filter_map(|s| seen.get(s))
-                        .flatten()
-                        .find_map(|(s, f)| {
+                        .filter_map(|(s, previous)| {
+                            let earlier = *previous.get(channel)?;
+                            if channel == "easing"
+                                && !fields
+                                    .keys()
+                                    .any(|&key| key != "easing" && previous.contains_key(key))
+                            {
+                                return None;
+                            }
                             let relation = overlap(s, source);
-                            (!std::ptr::eq(*s, source) && relation != Overlap::Never)
-                                .then_some((*f, relation))
+                            (relation != Overlap::Never).then_some((earlier, relation))
+                        })
+                        .max_by_key(|(f, relation)| {
+                            (f.name == "transform", relation == &Overlap::Always)
                         });
-                    let entries = seen.entry(name).or_default();
-                    let prior = entries.iter().rev().find_map(|(s, f)| {
-                        let overlap = overlap(s, source);
-                        (overlap != Overlap::Never).then_some((*f, overlap))
-                    });
+                    conflict |= competing.is_some();
+
                     let builtin = match name {
                         "font-weight" | "width" => pulse
                             .filter(|p| p.field("scope").map_or("word", |f| &f.value) == target)
@@ -190,17 +227,16 @@ impl Motion {
                         }
                         _ => None,
                     };
-                    conflict |= !entries.is_empty();
-                    entries.push((source, field));
-                    if let Some((earlier, overlap)) = prior
-                        .or(sibling)
-                        .or_else(|| builtin.map(|f| (f, Overlap::Always)))
+                    if let Some((earlier, overlap)) =
+                        competing.or_else(|| builtin.map(|f| (f, Overlap::Always)))
                     {
                         conflict = true;
-                        if errors.len() >= 24 {
+                        if !reported.insert(name) || errors.len() >= 24 {
                             continue;
                         }
-                        if matches!(name, "transform" | "easing" | "color") {
+                        if earlier.name == "transform"
+                            || matches!(name, "transform" | "easing" | "color")
+                        {
                             let issue = error(
                                 &field.at,
                                 "LY009",
@@ -235,17 +271,11 @@ impl Motion {
                         }
                     }
                 }
-                touched.extend(
-                    source
-                        .fields
-                        .iter()
-                        .filter(|f| f.name != "easing")
-                        .map(|f| f.name.as_str()),
-                );
+                prior.push((source, fields));
                 plan.push(if mask.is_empty() {
                     "-".into()
                 } else {
-                    mask.join("+")
+                    mask.into_iter().collect::<Vec<_>>().join("+")
                 });
             }
             if conflict {
@@ -311,5 +341,62 @@ mod tests {
         let result = check("a when(letter.duration > 100ms), b when(word.duration > 200ms)");
         assert!(result.errors.is_empty());
         assert_eq!(result.warnings.len(), 1);
+    }
+}
+
+#[cfg(test)]
+mod overlap_tests {
+    use crate::compile;
+
+    #[test]
+    fn independent_easing_curves_in_adjacent_windows() {
+        let result = compile(
+            "@lyrics {
+            @keyframes a { to { opacity: 0.2; easing: ease-in; } }
+            @keyframes b { to { scale: 2; easing: ease-in; } }
+            @keyframes c { to { opacity: 0.6; easing: linear; } }
+            @keyframes d { to { scale: 1.5; easing: ease-out; } }
+            letter { animation: a 100ms, b 100ms, c 100ms 200ms, d 100ms 200ms; }
+        }",
+        );
+        assert!(result.errors.is_empty() && result.warnings.is_empty());
+    }
+
+    #[test]
+    fn formula_timing_never_becomes_a_fixed_window() {
+        for args in [
+            "calc(word.duration)",
+            "word.duration 200ms",
+            "100ms calc(word.duration)",
+        ] {
+            let result = compile(&format!(
+                "@lyrics {{
+                @keyframes a {{ to {{ transform: scale(2); }} }}
+                @keyframes b {{ to {{ transform: scale(3); }} }}
+                word {{ animation: a {args}, b 100ms 500ms; }}
+            }}"
+            ));
+            assert!(result.errors.is_empty(), "{args}");
+            assert_eq!(result.warnings.len(), 1, "{args}");
+        }
+    }
+
+    #[test]
+    fn transform_components_are_checked_in_either_order() {
+        for list in ["a, b", "b, a"] {
+            let check = |component: &str| {
+                compile(&format!(
+                    "@lyrics {{
+                @keyframes a {{ to {{ transform: translateY(10px) scaleX(2); }} }}
+                @keyframes b {{ to {{ {component}; }} }}
+                letter {{ animation: {list}; }}
+            }}"
+                ))
+            };
+            assert!(!check("translate-y: 20px").errors.is_empty());
+            assert!(!check("scale: 1.2").errors.is_empty());
+            let independent = check("translate-x: 10px");
+            assert!(independent.errors.is_empty() && independent.warnings.is_empty());
+        }
     }
 }
