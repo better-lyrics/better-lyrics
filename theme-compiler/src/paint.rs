@@ -97,24 +97,20 @@ fn scalar(f: &Field, v: &str, target: &str) -> Result<String> {
 }
 fn color(f: &Field, v: &str, target: &str) -> Result<String> {
     let literal = |s: &str| {
-        if let Some(hex) = s.strip_prefix('#') {
-            matches!(hex.len(), 3 | 4 | 6 | 8) && hex.bytes().all(|b| b.is_ascii_hexdigit())
-        } else {
-            matches!(
-                s,
-                "transparent"
-                    | "black"
-                    | "white"
-                    | "red"
-                    | "blue"
-                    | "green"
-                    | "yellow"
-                    | "cyan"
-                    | "magenta"
-            ) || ["rgb(", "rgba(", "hsl(", "oklab(", "oklch("]
-                .iter()
-                .any(|name| s.starts_with(name) && s.ends_with(')'))
-        }
+        !s.contains('|')
+            && (color::parse_color(s).is_ok()
+                || s.eq_ignore_ascii_case("currentcolor")
+                || s.ends_with(')')
+                    && [
+                        "color-mix(",
+                        "light-dark(",
+                        "var(",
+                        "color(from ",
+                        "oklab(from ",
+                        "oklch(from ",
+                    ]
+                    .iter()
+                    .any(|prefix| s.starts_with(prefix)))
     };
     if let Some(inner) = v
         .strip_prefix("mix-color(")
@@ -137,6 +133,7 @@ fn color(f: &Field, v: &str, target: &str) -> Result<String> {
                 return Ok(format!("{a}|{b}|{}", scalar(f, t, target)?));
             }
         }
+        return Err(f.invalid("Use mix-color(color, color, fraction)."));
     }
     if literal(v) {
         Ok(v.into())
@@ -331,12 +328,34 @@ mod tests {
         }
     }
     #[test]
+    fn paint_colors_preserve_css_literals_and_nested_mix_arguments() {
+        for value in [
+            "orange",
+            "gray",
+            "rebeccapurple",
+            "currentColor",
+            "hsla(120, 50%, 40%, 0.5)",
+            "lab(50% 20 10)",
+            "color(display-p3 1 0 0)",
+            "color-mix(in srgb, red 25%, blue)",
+        ] {
+            let src=format!("@lyrics {{ @keyframes tint {{ to {{ active-color: {value}; shadow-color: mix-color({value}, orange, letter.progress); }} }} letter {{ animation: tint; }} }}");
+            let result = compile(&src);
+            assert!(result.errors.is_empty(), "{value}");
+            let values = &result.rules[0].keyframes["bl-0-tint"][0].values;
+            assert_eq!(values["--paint-active-color"], value);
+            assert!(values["--paint-shadow-color"].starts_with(&format!("{value}|orange|")));
+        }
+    }
+    #[test]
     fn rejects_invalid_paint_and_conflicting_colors() {
         for value in [
             "axis-wght: 300",
             "axis-notag: 20",
             "color: combine(#f00)",
             "color: mix-color(#fff,#zzz,0)",
+            "color: unknowncolor",
+            "color: mix-color(orange,blue)",
             "text-shadow: 5px",
             "#bad: 2",
             "font-size: 3px",
