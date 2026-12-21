@@ -32,7 +32,7 @@ function build(version: string, minVersion: string): ThemeBuild {
 
 assert.equal(compareExtensionVersions("3.2.0", "3.2.0.0"), 0);
 assert.equal(compareExtensionVersions("3.2.0.0", "3.2.0"), 0);
-for (const previous of ["", "3.1.0.3", "3.1.9", "3.1.9.0", "3.1.9.8", "3.2.0.5"]) {
+for (const previous of ["", "3.1.0.3", "3.1.9", "3.1.9.0", "3.1.9.8"]) {
   assert.equal(isVersionCompatible(previous, "3.2.0.0"), false);
   assert.equal(isVersionCompatible("3.2.0", previous), false);
 }
@@ -40,6 +40,13 @@ assert.equal(isVersionCompatible("3.2.0", "3.2.0.0"), true);
 assert.equal(isVersionCompatible("3.2.0.0", "3.2.0"), true);
 assert.equal(isVersionCompatible("3.2.0", "3.2.1"), true);
 assert.equal(isVersionCompatible("3.2.1", "3.2.1"), true);
+
+const nativeBuilds = [build("3", "3.2.0.2"), build("2", "3.2.0.1"), build("1", "3.2.0")];
+assert.equal(resolveBuildForVersion(nativeBuilds, "3.2.0.0")?.version, "1");
+assert.equal(resolveBuildForVersion(nativeBuilds, "3.2.0.1-canary")?.version, "2");
+assert.equal(isVersionCompatible("3.2.0", "3.2.0.1"), true);
+assert.equal(isVersionCompatible("3.2.0.0", "3.2.0.1"), true);
+assert.ok(compareExtensionVersions("3.2.0", "3.2.0.1") > 0);
 
 const saved = [{ minVersion: "3.2.0.5" }, { minVersion: "3.2.0" }, { minVersion: "3.2.1" }, {}];
 assert.deepEqual(saved.filter(isThemeCompatible), [saved[1]]);

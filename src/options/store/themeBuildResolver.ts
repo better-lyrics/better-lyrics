@@ -40,7 +40,7 @@ function isThemeVersionAtLeast(current: string, required: string): boolean {
 
 // -- Extension versions --------------------------
 
-export function compareExtensionVersions(a: string, b: string): number {
+export function compareExtensionVersions(a: string, b: string, purpose: "release" | "theme" = "release"): number {
   const partsA = parseVersionParts(a);
   const partsB = parseVersionParts(b);
 
@@ -48,6 +48,12 @@ export function compareExtensionVersions(a: string, b: string): number {
     const releaseA = partsA[i] ?? 0;
     const releaseB = partsB[i] ?? 0;
     if (releaseA !== releaseB) return releaseA - releaseB;
+  }
+
+  // Native layout shipped in 3.2.0.0 before 3.2.0.1. Release notifications
+  // still rank stable above canaries, even for that release.
+  if (purpose === "theme" && partsA.slice(0, 3).join(".") === NATIVE_LAYOUT_VERSION) {
+    return (partsA[3] ?? 0) - (partsB[3] ?? 0);
   }
 
   const canaryA = canaryOrdinal(partsA);
@@ -64,11 +70,13 @@ export function isCanaryVersion(version: string): boolean {
 }
 
 export function targetsOldLayout(minVersion?: string): boolean {
-  return !minVersion || compareExtensionVersions(minVersion, NATIVE_LAYOUT_VERSION) < 0;
+  return !minVersion || compareExtensionVersions(minVersion, NATIVE_LAYOUT_VERSION, "theme") < 0;
 }
 
 export function isVersionCompatible(themeMinVersion: string, extensionVersion: string): boolean {
-  return !targetsOldLayout(themeMinVersion) && compareExtensionVersions(extensionVersion, themeMinVersion) >= 0;
+  return (
+    !targetsOldLayout(themeMinVersion) && compareExtensionVersions(extensionVersion, themeMinVersion, "theme") >= 0
+  );
 }
 
 export function isThemeCompatible(theme: { minVersion?: string; builds?: ThemeBuild[] }): boolean {
