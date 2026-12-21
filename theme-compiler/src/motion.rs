@@ -314,7 +314,7 @@ impl Motion {
             }
             if target != "line" && CUES.contains(&f.value.as_str()) {
                 suffix = format!(" expression({})", &f.value["expression.".len()..]);
-            } else if f.value != target && !(target == "letter" && f.value == "cluster") {
+            } else if f.value != target {
                 suffix = format!(" {}", expression::program(f, target)?);
             }
         }
@@ -481,8 +481,6 @@ impl Motion {
         let progress = format!("{scope}.progress");
         let axis = if f.value.contains(&progress) {
             Some(progress.as_str())
-        } else if target == "letter" && f.value.contains("cluster.progress") {
-            Some("cluster.progress")
         } else {
             CUES.iter()
                 .copied()

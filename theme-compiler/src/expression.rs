@@ -24,7 +24,14 @@ pub fn inputs(target: &str) -> impl Iterator<Item = &'static str> + '_ {
         "syllable.duration",
         "syllable.elapsed",
         "letter.index",
-        "letter.count",
+        "letter.syllable-index",
+        "letter.duration",
+        "line.words",
+        "word.index",
+        "word.syllables",
+        "word.letters",
+        "syllable.index",
+        "syllable.letters",
         "letter.position",
         "letter.highlight",
         "highlight.start",
@@ -36,24 +43,16 @@ pub fn inputs(target: &str) -> impl Iterator<Item = &'static str> + '_ {
         "word.progress",
         "syllable.progress",
         "letter.progress",
-        "cluster.progress",
-        "cluster.index",
-        "cluster.count",
     ]
     .into_iter()
-    .filter(move |input| match *input {
-        "word.progress" | "word.duration" | "word.elapsed" => target != "line",
-        "syllable.progress" | "syllable.duration" | "syllable.elapsed" => {
-            matches!(target, "syllable" | "letter")
-        }
-        name if name.starts_with("letter.")
-            || name.starts_with("highlight.")
-            || name.starts_with("cluster.") =>
-        {
-            target == "letter"
-        }
-        _ => true,
-    })
+    .filter(
+        move |input| match input.split_once('.').map(|(scope, _)| scope) {
+            Some("word") => matches!(target, "word" | "syllable" | "letter"),
+            Some("syllable") => matches!(target, "syllable" | "letter"),
+            Some("letter" | "highlight") => target == "letter",
+            _ => true,
+        },
+    )
     .chain(CUES)
 }
 
@@ -254,6 +253,12 @@ impl Formula<'_> {
         let ident = take_while::<_, _, ()>(1.., |ch: char| ch.is_ascii_alphabetic() || ch == '.')
             .parse_next(&mut self.rest)
             .map_err(|_| self.problem("Expected a number, function or input"))?;
+        let ident = if ident == "letter.syllable" && self.rest.starts_with("-index") {
+            self.rest = &self.rest["-index".len()..];
+            "letter.syllable-index"
+        } else {
+            ident
+        };
         if self.axis == Some(ident)
             || (self.axis.is_none() && inputs(self.target).any(|name| name == ident))
         {
