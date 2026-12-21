@@ -94,6 +94,7 @@ Write `when` inside `@lyrics`. A block can contain any theme section, including 
 | `richsync`, `synced`, `none` | Source has timed words or parts, line timings only, or plain text |
 | `playing`, `paused` | Current playback state |
 | `fullscreen`, `windowed` | YouTube Music or browser fullscreen, or the regular view |
+| `hdr`, `sdr` | Display and browser support extended WebGPU output, or fall back to SDR |
 | `min-width(900px)`, `max-width(899px)` | Inclusive viewport width in CSS pixels |
 | `min-height(540px)`, `max-height(539px)` | Inclusive viewport height in CSS pixels |
 
@@ -219,22 +220,32 @@ In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds sp
 
 ### HDR highlights
 
-Use `hdr-gain` to brighten sung text and glow independently on HDR displays. This example keeps the regular panel unchanged and adds brighter highlights in fullscreen.
+Use `when hdr` when the display reports high dynamic range and the browser accepts extended WebGPU output. `when sdr` covers every other case, including WebGL2. Moving the window or changing display mode selects the matching rules live. Combine either condition with other groups, using one range per nesting path.
 
-```rics
+```css
 @lyrics {
-  when fullscreen {
-    line:active { color: #fff4dd; hdr-gain: 1.5; }
-    word {
-      glow { enabled: true; color: #ffe5bd; opacity: 0.5; hdr-gain: 2; }
+  when hdr and richsync {
+    @keyframes flare {
+      40% { hdr-gain: 2.5; }
     }
+    line:active { hdr-gain: 1.25; }
+    word {
+      hdr-gain: 1 + expression.intensity;
+      glow { enabled: true; hdr-gain: 1.5; }
+    }
+    letter { animation: flare when(letter.duration > 300ms); }
   }
+  when sdr { line:active { color: #fff4dd; } }
 }
 ```
 
-Both gains take numbers from `1` (the default) to `4`. A gain of `2` doubles the color's linear light before opacity and blending. The display determines how much extra brightness you see. The active gain also applies to instrumental fills. Unsung text, backgrounds and image colors keep their original brightness. Use the same colors you want on SDR screens, where both gains are ignored.
+`hdr-gain` multiplies linear light. Values start at 1 and the product caps at 4. A letter at 2.5× on a 2× word reaches 4×. Opacity, backgrounds and images stay unchanged. SDR ignores gain.
 
-The renderer uses a higher-bandwidth 16-bit canvas only when a gain exceeds `1`, the display reports high dynamic range, and the browser accepts extended WebGPU output. Set both gains to `1` in any scope to opt out.
+- Use motion formulas on `line`, `word`, `syllable` and `letter`, focus formulas or keyframes to brighten both text and its glow. A missing endpoint returns to 1. Timing-only gains resolve at layout. Live inputs such as intensity follow playback.
+- `line:active` controls the sung color and instrumental fill. `word { glow { … } }` controls light entering the blur. Each multiplies with motion on its own layer.
+- Set `hdr-gain` directly on `backing`, `translation`, `romanization`, `instrumental` or its `ring`. The ring multiplies the instrumental fill gain.
+
+A matching theme that can exceed 1 requests a 16-bit extended sRGB canvas, even between peaks. Neutral themes keep the preferred 8-bit format. Actual brightness depends on the display and OS.
 
 ## Fonts and bidirectional text
 
@@ -631,6 +642,7 @@ Use `combine(…)` in a keyframe, motion formula or focus block to keep the cont
 | `scale`, `scale-x`, `scale-y` | Multiply the applicable axes. | `combine(1.1)` |
 | `opacity` | Multiply alpha by a factor from 0 to 1. | `combine(0.8)` |
 | `blur`, `glow-radius` | Add pixels to the blur or base glow radius. | `combine(2px)` |
+| `hdr-gain` | Multiply linear light on HDR. The product caps at 4. | `combine(1.5)` |
 | `glow` | Multiply the glow factor. Use a clip on words where the glow block configures the light. | `combine(1.3)` |
 | `brightness`, `saturate` | Multiply the existing filter factor. | `combine(1.2)` |
 | `hue-rotate` | Add degrees. | `combine(30deg)` |
@@ -973,27 +985,27 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `scroll active` | `duration`, `easing` |
 | `scroll above` | `duration`, `easing` |
 | `scroll below` | `duration`, `easing` |
-| `line` | `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus` |
-| `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after` |
-| `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
-| `line focus after` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
+| `line` | `hdr-gain`, `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus` |
+| `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `hdr-gain`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after` |
+| `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `hdr-gain`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
+| `line focus after` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `hdr-gain`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
 | `line:active` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `text-shadow`, `backdrop`, `backdrop-opacity`, `background`, `border-color`, `hdr-gain`, `color`, `scale`, `opacity`, `blur`, `font-weight`, `scale-x`, `brightness`, `saturate`, `sepia`, `hue-rotate` |
 | `line:rtl` | `align`, `letter-spacing` |
 | `line:hover` | `color`, `border-color`, `opacity`, `blur`, `scale`, `duration`, `easing`, `active-text-shadow`, `plate-clip`, `plate-tail-color`, `plate-accent-color`, `plate-bands`, `plate-keyframe`, `plate-origin`, `plate-scale-y`, `plate-scale`, `plate-duration`, `plate-easing`, `plate-lyrics-only`, `background` |
-| `backing` | `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size` |
-| `word` | `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse` |
+| `backing` | `hdr-gain`, `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size` |
+| `word` | `hdr-gain`, `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse` |
 | `word glow` | `timeline`, `hdr-gain`, `enabled`, `color`, `long-color`, `long-threshold`, `radius`, `radius-to`, `duration-ratio`, `min-duration`, `easing`, `opacity` |
 | `word highlight` | `timeline`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
 | `word pulse` | `timeline`, `scope`, `start`, `weight`, `width`, `attack`, `attack-easing`, `hold`, `settle`, `settle-easing` |
-| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow` |
-| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow` |
-| `translation` | `paired-color`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `paired-font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color` |
-| `romanization` | `line-height`, `font-family`, `opacity`, `display`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `background`, `border-radius` |
-| `instrumental` | `background`, `border-width`, `border-color`, `border-radius`, `icon-padding`, `enabled`, `fade-duration`, `fade-easing`, `oscillation-duration`, `line-height`, `icon`, `align`, `enter-delay`, `exit-delay`, `opacity-duration`, `opacity-easing`, `pulse-delay`, `pulse-from-scale`, `browsing-opacity`, `dot-wave`, `dot-timeline`, `dot-wavelength`, `dot-start`, `dot-end`, `dot-direction`, `icon-origin`, `dot-radius`, `dot-spacing`, `dot-feather`, `idle-opacity`, `pulse-scale`, `pulse-opacity`, `pulse-duration`, `pause-pulse-browsing`, `font-size`, `gap`, `color`, `pulse-from-opacity`, `pulse-origin`, `pulse-glow-color`, `pulse-glow-radius`, `blank-icon`, `blank-line-height`, `ring` |
-| `instrumental ring` | `arc-color`, `track-color`, `gap`, `stroke-width`, `reverse`, `delay`, `trim`, `duration-scale`, `margin-block`, `wave-duration`, `wave-timeline`, `lobes`, `amplitude` |
+| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `hdr-gain` |
+| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `hdr-gain` |
+| `translation` | `hdr-gain`, `paired-color`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `paired-font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color` |
+| `romanization` | `hdr-gain`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `background`, `border-radius` |
+| `instrumental` | `hdr-gain`, `background`, `border-width`, `border-color`, `border-radius`, `icon-padding`, `enabled`, `fade-duration`, `fade-easing`, `oscillation-duration`, `line-height`, `icon`, `align`, `enter-delay`, `exit-delay`, `opacity-duration`, `opacity-easing`, `pulse-delay`, `pulse-from-scale`, `browsing-opacity`, `dot-wave`, `dot-timeline`, `dot-wavelength`, `dot-start`, `dot-end`, `dot-direction`, `icon-origin`, `dot-radius`, `dot-spacing`, `dot-feather`, `idle-opacity`, `pulse-scale`, `pulse-opacity`, `pulse-duration`, `pause-pulse-browsing`, `font-size`, `gap`, `color`, `pulse-from-opacity`, `pulse-origin`, `pulse-glow-color`, `pulse-glow-radius`, `blank-icon`, `blank-line-height`, `ring` |
+| `instrumental ring` | `hdr-gain`, `arc-color`, `track-color`, `gap`, `stroke-width`, `reverse`, `delay`, `trim`, `duration-scale`, `margin-block`, `wave-duration`, `wave-timeline`, `lobes`, `amplitude` |
 | `credits` | `background`, `border-width`, `border-color`, `border-radius`, `fit-content`, `align`, `line-height`, `font-family`, `padding-top`, `padding-bottom`, `padding-inline`, `color`, `label`, `font-size`, `font-weight`, `letter-spacing`, `opacity`, `focused-opacity`, `fade-duration` |
 | `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
-| `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing` |
+| `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `hdr-gain`, `transform`, `easing` |
 
 | Function or easing | Value | Example |
 | --- | --- | --- |

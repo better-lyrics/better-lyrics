@@ -374,6 +374,53 @@ mod tests {
     }
 
     #[test]
+    fn hdr_scopes_and_animated_gains() {
+        let result = compile(
+            "@lyrics {
+          when hdr and fullscreen {
+            @keyframes flare { 40% { hdr-gain: 2.5; } }
+            line { hdr-gain: 1.1; focus { hdr-gain: combine(1 + line.progress); } }
+            word { hdr-gain: 1 + expression.intensity; }
+            syllable { hdr-gain: 1.2; }
+            letter { animation: flare when(letter.duration > 300ms); }
+            translation { hdr-gain: 2; } romanization { hdr-gain: 1.5; }
+            backing { hdr-gain: 2; } instrumental { hdr-gain: 1.2; ring { hdr-gain: 2; } }
+          }
+          when sdr { line { color: white; } }
+        }",
+        );
+        assert!(
+            result.errors.is_empty(),
+            "{}",
+            serde_json::to_string(&result.errors).unwrap()
+        );
+        let css = &result.blocks[0].css;
+        for key in [
+            "data-lyrics-hdr",
+            "hdr-gain: 2.5",
+            "formula(hdr-gain number",
+            "--blyrics-ring-hdr-gain",
+            "--blyrics-translation-hdr-gain",
+        ] {
+            assert!(css.contains(key), "{css}");
+        }
+        for invalid in [
+            "when hdr and sdr { line { color: white; } }",
+            "when hdr { when hdr { line { color: white; } } }",
+            "letter { hdr-gain: 5; }",
+            "@keyframes bad { from { hdr-gain: 0; } }",
+            "word { hdr-gain: 2px; }",
+        ] {
+            assert!(
+                !compile(&format!("@lyrics {{ {invalid} }}"))
+                    .errors
+                    .is_empty(),
+                "{invalid}"
+            );
+        }
+    }
+
+    #[test]
     fn hdr_highlights_and_glows_are_independent() {
         let theme = compile("@lyrics { when fullscreen { line:active { hdr-gain: 1.5; } word { glow { hdr-gain: 2; } } } }");
         assert!(theme.errors.is_empty());

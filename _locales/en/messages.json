@@ -4026,7 +4026,7 @@
     "description": "Value type for hue-rotate in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_hdr_gain": {
-    "message": "Raise highlight brightness on HDR displays.",
+    "message": "Multiply text and glow brightness in linear light. The result caps at 4 on HDR and has no effect on SDR.",
     "description": "Explanation for hdr-gain in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_hdr_gain_type": {
@@ -4688,5 +4688,13 @@
   "options_editor_docs_property_layerOpacity_type": {
     "message": "Number · 0–1",
     "description": "Value type for layerOpacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_hdr": {
+    "message": "Match extended WebGPU output or its SDR fallback.",
+    "description": "Explanation for hdr sdr in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_hdr_type": {
+    "message": "Display range",
+    "description": "Value type for hdr sdr in Rics editor help. Keep code identifiers unchanged."
   }
 }

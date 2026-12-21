@@ -244,6 +244,7 @@ export function createLyricsView(
     delete mount.dataset.lyricsSourceSync;
     delete mount.dataset.lyricsPlaying;
     delete mount.dataset.lyricsFullscreen;
+    delete mount.dataset.lyricsHdr;
     delete mount.dataset.lyricsStage;
     delete mount.dataset.lyricsViewport;
   }
@@ -252,6 +253,7 @@ export function createLyricsView(
     if (!mount || !active?.container) return;
     mount.toggleAttribute("data-lyrics-playing", scopesPlayback && state.playing);
     mount.toggleAttribute("data-lyrics-fullscreen", scopesFullscreen && state.fullscreen);
+    mount.toggleAttribute("data-lyrics-hdr", !!state.hdr);
     mount.toggleAttribute("data-lyrics-stage", options.layout === "stage");
     if (state.viewport?.length) mount.dataset.lyricsViewport = state.viewport.join(" ");
     else delete mount.dataset.lyricsViewport;
@@ -292,6 +294,12 @@ export function createLyricsView(
 
   let mount = options.mount;
 
+  function onDynamicRange(event: Event) {
+    state.hdr = (event as CustomEvent<{ hdr: boolean }>).detail.hdr;
+    updateAttributes();
+    if (theme) setThemeSettings(resolveSettings(theme.rules, state));
+  }
+
   function onBackend() {
     if (!active) return;
     const renderer = active.renderer;
@@ -301,6 +309,7 @@ export function createLyricsView(
   function detachRenderer() {
     mount?.removeEventListener("braccato:error", onRendererError);
     mount?.removeEventListener("braccato:backend", onBackend);
+    mount?.removeEventListener("braccato:dynamic-range", onDynamicRange);
   }
 
   function onRendererError(event: Event) {
@@ -336,6 +345,7 @@ export function createLyricsView(
       if (view.renderer) {
         mount?.addEventListener("braccato:error", onRendererError);
         mount?.addEventListener("braccato:backend", onBackend);
+        mount?.addEventListener("braccato:dynamic-range", onDynamicRange);
       }
       updateAttributes();
     },

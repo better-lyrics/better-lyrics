@@ -350,6 +350,9 @@ export function initializeLyrics(): void {
   hasInitializedLyrics = true;
 
   document.addEventListener("fullscreenchange", refreshFullscreenThemes);
+  document.addEventListener("braccato:dynamic-range", event => {
+    refreshInstrumentalFilter({ hdr: (event as CustomEvent<{ hdr: boolean }>).detail.hdr });
+  });
   document.addEventListener("visibilitychange", syncPlayback);
 
   // @ts-ignore

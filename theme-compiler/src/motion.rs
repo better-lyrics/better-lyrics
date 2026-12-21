@@ -21,6 +21,7 @@ pub const FRAME: &[&str] = &[
     "font-weight",
     "opacity",
     "glow",
+    "hdr-gain",
     "transform",
     "easing",
 ];
@@ -123,6 +124,14 @@ fn frame<'a>(
             "scale-x" => "scaleX",
             "scale-y" => "scaleY",
             "scale" => "scale",
+            "hdr-gain" => {
+                if !number(v).is_some_and(|n| (1.0..=4.).contains(&n)) {
+                    return Err(field.invalid("Use an HDR gain from 1 to 4."));
+                }
+                values.insert(name.to_owned(), v.to_owned());
+                out += &format!("{name}: {v}; ");
+                continue;
+            }
             "opacity" | "font-weight" | "glow" => {
                 if !number(v).is_some_and(|n| match name {
                     "font-weight" if combined.is_some() => n.abs() <= 1000.,
@@ -478,6 +487,12 @@ impl Motion {
         } else {
             target
         };
+        if f.name == "hdr-gain" {
+            let value = combined(f, &f.value)?.unwrap_or(&f.value);
+            if number(value).is_some_and(|n| !(1.0..=4.).contains(&n)) {
+                return Err(f.invalid("Use an HDR gain from 1 to 4."));
+            }
+        }
         let progress = format!("{scope}.progress");
         let axis = if f.value.contains(&progress) {
             Some(progress.as_str())
@@ -503,6 +518,7 @@ impl Motion {
             || matches!(
                 f.name.as_str(),
                 "glow-radius"
+                    | "hdr-gain"
                     | "width"
                     | "letter-spacing"
                     | "blur"

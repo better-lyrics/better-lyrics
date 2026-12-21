@@ -87,9 +87,13 @@ In keyframes, motion formulas and focus, `combine(…)` stacks with the underlyi
 | Rule | Properties |
 | --- | --- |
 | Add | `font-weight` (weight units), `width` (fraction of original advance), `letter-spacing` and `translate-x` / `translate-y` (px or em), `blur` and `glow-radius` (px), `hue-rotate` (degrees) |
-| Multiply | `scale`, `scale-x`, `scale-y`, `opacity`, `glow`, `brightness`, `saturate` |
+| Multiply | `scale`, `scale-x`, `scale-y`, `opacity`, `glow`, `hdr-gain`, `brightness`, `saturate` |
 
 Keyframe `width` and `letter-spacing` shift neighbors in visual order, anchor the alignment edge or center and compress a full row to fit without rewrapping. Use `scale-x` to stretch glyphs in place.
+
+## HDR highlights
+
+Keep the base colors readable on SDR. Use [`when hdr` or `when sdr`](STYLING.md#hdr-highlights) once per nesting path. The renderer follows display changes and requires extended WebGPU output for HDR. Use `hdr-gain` in focus, keyframes or motion on any lyric target. Gains multiply in linear light up to 4× and SDR ignores them. Use `line:active` for sung color, `word glow` for the halo, or set gain on backing, translations, romanization and instrumental fills or rings.
 
 ## Choose HTTPS font sources
 

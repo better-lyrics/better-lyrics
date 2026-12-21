@@ -156,7 +156,7 @@ impl Style {
             "word-pulse-width" => {
                 f.number(-0.25, 0.25)?;
             }
-            "active-hdr-gain" | "glow-hdr-gain" => {
+            k if k.ends_with("-hdr-gain") => {
                 f.number(1., 4.)?;
             }
             "expression-strength" => {
@@ -586,6 +586,7 @@ impl Style {
         };
         let v = f.value.as_str();
         if path == "line:active"
+            && name != "hdr-gain"
             && (combine
                 || FRAME.contains(&name)
                     && (v.starts_with("calc(")
@@ -611,7 +612,7 @@ impl Style {
             && FRAME.contains(&name)
             && (path != "line"
                 || combine
-                || matches!(name, "width" | "glow-radius")
+                || matches!(name, "width" | "glow-radius" | "hdr-gain")
                 || expression::needs_program(v, "")
                 || v.starts_with("calc("))
         {
