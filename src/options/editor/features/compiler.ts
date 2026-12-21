@@ -1,3 +1,4 @@
+import { t } from "@core/i18n";
 import { fontDiagnostics } from "@/options/editor/features/fontDiagnostics";
 import { type CompletionContext } from "@codemirror/autocomplete";
 import { hoverTooltip } from "@codemirror/view";
@@ -62,13 +63,26 @@ export const themeLinter = linter(
   { delay: 150 }
 );
 
-function documentation({ label, detail, markdown }: ThemeDocumentation) {
+function detail({ key, target }: ThemeDocumentation) {
+  const scopes: Record<string, string> = {
+    "all targets and focus": "options_editor_docs_all",
+    "numeric formulas": "options_editor_docs_formula",
+    "motion, focus and stops": "options_editor_docs_motion",
+    stop: "options_editor_docs_stop",
+    stylesheet: "options_editor_docs_stylesheet",
+  };
+  return `${t(key + "_type")} · ${scopes[target] ? t(scopes[target]) : target}`;
+}
+
+function documentation(doc: ThemeDocumentation) {
+  const { label, key, definition, example } = doc;
+  const markdown = t(key, definition?.map(String)) + "\n\n`" + example + "`";
   const card = document.createElement("div");
   card.className = "lyrics-docs";
   const title = document.createElement("strong");
   title.textContent = label;
   const type = document.createElement("span");
-  type.textContent = detail;
+  type.textContent = detail(doc);
   card.append(title, type);
   for (const paragraph of markdown.split("\n\n")) {
     const row = document.createElement("p");
@@ -100,7 +114,7 @@ export const themeHover = hoverTooltip(
 );
 
 export async function themeCompletions(context: CompletionContext) {
-  const token = context.matchBefore(/(?:line:|word:)?[@a-z.-]*/);
+  const token = context.matchBefore(/(?:line:|word:)?[@a-zA-Z0-9_.-]*/);
   if (!token || (!token.text && !context.explicit)) return null;
   if (token.text.startsWith("@") && "@lyrics".startsWith(token.text)) {
     await prepareTheme("@lyrics");
@@ -117,5 +131,5 @@ export async function themeCompletions(context: CompletionContext) {
 }
 
 function completion(doc: ThemeDocumentation) {
-  return { label: doc.label, type: doc.kind, detail: doc.detail, info: () => documentation(doc) };
+  return { label: doc.label, type: doc.kind, detail: detail(doc), info: () => documentation(doc) };
 }

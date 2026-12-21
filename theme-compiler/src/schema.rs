@@ -670,6 +670,7 @@ pub const EASINGS: &[Guide] = guides! {
 };
 
 pub const PROPERTIES: &[Guide] = guides! {
+    "line-synced-animation-delay", "Number · ≥0 ms", "Stagger word fades in line-synced lyrics. Use milliseconds without a unit suffix.", "50";
     "animation", "Clip list · up to 16", "Bind named keyframes with optional duration, delay and repeat count (1–256).", "lift 320ms";
     "animation-timeline timeline dot-timeline wave-timeline wobble-timeline", "Progress formula · 0–1", "Drive progress directly instead of using elapsed time.", "line.progress";
     "scope", "word or letter", "Run one pulse per word or distribute pulses across its letters.", "letter";
@@ -835,77 +836,41 @@ pub fn lookup<'a>(guides: &'a [Guide], name: &str) -> Option<&'a Guide> {
 }
 
 pub fn property(path: &str, name: &str) -> Option<Guide> {
-    let (value, meaning, example) = match (path, name) {
-        ("word pulse", "width") => (
-            "Advance fraction · −0.25…0.25",
-            "Expand or contract the text at the pulse peak.",
-            "0.05",
-        ),
-        ("word highlight", "duration") => (
-            "Duration fraction",
-            "Set sweep length relative to the timed part.",
-            "1",
-        ),
-        ("instrumental ring", "gap") => (
-            "Distance · 0–20 icon units",
-            "Separate the ends of the progress arc.",
-            "2",
-        ),
-        ("singer", "plate-origin") => (
-            "left, right or center",
-            "Override the seek plate pivot for this singer.",
-            "right",
-        ),
-        ("empty", "animation") => (
-            "Clip and time · ms or s",
-            "Animate the empty message with a required duration.",
-            "reveal 250ms",
-        ),
-        (_, "color" | "fill") => (
-            "Solid color",
-            "Set the text or active fill color.",
-            "#ffffff",
-        ),
-        (_, "easing") => (
-            "Easing curve",
-            "Control interpolation towards the next value.",
-            "ease-out",
-        ),
-        (_, "duration" | "delay" | "fade-in" | "fade-out") => (
-            "Time · ms or s",
-            "Set the length or start delay of this transition.",
-            "300ms",
-        ),
-        (_, "min-duration") => return lookup(PROPERTIES, name).copied(),
-        _ if name.ends_with("-duration") || name.ends_with("-delay") => (
-            "Time · ms or s",
-            "Set the length or start delay of this effect.",
-            "250ms",
-        ),
-        _ if name.ends_with("-easing") => (
-            "Easing curve",
-            "Shape the rate of change during this phase.",
-            "ease-out",
-        ),
-        _ if name.ends_with("-color") => (
-            "Solid color",
-            "Override the color of this layer or state.",
-            "#ffffff",
-        ),
-        _ if name.ends_with("-opacity") => (
-            "Number · 0–1",
-            "Set visibility in this state, from transparent to opaque.",
-            "0.8",
-        ),
+    let id = match (path, name) {
+        ("word pulse", "width") => "pulseWidth",
+        ("word highlight", "duration") => "highlightDuration",
+        ("instrumental ring", "gap") => "ringGap",
+        ("singer", "plate-origin") => "singerPlateOrigin",
+        ("empty", "animation") => "emptyAnimation",
+        (_, "color" | "fill") => "textColor",
+        (_, "easing") => "easing",
+        (_, "duration" | "delay" | "fade-in" | "fade-out") => "transitionTime",
+        (_, "min-duration" | "line-synced-animation-delay") => {
+            return lookup(PROPERTIES, name).copied()
+        }
+        _ if name.ends_with("-duration") || name.ends_with("-delay") => "effectTime",
+        _ if name.ends_with("-easing") => "effectEasing",
+        _ if name.ends_with("-color") => "layerColor",
+        _ if name.ends_with("-opacity") => "layerOpacity",
         _ => return lookup(PROPERTIES, name).copied(),
     };
-    Some(Guide {
-        names: "",
-        value,
-        meaning,
-        example,
-    })
+    lookup(SPECIAL_PROPERTIES, id).copied()
 }
+
+pub const SPECIAL_PROPERTIES: &[Guide] = guides! {
+    "pulseWidth", "Advance fraction · −0.25…0.25", "Expand or contract the text at the pulse peak.", "0.05";
+    "highlightDuration", "Duration fraction", "Set sweep length relative to the timed part.", "1";
+    "ringGap", "Distance · 0–20 icon units", "Separate the ends of the progress arc.", "2";
+    "singerPlateOrigin", "left, right or center", "Override the seek plate pivot for this singer.", "right";
+    "emptyAnimation", "Clip and time · ms or s", "Animate the empty message with a required duration.", "reveal 250ms";
+    "textColor", "Solid color", "Set the text or active fill color.", "#ffffff";
+    "easing", "Easing curve", "Control interpolation towards the next value.", "ease-out";
+    "transitionTime", "Time · ms or s", "Set the length or start delay of this transition.", "300ms";
+    "effectTime", "Time · ms or s", "Set the length or start delay of this effect.", "250ms";
+    "effectEasing", "Easing curve", "Shape the rate of change during this phase.", "ease-out";
+    "layerColor", "Solid color", "Override the color of this layer or state.", "#ffffff";
+    "layerOpacity", "Number · 0–1", "Set visibility in this state, from transparent to opaque.", "0.8";
+};
 
 pub fn math_functions() -> impl Iterator<Item = &'static str> {
     FUNCTIONS

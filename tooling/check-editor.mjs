@@ -49,6 +49,11 @@ try {
   await page.locator(".cm-lintRange-error").filter({ hasText: "letter.count" }).first().hover();
   await page.locator(".cm-diagnosticAction").filter({ hasText: "syllable.letters" }).click();
   assert.ok((await editor.innerText()).includes("letter.duration / (500 * syllable.letters)"));
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.insertText("@lyrics { @keyframes _Lift2 { to { scale: 1; } } letter { animation: _Li");
+  await page.keyboard.press("Control+Space");
+  await page.getByRole("listbox").getByText("_Lift2").click();
+  assert.ok((await editor.innerText()).trimEnd().endsWith("animation: _Lift2"));
 } finally {
   await browser.close();
 }

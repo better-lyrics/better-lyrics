@@ -7,6 +7,10 @@ use serde::Serialize;
 #[derive(Serialize)]
 pub struct Documentation {
     pub label: String,
+    pub key: String,
+    pub target: String,
+    pub example: String,
+    pub definition: Option<(usize, usize)>,
     pub kind: &'static str,
     pub detail: String,
     pub markdown: String,
@@ -19,6 +23,16 @@ pub struct Hover {
     pub docs: Documentation,
 }
 
+fn message_key(kind: &str, guide: &Guide) -> String {
+    let id = guide
+        .names
+        .split_ascii_whitespace()
+        .next()
+        .unwrap()
+        .replace(['@', ':', '-', '.'], "_");
+    format!("options_editor_docs_{kind}_{id}")
+}
+
 fn entry(name: &str, kind: &'static str, target: &str, guide: &Guide) -> Documentation {
     let detail = format!("{} · {target}", guide.value);
     let example = if kind == "property" {
@@ -28,6 +42,10 @@ fn entry(name: &str, kind: &'static str, target: &str, guide: &Guide) -> Documen
     };
     Documentation {
         label: name.into(),
+        key: message_key(kind, guide),
+        target: target.into(),
+        example: example.clone(),
+        definition: None,
         kind,
         detail,
         markdown: format!("{}\n\n`{example}`", guide.meaning),
@@ -39,7 +57,7 @@ fn definitions(source: &str, start: usize) -> Option<Vec<Documentation>> {
     let mut scope = doc
         .blocks
         .iter()
-        .find(|b| b.span.start <= start && start < b.end)?;
+        .find(|b| b.span.start <= start && start <= b.end)?;
     let mut names = std::collections::BTreeMap::new();
     loop {
         for block in &scope.children {
@@ -50,7 +68,7 @@ fn definitions(source: &str, start: usize) -> Option<Vec<Documentation>> {
         let Some(child) = scope
             .children
             .iter()
-            .find(|b| b.name.starts_with("when ") && b.span.start <= start && start < b.end)
+            .find(|b| b.name.starts_with("when ") && b.span.start <= start && start <= b.end)
         else {
             break;
         };
@@ -63,6 +81,10 @@ fn definitions(source: &str, start: usize) -> Option<Vec<Documentation>> {
                 let line = 1 + source[..block.span.start].matches('\n').count();
                 Documentation {
                     label: name.into(),
+                    key: "options_editor_docs_definition".into(),
+                    target: "animation".into(),
+                    example: format!("animation: {name} 320ms;"),
+                    definition: Some((line, block.children.len())),
                     kind: "function",
                     detail: "Keyframes · animation".into(),
                     markdown: format!(
@@ -98,6 +120,10 @@ fn describe(path: &str, pending: &str, name: &str) -> Option<Documentation> {
         if name == "album.primary" && schema::accepts_color(key) {
             return Some(Documentation {
                 label: name.into(),
+                key: "options_editor_docs_album".into(),
+                target: key.into(),
+                definition: None,
+                example: format!("{key}: album.primary;"),
                 kind: "variable",
                 detail: "Color · album palette".into(),
                 markdown: format!("Use the album’s primary color.\n\n`{key}: album.primary;`"),
@@ -346,6 +372,30 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_scopes_keep_keyframe_names() {
+        let src =
+            "@lyrics { @keyframes _Lift2 { to { scale: 1; } } when playing { letter { animation: ";
+        for token in ["", "_Li", "_Lift2"] {
+            let options = options(&format!("{src}{token}"), token, "");
+            assert_eq!(options[0].label, "_Lift2");
+        }
+        assert!(at(&format!("{src}_Lift2"), "_Lift2")
+            .docs
+            .markdown
+            .contains("line 1"));
+    }
+
+    #[test]
+    fn delay_example_compiles() {
+        let guide = schema::property("panel", "line-synced-animation-delay").unwrap();
+        let source = format!(
+            "@lyrics {{ panel {{ line-synced-animation-delay: {}; }} }}",
+            guide.example
+        );
+        assert!(crate::compile(&source).errors.is_empty());
+    }
+
+    #[test]
     fn scoped_definitions() {
         let s="@lyrics {\n@keyframes rise { to { scale: 1; } }\nwhen playing {\n@keyframes rise { to { scale: 2; } }\nword { animation: rise; } } }";
         let (before, after) = s.split_at(s.rfind("rise").unwrap());
@@ -430,6 +480,55 @@ mod tests {
                 guide.contains(&table) && guide.contains(&inputs) && guide.contains(&functions),
                 "Run UPDATE_LYRICS_GUIDE=1 cargo test guide_matches_schema"
             );
+        }
+    }
+    #[test]
+    fn editor_messages_match_schema() {
+        let messages = include_str!("../../_locales/en/messages.json");
+        let catalog: serde_json::Value = serde_json::from_str(messages).unwrap();
+        let mut additions = String::new();
+        for (kind, guides) in [
+            ("keyword", schema::SECTIONS),
+            ("keyword", schema::CONDITIONS),
+            ("keyword", schema::EASINGS),
+            ("function", schema::FUNCTIONS),
+            ("variable", schema::INPUTS),
+            ("property", schema::PROPERTIES),
+            ("property", schema::SPECIAL_PROPERTIES),
+        ] {
+            for g in guides {
+                let base = message_key(kind, g);
+                for (suffix, text, part) in [
+                    ("", g.meaning, "Explanation"),
+                    ("_type", g.value, "Value type"),
+                ] {
+                    let key = format!("{base}{suffix}");
+                    if catalog[&key].is_null() && std::env::var_os("UPDATE_LYRICS_GUIDE").is_some()
+                    {
+                        let description = format!(
+                            "{part} for {} in Rics editor help. Keep code identifiers unchanged.",
+                            g.names
+                        );
+                        let message = serde_json::to_string(text).unwrap();
+                        let description = serde_json::to_string(&description).unwrap();
+                        write!(
+                            additions,
+                            ",\n  \"{key}\": {{\n    \"message\": {message},\n    \"description\": {description}\n  }}"
+                        ).unwrap();
+                    } else {
+                        assert_eq!(catalog[&key]["message"], text, "{key}");
+                        assert!(catalog[&key]["description"].is_string(), "{key}");
+                    }
+                }
+            }
+        }
+        if !additions.is_empty() {
+            let start = messages.trim_end().strip_suffix('}').unwrap().trim_end();
+            std::fs::write(
+                "../_locales/en/messages.json",
+                format!("{start}{additions}\n}}\n"),
+            )
+            .unwrap();
         }
     }
 }

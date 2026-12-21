@@ -31,8 +31,10 @@ export async function prepareTheme(source: string) {
 export interface ThemeDocumentation {
   label: string;
   kind: string;
-  detail: string;
-  markdown: string;
+  key: string;
+  target: string;
+  example: string;
+  definition?: [number, number];
 }
 
 export function describeTheme(
