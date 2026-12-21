@@ -1593,6 +1593,18 @@
       }
     }
   },
+  "options_about_legalHeading": {
+    "message": "Legal",
+    "description": "About page heading for the privacy policy and terms of service"
+  },
+  "options_about_privacyPolicy": {
+    "message": "Privacy Policy",
+    "description": "About page link to the Better Lyrics privacy policy"
+  },
+  "options_about_termsOfService": {
+    "message": "Terms of Service",
+    "description": "About page link to the Better Lyrics terms of service"
+  },
   "options_about_communityHeading": {
     "message": "Community",
     "description": "About page section heading"
