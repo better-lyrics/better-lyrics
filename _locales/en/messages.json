@@ -4696,5 +4696,13 @@
   "options_editor_docs_keyword_hdr_type": {
     "message": "Display range",
     "description": "Value type for hdr sdr in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_handoff": {
+    "message": "Blend between competing motion values when the winner changes. Defaults to 100ms.",
+    "description": "Explanation for handoff in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_handoff_type": {
+    "message": "Time · 0ms–5s",
+    "description": "Value type for handoff in Rics editor help. Keep code identifiers unchanged."
   }
 }

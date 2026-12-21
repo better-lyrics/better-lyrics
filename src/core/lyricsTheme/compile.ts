@@ -16,6 +16,7 @@ interface Lowered {
   rules: Rule[];
   blocks: { from: number; to: number; css: string }[];
   errors: Report[];
+  warnings: Report[];
 }
 
 let ready: Promise<unknown> | undefined;
@@ -49,6 +50,7 @@ export function completeTheme(source: string, token: string, suffix: string): Th
 }
 
 interface Result {
+  motionWarnings?: Report[];
   rules?: Rule[];
   lyrics?: boolean;
   css: string;
@@ -64,11 +66,12 @@ export function compileTheme(source: string): Result {
     let output = "";
     let last = 0;
     const replacements = [];
-    const { blocks, errors, rules }: Lowered = compile_lyrics(source);
+    const { blocks, errors, rules, warnings: motionWarnings }: Lowered = compile_lyrics(source);
     if (errors.length)
       return {
         css: "",
         lyrics: true,
+        motionWarnings,
         warnings: [],
         errors: errors.map(report => ({
           type: "error",
@@ -92,7 +95,14 @@ export function compileTheme(source: string): Result {
         lowered
       );
     if (replacements.length && !preprocessed && /(?:^|[{};])\s*&/m.test(lowered))
-      return { css: lowered, lyrics: true, rules: [...sourceSettings(source), ...rules], errors: [], warnings: [] };
+      return {
+        css: lowered,
+        lyrics: true,
+        motionWarnings,
+        rules: [...sourceSettings(source), ...rules],
+        errors: [],
+        warnings: [],
+      };
     const result = compileWithDetails(lowered, options);
     if (!replacements.length) return { ...result, rules: sourceSettings(source) };
     for (const diagnostic of [...result.errors, ...result.warnings]) {
@@ -115,13 +125,14 @@ export function compileTheme(source: string): Result {
       return {
         css: lowered,
         lyrics: true,
+        motionWarnings,
         rules: [...sourceSettings(source), ...rules],
         errors: [],
         warnings: result.warnings,
       };
     }
     if (!result.errors.length) resolveTokens(source, rules);
-    return { ...result, lyrics: true, rules: [...sourceSettings(source), ...rules] };
+    return { ...result, lyrics: true, motionWarnings, rules: [...sourceSettings(source), ...rules] };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {

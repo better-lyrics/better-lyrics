@@ -197,6 +197,8 @@ fn frame<'a>(
 
 #[derive(Default)]
 pub struct Motion {
+    pub definitions: BTreeMap<String, crate::conflict::Source>,
+    pub sources: BTreeMap<String, Vec<crate::conflict::Source>>,
     pub rules: String,
     pub keyframes: BTreeMap<String, Vec<Keyframe>>,
     pub clips: BTreeMap<String, Vec<String>>,
@@ -308,6 +310,17 @@ impl Motion {
             }
             rules += &format!("{} {css}\n", stop.name);
         }
+        self.definitions.insert(
+            name.to_string(),
+            crate::conflict::Source {
+                fields: block
+                    .children
+                    .iter()
+                    .flat_map(|b| b.fields.iter().cloned())
+                    .collect(),
+                ..Default::default()
+            },
+        );
         self.rules += &rules;
         self.rules += "}\n";
         Ok(())
@@ -330,6 +343,7 @@ impl Motion {
         let Some(f) = animation else { return Ok(()) };
         let clips = self.clips.entry(target.into()).or_default();
         if f.value == "none" {
+            self.sources.remove(target);
             clips.clear();
             return Ok(());
         }
@@ -476,12 +490,29 @@ impl Motion {
             if target == "empty" && (times == 0 || !guard.is_empty() || seen.contains("stagger")) {
                 return Err(f.invalid("Give the empty message a duration and optional delay, without guards or stagger."));
             }
+            self.sources.entry(target.into()).or_default().push(
+                self.definitions
+                    .get(name)
+                    .cloned()
+                    .unwrap_or_default()
+                    .bound(
+                        spec.trim(),
+                        timeline.is_some() || !programs.is_empty() || seen.contains("stagger"),
+                    ),
+            );
             clips.push(format!("bl-{index}-{normalized}{suffix}{guard}{programs}"));
         }
         Ok(())
     }
 
     pub fn formula(&mut self, target: &str, f: &Field) -> Result<()> {
+        self.sources
+            .entry(target.into())
+            .or_default()
+            .push(crate::conflict::Source {
+                fields: [f.clone()].into(),
+                ..Default::default()
+            });
         let scope = if target.starts_with("focus") {
             "line"
         } else {

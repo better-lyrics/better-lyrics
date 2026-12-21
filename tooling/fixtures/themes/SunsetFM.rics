@@ -61,9 +61,9 @@ $night: #120f2d;
   }
 
   @keyframes shimmer {
-    38% { translate-y: 0; glow: 1; easing: ease-in-out; }
-    70% { translate-y: -0.066em; glow: 1.5; easing: ease-in-out; }
-    to { translate-y: 0; glow: 1; }
+    38% { translate-y: combine(0); glow: combine(1); easing: ease-in-out; }
+    70% { translate-y: combine(-0.066em); glow: combine(1.5); easing: ease-in-out; }
+    to { translate-y: combine(0); glow: combine(1); }
   }
 
   when richsync {
@@ -80,7 +80,7 @@ $night: #120f2d;
         enabled: true;
         color: $flare;
         opacity: 0.85;
-        radius: 0.62rem;
+        radius: 7px;
         radius-to: 0px;
         duration-ratio: 1.25;
         min-duration: 740ms;
@@ -96,7 +96,7 @@ $night: #120f2d;
         settle: 480ms;
         settle-easing: ease-in-out;
       }
-      glow-radius: min(18px, 7px + word.duration * 0.004px + expression.intensity * 4px);
+      glow-radius: combine(min(11px, word.duration * 0.004px + expression.intensity * 4px));
     }
     letter {
       animation: crest, shimmer when(syllable.duration > 820);

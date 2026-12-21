@@ -263,3 +263,27 @@ assert.ok(
     stops.some(({ values }) => values.width === "+0.125" && values["font-weight"] === "+400")
   )
 );
+
+const overlapping = `/* 🎵 */ @lyrics {
+  @keyframes lift { to { translate-y: -0.1em; } }
+  @keyframes extra { to { translate-y: -0.2em; } }
+  letter { animation: lift, extra; handoff: 120ms; }
+}`;
+const layered = compileTheme(overlapping);
+assert.deepEqual(layered.errors, []);
+assert.equal(layered.motionWarnings?.length, 1);
+const stackFix = layered.motionWarnings?.[0];
+assert.ok(stackFix?.replacement);
+assert.equal(overlapping.slice(stackFix.from, stackFix.to), "-0.2em");
+const fixedTheme = compileTheme(
+  overlapping.slice(0, stackFix.from) + stackFix.replacement + overlapping.slice(stackFix.to)
+);
+assert.deepEqual(fixedTheme.errors, []);
+assert.deepEqual(fixedTheme.motionWarnings, []);
+assert.match(fixedTheme.css, /--blyrics-letter-layers: translate-y -;/);
+
+const sunset = compileTheme(readFileSync(new URL("./fixtures/themes/SunsetFM.rics", import.meta.url), "utf8"));
+assert.deepEqual(sunset.errors, []);
+assert.deepEqual(sunset.motionWarnings, []);
+assert.match(sunset.css, /--blyrics-letter-layers: [^;]+ -;/);
+assert.match(sunset.css, /formula\(\+glow-radius px/);
