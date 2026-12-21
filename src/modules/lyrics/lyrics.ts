@@ -40,6 +40,7 @@ import { logCore } from "@core/logger";
 let filterRules: Rule[] = [];
 let playing = false;
 let filterQueries = new Map<string, MediaQueryList>();
+let hdrDisplay = false;
 let hiddenInstrumentals = instrumentalFilter([], false, false);
 
 function onViewportChange() {
@@ -47,12 +48,15 @@ function onViewportChange() {
 }
 
 export function refreshInstrumentalFilter({
+  hdr = hdrDisplay,
   isPlaying = playing,
   rules = filterRules,
 }: {
+  hdr?: boolean;
   isPlaying?: boolean;
   rules?: Rule[];
 } = {}) {
+  hdrDisplay = hdr;
   playing = isPlaying;
   if (rules !== filterRules) {
     for (const query of filterQueries.values()) query.removeEventListener("change", onViewportChange);
@@ -60,7 +64,7 @@ export function refreshInstrumentalFilter({
     filterQueries = viewportQueries(rules, window);
     for (const query of filterQueries.values()) query.addEventListener("change", onViewportChange);
   }
-  const next = instrumentalFilter(rules, playing, fullscreen(document), matchedViewport(filterQueries));
+  const next = instrumentalFilter(rules, playing, fullscreen(document), matchedViewport(filterQueries), hdr);
   if (next.size === hiddenInstrumentals.size && [...next].every(sync => hiddenInstrumentals.has(sync))) return;
   hiddenInstrumentals = next;
   if (activeSession && !activeSession.signal.aborted) activeSession.selection.refreshVisibility();

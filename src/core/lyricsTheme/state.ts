@@ -5,6 +5,7 @@ export interface ThemeState {
   sync: LyricSyncType;
   playing: boolean;
   fullscreen: boolean;
+  hdr?: boolean;
   viewport?: readonly string[];
 }
 
@@ -21,6 +22,7 @@ export function resolveSettings(rules: Rule[], state: ThemeState): Map<string, s
   const active = new Set([
     ...(state.viewport ?? []),
     state.sync,
+    state.hdr ? "hdr" : "sdr",
     state.playing ? "playing" : "paused",
     state.fullscreen ? "fullscreen" : "windowed",
   ]);
@@ -49,12 +51,13 @@ export function instrumentalFilter(
   rules: Rule[],
   playing: boolean,
   full: boolean,
-  viewport: readonly string[] = []
+  viewport: readonly string[] = [],
+  hdr = false
 ): Set<LyricSyncType> {
   const hidden = new Set<LyricSyncType>();
   for (const sync of ["richsync", "synced", "none"] as const)
     if (
-      resolveSettings(rules, { sync, playing, fullscreen: full, viewport })
+      resolveSettings(rules, { sync, playing, fullscreen: full, viewport, hdr })
         .get("blyrics-hide-instrumental-only")
         ?.toLowerCase() === "true"
     )

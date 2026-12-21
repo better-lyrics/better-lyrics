@@ -354,6 +354,24 @@ mod tests {
     }
 
     #[test]
+    fn range_and_gain_help() {
+        for name in ["hdr", "sdr"] {
+            assert!(at(&format!("@lyrics {{ when {name} {{ }} }}"), name)
+                .docs
+                .detail
+                .contains("Display range"));
+        }
+        for scope in ["letter", "line { focus", "@keyframes flare { to"] {
+            let prefix = format!("@lyrics {{ {scope} {{ ");
+            let h = at(&format!("{prefix}hdr-gain: 2; }} }} }}"), "hdr-gain");
+            assert!(h.docs.detail.contains("1–4"));
+            assert!(options(&prefix, "", "")
+                .iter()
+                .any(|d| d.label == "hdr-gain" && d.detail == h.docs.detail));
+        }
+    }
+
+    #[test]
     fn formula_tokens_and_completion_info_match() {
         at(
             "@lyrics { letter { animation: lift when(max(1, letter.duration) > 10); } }",

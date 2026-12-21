@@ -8,6 +8,8 @@ pub const CONDITIONS: &[&str] = &[
     "playing",
     "fullscreen",
     "windowed",
+    "hdr",
+    "sdr",
     "min-width(900px)",
     "max-width(899px)",
     "min-height(600px)",
@@ -19,6 +21,7 @@ pub struct Scope {
     sync: Option<String>,
     playing: Option<bool>,
     fullscreen: Option<bool>,
+    hdr: Option<bool>,
     viewport: Vec<String>,
 }
 
@@ -27,7 +30,7 @@ impl Scope {
         let mut scope = self.clone();
         let conflict = || {
             error(span, "LY008", "Conflicting state conditions")
-                .help("Choose one sync type, playback state and display mode per scope.")
+                .help("Choose one sync type, playback state, view and dynamic range per scope.")
         };
         let mut words = name.split_whitespace().skip(1);
         while let Some(word) = words.next() {
@@ -39,6 +42,11 @@ impl Scope {
                 }
                 "playing" | "paused" => {
                     if scope.playing.replace(word == "playing").is_some() {
+                        return Err(conflict());
+                    }
+                }
+                "hdr" | "sdr" => {
+                    if scope.hdr.replace(word == "hdr").is_some() {
                         return Err(conflict());
                     }
                 }
@@ -98,6 +106,7 @@ impl Scope {
         self.sync.is_some()
             || self.playing.is_some()
             || self.fullscreen.is_some()
+            || self.hdr.is_some()
             || !self.viewport.is_empty()
     }
 
@@ -111,6 +120,9 @@ impl Scope {
         }
         if let Some(full) = self.fullscreen {
             terms.push(if full { "fullscreen" } else { "windowed" });
+        }
+        if let Some(hdr) = self.hdr {
+            terms.push(if hdr { "hdr" } else { "sdr" });
         }
         terms.extend(self.viewport.iter().map(String::as_str));
         terms.join(" ")
@@ -127,6 +139,7 @@ impl Scope {
         for (state, attr) in [
             (self.playing, "data-lyrics-playing"),
             (self.fullscreen, "data-lyrics-fullscreen"),
+            (self.hdr, "data-lyrics-hdr"),
         ] {
             if let Some(enabled) = state {
                 if enabled {

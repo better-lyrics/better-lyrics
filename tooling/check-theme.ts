@@ -126,6 +126,14 @@ const scoped = compileTheme(`
 assert.deepEqual(scoped.errors, []);
 const state = { sync: "richsync" as const, playing: true, fullscreen: false };
 const rules = scoped.rules!;
+const rangeRules = compileTheme(`@lyrics {
+  when hdr and playing { panel { hide-instrumental-only: true; } }
+  when sdr { panel { hide-instrumental-only: false; } }
+}`);
+assert.deepEqual(rangeRules.errors, []);
+assert.deepEqual(instrumentalFilter(rangeRules.rules, true, false), new Set());
+assert.deepEqual(instrumentalFilter(rangeRules.rules, true, false, [], true), new Set(["richsync", "synced", "none"]));
+assert.deepEqual(instrumentalFilter(rangeRules.rules, false, false, [], true), new Set());
 const windowed = resolveSettings(rules, state);
 assert.equal(windowed.get("blyrics-long-word-wrap-threshold"), "8");
 assert.equal(windowed.get("blyrics-swipe-lead-ratio"), "0");
