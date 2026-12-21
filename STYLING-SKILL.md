@@ -97,9 +97,16 @@ Read [overlapping animations](STYLING.md#when-animations-overlap) in order. Star
 
 ### Ink and row motion
 
-Use [the combination table](STYLING.md#combining-effects). Add rotation, skew, sepia, sweep direction, feather and shadow lengths. Multiply glow opacity and plate scales. Replace colors with OKLab keyframes or `mix-color(#f60, #0cf, word.progress)`. A shadow takes X, Y, blur and color. Set `transform-origin: 50% 85%` to pivot near the baseline. Animate `scale` while keeping font size and line height static.
+Use [keyframes or motion formulas](STYLING.md#animating-ink-and-secondary-rows). Check the [combine rules](STYLING.md#combining-effects) before stacking effects.
 
-Use up to four supported `axis-TAG` values in design units per glyph, with 17 stages each. Keep tag case, e.g. `axis-ROND`. Use the line clock for backing, translation, romanization, credits and instrumental motion. Animate box and backdrop colors on the line and plate geometry on hover. See [ink and secondary rows](STYLING.md#animating-ink-and-secondary-rows).
+- **Variable fonts.** Opt in with `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt` or `axis-TAG`. Match the font’s tag case and design units. Use `font-weight` for `wght`. Each glyph supports up to four axes with 17 stages each. Unsupported axes produce a console warning and leave the glyph unchanged.
+- **Shadows.** Animate `text-shadow` in keyframes (X, Y, blur, color) or animate `shadow-x`, `shadow-y`, `shadow-blur` and `shadow-color` separately.
+- **Color.** Keyframes and `mix-color(#f60, #0cf, word.progress)` interpolate in OKLab. Use `color` for both sides of the sweep or target `unsung-color`, `active-color`, `past-color`, `upcoming-color` or `backing-color`.
+- **Light.** Animate `glow-color`, `long-color`, `glow-opacity` and `radius-to`. Set highlight `feather` in pixels and `direction` in degrees. Use `sepia` from 0 to 1.
+- **Geometry.** Set `transform-origin` to `50% 85%` to pivot `rotate`, `skew-x` and `skew-y` near the baseline. Animate `scale` and keep `font-size` and `line-height` static.
+- **Rows.** Bind clips and formulas to `backing`, `translation`, `romanization`, `credits` and `instrumental` using the line clock.
+- **Line box.** Animate `background`, `border-color`, `border-width`, `border-radius` and a solid `backdrop`.
+- **Hover plate.** In `line:hover`, `line.progress` follows the plate transition. Animate `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `plate-accent-color` and `plate-tail-color`.
 
 ## HDR highlights
 

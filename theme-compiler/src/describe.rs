@@ -498,6 +498,13 @@ mod tests {
         }
         let guide = include_str!("../../STYLING.md");
         let skill = include_str!("../../STYLING-SKILL.md");
+        for name in crate::paint::EXTRA
+            .iter()
+            .chain(crate::paint::COLORS)
+            .chain(crate::paint::ROWS)
+        {
+            assert!(skill.contains(&format!("`{name}`")), "{name}");
+        }
         let rename = guide.split_once("| Previous spelling |").unwrap().1;
         assert!(skill.contains(rename.split_once("\n\n").unwrap().0));
         for input in expression::inputs("letter") {
