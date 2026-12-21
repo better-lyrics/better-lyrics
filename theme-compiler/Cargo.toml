@@ -22,3 +22,6 @@ lto = true
 opt-level = "s"
 codegen-units = 1
 panic = "abort"
+
+[dev-dependencies]
+serde_json = "1.0.157"

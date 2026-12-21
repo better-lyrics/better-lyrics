@@ -294,7 +294,15 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
     }
     doc.pending = clean[start..].trim_start().into();
     if partial {
-        doc.cursor = stack.into_iter().map(|b| b.name).collect();
+        doc.cursor = stack.iter().map(|b| b.name.clone()).collect();
+        while let Some(mut block) = stack.pop() {
+            block.end = source.len();
+            if let Some(parent) = stack.last_mut() {
+                parent.children.push(block);
+            } else {
+                doc.blocks.push(block);
+            }
+        }
     } else if let Some(&open) = groups.last() {
         let what = if bytes[open] == b'(' {
             "parenthesis"

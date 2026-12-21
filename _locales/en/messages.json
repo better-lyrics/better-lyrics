@@ -3058,5 +3058,1635 @@
   "options_display_videoQualityApplyHint": {
     "message": "Higher-resolution playback changes apply to the next video or after refreshing. Preferred quality uses the closest available lower resolution.",
     "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
+  },
+  "options_editor_docs_definition": {
+    "message": "Defined on line $line$ with $count$ stops.",
+    "description": "Location and number of stops for a named Rics animation.",
+    "placeholders": {
+      "line": {
+        "content": "$1",
+        "example": "2"
+      },
+      "count": {
+        "content": "$2",
+        "example": "3"
+      }
+    }
+  },
+  "options_editor_docs_definition_type": {
+    "message": "Keyframes",
+    "description": "Type of a named animation in Rics editor help."
+  },
+  "options_editor_docs_album": {
+    "message": "Use the album’s primary color.",
+    "description": "Rics editor description of album.primary."
+  },
+  "options_editor_docs_album_type": {
+    "message": "Color",
+    "description": "Type of album.primary in Rics editor help."
+  },
+  "options_editor_docs_all": {
+    "message": "All targets and focus",
+    "description": "Scope of a formula input available everywhere."
+  },
+  "options_editor_docs_formula": {
+    "message": "Numeric formulas",
+    "description": "Scope of a function in Rics editor help."
+  },
+  "options_editor_docs_motion": {
+    "message": "Motion, focus and stops",
+    "description": "Scope of combine() in Rics editor help."
+  },
+  "options_editor_docs_stop": {
+    "message": "Keyframe stop",
+    "description": "Scope of a property in a keyframe."
+  },
+  "options_editor_docs_stylesheet": {
+    "message": "Stylesheet",
+    "description": "Scope of the @lyrics section in Rics editor help."
+  },
+  "options_editor_docs_keyword__lyrics": {
+    "message": "Set renderer styles separately from page CSS.",
+    "description": "Explanation for @lyrics in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword__lyrics_type": {
+    "message": "Theme block",
+    "description": "Value type for @lyrics in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_when": {
+    "message": "Apply nested sections only in a matching playback or viewport state.",
+    "description": "Explanation for when in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_when_type": {
+    "message": "Condition",
+    "description": "Value type for when in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_stage": {
+    "message": "Override typography and spacing in stage view.",
+    "description": "Explanation for stage in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_stage_type": {
+    "message": "View",
+    "description": "Value type for stage in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_pip": {
+    "message": "Override typography and spacing in picture-in-picture.",
+    "description": "Explanation for pip in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_pip_type": {
+    "message": "View",
+    "description": "Value type for pip in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_panel": {
+    "message": "Style the host and set global playback behavior.",
+    "description": "Explanation for panel in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_panel_type": {
+    "message": "Surface",
+    "description": "Value type for panel in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_empty": {
+    "message": "Animate the message shown when lyrics are missing.",
+    "description": "Explanation for empty in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_empty_type": {
+    "message": "State",
+    "description": "Value type for empty in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_scroll": {
+    "message": "Position the lead line and control movement between lines.",
+    "description": "Explanation for scroll in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_scroll_type": {
+    "message": "Motion",
+    "description": "Value type for scroll in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_active": {
+    "message": "Override scroll timing for the lead line.",
+    "description": "Explanation for active in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_active_type": {
+    "message": "Scroll",
+    "description": "Value type for active in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_above": {
+    "message": "Override travel time on this side of the lead line.",
+    "description": "Explanation for above below in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_above_type": {
+    "message": "Scroll",
+    "description": "Value type for above below in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line": {
+    "message": "Style a whole lyric line, including wrapped rows.",
+    "description": "Explanation for line in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_type": {
+    "message": "Target",
+    "description": "Value type for line in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_active": {
+    "message": "Override a line while it is sung.",
+    "description": "Explanation for line:active in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_active_type": {
+    "message": "State",
+    "description": "Value type for line:active in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_rtl": {
+    "message": "Override right-to-left line layout.",
+    "description": "Explanation for line:rtl in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_rtl_type": {
+    "message": "Direction",
+    "description": "Value type for line:rtl in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_hover": {
+    "message": "Style the line under the pointer and its seek plate.",
+    "description": "Explanation for line:hover in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_line_hover_type": {
+    "message": "State",
+    "description": "Value type for line:hover in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_focus": {
+    "message": "List values from the focused line outwards.",
+    "description": "Explanation for focus in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_focus_type": {
+    "message": "Distance series",
+    "description": "Value type for focus in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_before": {
+    "message": "Override focus values on one side of the current line.",
+    "description": "Explanation for before after in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_before_type": {
+    "message": "Focus",
+    "description": "Value type for before after in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_backing": {
+    "message": "Style backing vocals separately from the lead.",
+    "description": "Explanation for backing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_backing_type": {
+    "message": "Voice",
+    "description": "Value type for backing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_singer": {
+    "message": "Target a singer by ID or use secondary for other singers.",
+    "description": "Explanation for singer in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_singer_type": {
+    "message": "Voice ID",
+    "description": "Value type for singer in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_word": {
+    "message": "Style a whole word and its timed effects.",
+    "description": "Explanation for word word:active in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_word_type": {
+    "message": "Target",
+    "description": "Value type for word word:active in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_highlight": {
+    "message": "Sweep the active fill across each timed part.",
+    "description": "Explanation for highlight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_highlight_type": {
+    "message": "Word effect",
+    "description": "Value type for highlight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_glow": {
+    "message": "Fade a halo around the sung text.",
+    "description": "Explanation for glow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_glow_type": {
+    "message": "Word effect",
+    "description": "Value type for glow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_pulse": {
+    "message": "Increase weight and advance, then settle without changing line breaks.",
+    "description": "Explanation for pulse in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_pulse_type": {
+    "message": "Word effect",
+    "description": "Value type for pulse in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_syllable": {
+    "message": "Animate one separately timed part of a word.",
+    "description": "Explanation for syllable in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_syllable_type": {
+    "message": "Target",
+    "description": "Value type for syllable in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_letter": {
+    "message": "Animate one visible character within a timed part.",
+    "description": "Explanation for letter in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_letter_type": {
+    "message": "Target",
+    "description": "Value type for letter in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_translation": {
+    "message": "Style this text layer alongside the original lyric.",
+    "description": "Explanation for translation romanization in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_translation_type": {
+    "message": "Secondary text",
+    "description": "Value type for translation romanization in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_instrumental": {
+    "message": "Style the progress indicator between vocals.",
+    "description": "Explanation for instrumental in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_instrumental_type": {
+    "message": "Interlude",
+    "description": "Value type for instrumental in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ring": {
+    "message": "Set the arc, track and wave of the progress ring.",
+    "description": "Explanation for ring in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ring_type": {
+    "message": "Instrumental",
+    "description": "Value type for ring in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_credits": {
+    "message": "Style the credits at the end of the lyrics.",
+    "description": "Explanation for credits in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_credits_type": {
+    "message": "Attribution",
+    "description": "Value type for credits in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword__keyframes": {
+    "message": "Define up to 256 stops and bind the name with animation.",
+    "description": "Explanation for @keyframes in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword__keyframes_type": {
+    "message": "Named animation",
+    "description": "Value type for @keyframes in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_from": {
+    "message": "Set the starting or ending pose of an animation.",
+    "description": "Explanation for from to in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_from_type": {
+    "message": "Stop · 0% or 100%",
+    "description": "Value type for from to in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_playing": {
+    "message": "Match whether the player is running or paused.",
+    "description": "Explanation for playing paused in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_playing_type": {
+    "message": "Playback state",
+    "description": "Value type for playing paused in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_fullscreen": {
+    "message": "Match the current display mode.",
+    "description": "Explanation for fullscreen windowed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_fullscreen_type": {
+    "message": "View state",
+    "description": "Value type for fullscreen windowed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_richsync": {
+    "message": "Match timed parts, timed lines or unsynced lyrics respectively.",
+    "description": "Explanation for richsync synced none in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_richsync_type": {
+    "message": "Sync mode",
+    "description": "Value type for richsync synced none in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_min_width": {
+    "message": "Match the viewport at or beyond this inclusive boundary.",
+    "description": "Explanation for min-width max-width min-height max-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_min_width_type": {
+    "message": "Viewport bound · px",
+    "description": "Value type for min-width max-width min-height max-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_linear": {
+    "message": "Move at constant speed or specify a piecewise curve.",
+    "description": "Explanation for linear in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_linear_type": {
+    "message": "Easing",
+    "description": "Value type for linear in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease": {
+    "message": "Accelerate briefly and settle gradually.",
+    "description": "Explanation for ease in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_type": {
+    "message": "Easing",
+    "description": "Value type for ease in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_in": {
+    "message": "Start slowly and accelerate.",
+    "description": "Explanation for ease-in in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_in_type": {
+    "message": "Easing",
+    "description": "Value type for ease-in in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_out": {
+    "message": "Start quickly and slow down at the end.",
+    "description": "Explanation for ease-out in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_out_type": {
+    "message": "Easing",
+    "description": "Value type for ease-out in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_in_out": {
+    "message": "Ease into and out of the motion.",
+    "description": "Explanation for ease-in-out in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_ease_in_out_type": {
+    "message": "Easing",
+    "description": "Value type for ease-in-out in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_cubic_bezier": {
+    "message": "Place two control points to shape the timing curve.",
+    "description": "Explanation for cubic-bezier in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_cubic_bezier_type": {
+    "message": "Four numbers · x values 0–1",
+    "description": "Value type for cubic-bezier in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_steps": {
+    "message": "Advance in discrete jumps.",
+    "description": "Explanation for steps in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_steps_type": {
+    "message": "Positive integer and position",
+    "description": "Value type for steps in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_abs": {
+    "message": "Remove the sign and keep the unit.",
+    "description": "Explanation for abs in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_abs_type": {
+    "message": "Number or length → nonnegative magnitude",
+    "description": "Value type for abs in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_sin": {
+    "message": "Sample a periodic wave.",
+    "description": "Explanation for sin cos in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_sin_type": {
+    "message": "Radians → −1…1",
+    "description": "Value type for sin cos in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_pi": {
+    "message": "Half a turn in radians.",
+    "description": "Explanation for pi in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_pi_type": {
+    "message": "Number ≈ 3.14159",
+    "description": "Value type for pi in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_min": {
+    "message": "Choose the smaller (min) or larger (max) value.",
+    "description": "Explanation for min max in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_min_type": {
+    "message": "Two values · same unit",
+    "description": "Value type for min max in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_clamp": {
+    "message": "Limit a value to the inclusive bounds.",
+    "description": "Explanation for clamp in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_clamp_type": {
+    "message": "Value, lower, upper · same unit",
+    "description": "Value type for clamp in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_calc": {
+    "message": "Group arithmetic as a property value.",
+    "description": "Explanation for calc in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_calc_type": {
+    "message": "Expression",
+    "description": "Value type for calc in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_combine": {
+    "message": "Stack a value with earlier effects using the property’s combination rule.",
+    "description": "Explanation for combine in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_combine_type": {
+    "message": "Motion value",
+    "description": "Value type for combine in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_when": {
+    "message": "Run the preceding clip when the condition is true.",
+    "description": "Explanation for when in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_when_type": {
+    "message": "Condition · 0 or 1",
+    "description": "Value type for when in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_stagger": {
+    "message": "Delay each successive target by this interval.",
+    "description": "Explanation for stagger in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_function_stagger_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for stagger in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_distance": {
+    "message": "Signed distance from focus, negative for sung lines, positive for upcoming lines. Focus uses its configured step.",
+    "description": "Explanation for line.distance in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_distance_type": {
+    "message": "Number",
+    "description": "Value type for line.distance in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_progress": {
+    "message": "Fraction of the line sung, from 0 to 1. In focus it stays at 0 before the line and 1 afterward.",
+    "description": "Explanation for line.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_progress_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for line.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_progress": {
+    "message": "Progress from the first part’s start through the last part’s end in this word.",
+    "description": "Explanation for word.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_progress_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for word.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_progress": {
+    "message": "Progress through the current timed part.",
+    "description": "Explanation for syllable.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_progress_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for syllable.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_progress": {
+    "message": "Shared progress through the timed part. For an individual letter’s sweep use `highlight.progress`.",
+    "description": "Explanation for letter.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_progress_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for letter.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_time": {
+    "message": "Playback position in seconds before lyric offsets. Pauses and seeks follow the player.",
+    "description": "Explanation for time in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_time_type": {
+    "message": "Number · seconds",
+    "description": "Value type for time in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_playback_rate": {
+    "message": "Playback speed, with 1 for normal speed.",
+    "description": "Explanation for playback.rate in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_playback_rate_type": {
+    "message": "Speed multiplier",
+    "description": "Value type for playback.rate in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_viewport_width": {
+    "message": "Width of the lyrics canvas in CSS pixels.",
+    "description": "Explanation for viewport.width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_viewport_width_type": {
+    "message": "Length · CSS px",
+    "description": "Value type for viewport.width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_viewport_height": {
+    "message": "Height of the lyrics canvas in CSS pixels.",
+    "description": "Explanation for viewport.height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_viewport_height_type": {
+    "message": "Length · CSS px",
+    "description": "Value type for viewport.height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_scroll_velocity": {
+    "message": "This line’s animated scroll speed in CSS pixels per second. Positive moves the text up. It is zero outside a glide.",
+    "description": "Explanation for scroll.velocity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_scroll_velocity_type": {
+    "message": "Speed · CSS px/s",
+    "description": "Value type for scroll.velocity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_words": {
+    "message": "Number of words in the line, including any wrapped rows.",
+    "description": "Explanation for line.words in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_words_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for line.words in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_index": {
+    "message": "Word index within the line.",
+    "description": "Explanation for word.index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_index_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for word.index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_syllables": {
+    "message": "Number of separately timed parts in the word.",
+    "description": "Explanation for word.syllables in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_syllables_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for word.syllables in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_letters": {
+    "message": "Number of visible characters in the whole word.",
+    "description": "Explanation for word.letters in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_letters_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for word.letters in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_index": {
+    "message": "Zero-based index of the timed part within its word.",
+    "description": "Explanation for syllable.index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_index_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for syllable.index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_letters": {
+    "message": "Number of visible characters in this timed part.",
+    "description": "Explanation for syllable.letters in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_letters_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for syllable.letters in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_elapsed": {
+    "message": "Signed milliseconds since this line started.",
+    "description": "Explanation for line.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_elapsed_type": {
+    "message": "Number · ms",
+    "description": "Value type for line.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_duration": {
+    "message": "Total line duration in milliseconds.",
+    "description": "Explanation for line.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_line_duration_type": {
+    "message": "Number · ms",
+    "description": "Value type for line.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_elapsed": {
+    "message": "Signed milliseconds since the first timed part of the word started.",
+    "description": "Explanation for word.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_elapsed_type": {
+    "message": "Number · ms",
+    "description": "Value type for word.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_duration": {
+    "message": "Milliseconds from the first part’s onset through the end of the last part.",
+    "description": "Explanation for word.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_word_duration_type": {
+    "message": "Number · ms",
+    "description": "Value type for word.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_elapsed": {
+    "message": "Signed milliseconds since the timed part started.",
+    "description": "Explanation for syllable.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_elapsed_type": {
+    "message": "Number · ms",
+    "description": "Value type for syllable.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_duration": {
+    "message": "Sung duration in milliseconds, zero for line-synced lyrics.",
+    "description": "Explanation for syllable.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_syllable_duration_type": {
+    "message": "Number · ms",
+    "description": "Value type for syllable.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_index": {
+    "message": "Letter index within the word.",
+    "description": "Explanation for letter.index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_index_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for letter.index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_syllable_index": {
+    "message": "Letter index within the timed part.",
+    "description": "Explanation for letter.syllable-index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_syllable_index_type": {
+    "message": "Integer · ≥0",
+    "description": "Value type for letter.syllable-index in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_duration": {
+    "message": "`syllable.duration / syllable.letters` in milliseconds, zero for line-synced lyrics.",
+    "description": "Explanation for letter.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_duration_type": {
+    "message": "Number · ms",
+    "description": "Value type for letter.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_position": {
+    "message": "Visual position within the word, from −1 at the left to 1 at the right. A single centered letter is 0.",
+    "description": "Explanation for letter.position in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_position_type": {
+    "message": "Number · −1…1",
+    "description": "Value type for letter.position in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_start": {
+    "message": "Start of this letter’s visible sweep relative to the timed part, adjusted for lead and edge positions.",
+    "description": "Explanation for highlight.start in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_start_type": {
+    "message": "Number · ms",
+    "description": "Value type for highlight.start in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_end": {
+    "message": "End of this letter’s visible sweep relative to the timed part. Zero for line-synced lyrics.",
+    "description": "Explanation for highlight.end in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_end_type": {
+    "message": "Number · ms",
+    "description": "Value type for highlight.end in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_duration": {
+    "message": "Length of the visible sweep window after lead, duration and edge adjustments. This can differ from `letter.duration`.",
+    "description": "Explanation for highlight.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_duration_type": {
+    "message": "Number · ms",
+    "description": "Value type for highlight.duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_elapsed": {
+    "message": "Milliseconds since the highlight reached this letter. Negative values mean the sweep has yet to arrive.",
+    "description": "Explanation for highlight.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_elapsed_type": {
+    "message": "Number · ms",
+    "description": "Value type for highlight.elapsed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_progress": {
+    "message": "Fraction of the letter’s sweep window, clamped to 0–1. With a zero-length window it switches from 0 to 1 at onset.",
+    "description": "Explanation for highlight.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_highlight_progress_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for highlight.progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_highlight": {
+    "message": "Fraction of the letter’s sweep window, clamped to 0–1. With a zero-length window it switches from 0 to 1 at onset.",
+    "description": "Explanation for letter.highlight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_letter_highlight_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for letter.highlight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_pitch": {
+    "message": "Signed pitch cue in semitones, limited to −24 through 24.",
+    "description": "Explanation for expression.pitch in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_pitch_type": {
+    "message": "Pitch · −24…24 semitones",
+    "description": "Value type for expression.pitch in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_intensity": {
+    "message": "Strength of the performance cue, from 0 to 1.",
+    "description": "Explanation for expression.intensity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_intensity_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for expression.intensity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_emphasis": {
+    "message": "Stress placed on the current lyric, from 0 to 1.",
+    "description": "Explanation for expression.emphasis in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_emphasis_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for expression.emphasis in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_stretch": {
+    "message": "Amount of vocal elongation, from 0 to 1.",
+    "description": "Explanation for expression.stretch in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_variable_expression_stretch_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for expression.stretch in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_line_synced_animation_delay": {
+    "message": "Stagger word fades in line-synced lyrics. Use milliseconds without a unit suffix.",
+    "description": "Explanation for line-synced-animation-delay in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_line_synced_animation_delay_type": {
+    "message": "Number · ≥0 ms",
+    "description": "Value type for line-synced-animation-delay in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_animation": {
+    "message": "Bind named keyframes with optional duration, delay and repeat count (1–256).",
+    "description": "Explanation for animation in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_animation_type": {
+    "message": "Clip list · up to 16",
+    "description": "Value type for animation in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_animation_timeline": {
+    "message": "Drive progress directly instead of using elapsed time.",
+    "description": "Explanation for animation-timeline timeline dot-timeline wave-timeline wobble-timeline in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_animation_timeline_type": {
+    "message": "Progress formula · 0–1",
+    "description": "Value type for animation-timeline timeline dot-timeline wave-timeline wobble-timeline in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_scope": {
+    "message": "Run one pulse per word or distribute pulses across its letters.",
+    "description": "Explanation for scope in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_scope_type": {
+    "message": "word or letter",
+    "description": "Value type for scope in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_start": {
+    "message": "Shift the beginning of the pulse relative to its cue.",
+    "description": "Explanation for start in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_start_type": {
+    "message": "Duration fraction · up to 0.99",
+    "description": "Value type for start in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_attack": {
+    "message": "Time to reach peak pulse weight and width.",
+    "description": "Explanation for attack in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_attack_type": {
+    "message": "Time · ≥0 ms or s",
+    "description": "Value type for attack in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hold": {
+    "message": "Wait after the attack and cue finish before releasing.",
+    "description": "Explanation for hold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hold_type": {
+    "message": "Time · ≥0 ms or s",
+    "description": "Value type for hold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_settle": {
+    "message": "Return from the peak to the resting pose.",
+    "description": "Explanation for settle in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_settle_type": {
+    "message": "Time · ≥0 ms or s",
+    "description": "Value type for settle in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_weight": {
+    "message": "Add weight at the pulse peak.",
+    "description": "Explanation for weight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_weight_type": {
+    "message": "Weight delta · −800…800",
+    "description": "Value type for weight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_lead": {
+    "message": "Advance the sweep before the timed part starts.",
+    "description": "Explanation for lead in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_lead_type": {
+    "message": "Duration fraction · ≥0",
+    "description": "Value type for lead in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_progress": {
+    "message": "Follow the sung part with zero lead and a duration ratio of one.",
+    "description": "Explanation for progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_progress_type": {
+    "message": "word.progress",
+    "description": "Value type for progress in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_direction": {
+    "message": "Follow the reading direction of the text.",
+    "description": "Explanation for direction in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_direction_type": {
+    "message": "auto",
+    "description": "Value type for direction in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_start_from": {
+    "message": "Place the start or end edge initially (from) or finally (to). Values outside the text are allowed.",
+    "description": "Explanation for start-from start-to end-from end-to in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_start_from_type": {
+    "message": "Position · 0–1 across text",
+    "description": "Value type for start-from start-to end-from end-to in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_feather": {
+    "message": "Set the final gap between sweep edges instead of end-to.",
+    "description": "Explanation for feather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_feather_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for feather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_radius": {
+    "message": "Set the initial or final extent of the glow.",
+    "description": "Explanation for radius radius-to in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_radius_type": {
+    "message": "Length · px",
+    "description": "Value type for radius radius-to in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_min_duration": {
+    "message": "Keep the glow visible for at least this long.",
+    "description": "Explanation for min-duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_min_duration_type": {
+    "message": "Time · ≥0 ms or s",
+    "description": "Value type for min-duration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_long_threshold": {
+    "message": "Switch to the long-note glow color at this duration.",
+    "description": "Explanation for long-threshold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_long_threshold_type": {
+    "message": "Number · 0–3600000 ms",
+    "description": "Value type for long-threshold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_duration_ratio": {
+    "message": "Scale the effect time by the length of the sung part.",
+    "description": "Explanation for duration-ratio wobble-duration-ratio in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_duration_ratio_type": {
+    "message": "Duration multiplier · ≥0",
+    "description": "Value type for duration-ratio wobble-duration-ratio in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_wobble_scope": {
+    "message": "Choose the unit that moves together during a wobble.",
+    "description": "Explanation for wobble-scope in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_wobble_scope_type": {
+    "message": "word or syllable",
+    "description": "Value type for wobble-scope in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_wobble_peak_offset": {
+    "message": "Place the peak or settling pose along the wobble.",
+    "description": "Explanation for wobble-peak-offset wobble-settle-offset in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_wobble_peak_offset_type": {
+    "message": "Progress · 0–1",
+    "description": "Value type for wobble-peak-offset wobble-settle-offset in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transform": {
+    "message": "Move and scale the text at this pose.",
+    "description": "Explanation for transform rest-transform wobble-transform-from wobble-transform-to wobble-transform-peak wobble-transform-settle in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transform_type": {
+    "message": "Transform list · px, em or scale",
+    "description": "Value type for transform rest-transform wobble-transform-from wobble-transform-to wobble-transform-peak wobble-transform-settle in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_translate_x": {
+    "message": "Move horizontally or vertically without changing line breaks.",
+    "description": "Explanation for translate-x translate-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_translate_x_type": {
+    "message": "Signed length · px or em",
+    "description": "Value type for translate-x translate-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_width": {
+    "message": "Change advance and shift neighbours within the row. A value of 0.05 adds 5%.",
+    "description": "Explanation for width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_width_type": {
+    "message": "Advance fraction",
+    "description": "Value type for width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_scale": {
+    "message": "Resize both axes or only the named axis.",
+    "description": "Explanation for scale scale-x scale-y browsing-scale pulse-scale in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_scale_type": {
+    "message": "Scale factor · 1 unchanged",
+    "description": "Value type for scale scale-x scale-y browsing-scale pulse-scale in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_opacity": {
+    "message": "Fade from transparent to opaque.",
+    "description": "Explanation for opacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_opacity_type": {
+    "message": "Number · 0–1",
+    "description": "Value type for opacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_glow": {
+    "message": "Scale existing glow intensity.",
+    "description": "Explanation for glow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_glow_type": {
+    "message": "Multiplier · 0–4",
+    "description": "Value type for glow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_blur": {
+    "message": "Set the spread of this blur or halo.",
+    "description": "Explanation for blur glow-radius browsing-blur lead-blur pulse-glow-radius in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_blur_type": {
+    "message": "Radius · px",
+    "description": "Value type for blur glow-radius browsing-blur lead-blur pulse-glow-radius in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_saturate": {
+    "message": "Adjust color intensity or luminance.",
+    "description": "Explanation for saturate brightness in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_saturate_type": {
+    "message": "Multiplier · 1 unchanged",
+    "description": "Value type for saturate brightness in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_sepia": {
+    "message": "Blend the original color towards sepia.",
+    "description": "Explanation for sepia in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_sepia_type": {
+    "message": "Fraction · 0–1",
+    "description": "Value type for sepia in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hue_rotate": {
+    "message": "Rotate colors around the hue wheel.",
+    "description": "Explanation for hue-rotate in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hue_rotate_type": {
+    "message": "Angle · deg",
+    "description": "Value type for hue-rotate in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hdr_gain": {
+    "message": "Raise highlight brightness on HDR displays.",
+    "description": "Explanation for hdr-gain in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hdr_gain_type": {
+    "message": "Multiplier · 1–4",
+    "description": "Value type for hdr-gain in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_expression_strength": {
+    "message": "Scale automatic responses to lyric-author cues.",
+    "description": "Explanation for expression-strength in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_expression_strength_type": {
+    "message": "Multiplier · 0–2",
+    "description": "Value type for expression-strength in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_family": {
+    "message": "Choose typefaces in order of preference.",
+    "description": "Explanation for font-family in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_family_type": {
+    "message": "CSS family list",
+    "description": "Value type for font-family in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_size": {
+    "message": "Set the type size for this text or icon.",
+    "description": "Explanation for font-size paired-font-size message-size icon-size credits-size translation-size in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_size_type": {
+    "message": "Length · px or em",
+    "description": "Value type for font-size paired-font-size message-size icon-size credits-size translation-size in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_weight": {
+    "message": "Choose a font weight. A motion delta can add or subtract up to 1000.",
+    "description": "Explanation for font-weight icon-weight message-weight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_weight_type": {
+    "message": "Weight · 1–1000",
+    "description": "Value type for font-weight icon-weight message-weight in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_weight_stages": {
+    "message": "Choose how many weights the renderer samples.",
+    "description": "Explanation for font-weight-stages in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_weight_stages_type": {
+    "message": "exact or integer 3–17",
+    "description": "Value type for font-weight-stages in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_variation_settings": {
+    "message": "Set a static variable-font axis.",
+    "description": "Explanation for font-variation-settings in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_font_variation_settings_type": {
+    "message": "Axis tag and number",
+    "description": "Value type for font-variation-settings in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_optical_sizing": {
+    "message": "Let a variable font adapt to its rendered size.",
+    "description": "Explanation for optical-sizing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_optical_sizing_type": {
+    "message": "auto or none",
+    "description": "Value type for optical-sizing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_line_height": {
+    "message": "Control vertical space per row.",
+    "description": "Explanation for line-height icon-line-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_line_height_type": {
+    "message": "Line height · multiplier",
+    "description": "Value type for line-height icon-line-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_letter_spacing": {
+    "message": "Adjust spacing between characters or words.",
+    "description": "Explanation for letter-spacing word-spacing message-spacing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_letter_spacing_type": {
+    "message": "Signed length · px or em",
+    "description": "Value type for letter-spacing word-spacing message-spacing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_text_wrap": {
+    "message": "Wrap normally or balance row lengths.",
+    "description": "Explanation for text-wrap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_text_wrap_type": {
+    "message": "wrap or balance",
+    "description": "Value type for text-wrap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_long_wrap_threshold": {
+    "message": "Allow long words to split across rows.",
+    "description": "Explanation for long-wrap-threshold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_long_wrap_threshold_type": {
+    "message": "Letter count · ≥1",
+    "description": "Value type for long-wrap-threshold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_display": {
+    "message": "Show or hide the secondary text layer.",
+    "description": "Explanation for display in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_display_type": {
+    "message": "CSS display",
+    "description": "Value type for display in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_align": {
+    "message": "Position text within the available width.",
+    "description": "Explanation for align message-align in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_align_type": {
+    "message": "start, end, left, right or center",
+    "description": "Value type for align message-align in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_text_shadow": {
+    "message": "Draw shadows behind the text or panel.",
+    "description": "Explanation for text-shadow active-text-shadow box-shadow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_text_shadow_type": {
+    "message": "CSS shadow list",
+    "description": "Value type for text-shadow active-text-shadow box-shadow in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_background": {
+    "message": "Paint the surface behind the content.",
+    "description": "Explanation for background stage-background in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_background_type": {
+    "message": "CSS background",
+    "description": "Value type for background stage-background in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_backdrop": {
+    "message": "Set the backdrop or mask behind the lyrics.",
+    "description": "Explanation for backdrop mask in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_backdrop_type": {
+    "message": "CSS layer",
+    "description": "Value type for backdrop mask in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_border": {
+    "message": "Outline the panel.",
+    "description": "Explanation for border in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_border_type": {
+    "message": "CSS border",
+    "description": "Value type for border in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_box_sizing": {
+    "message": "Choose whether dimensions include padding and borders.",
+    "description": "Explanation for box-sizing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_box_sizing_type": {
+    "message": "CSS box model",
+    "description": "Value type for box-sizing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_border_radius": {
+    "message": "Round the corners of the surface.",
+    "description": "Explanation for border-radius stage-radius in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_border_radius_type": {
+    "message": "Length · px or %",
+    "description": "Value type for border-radius stage-radius in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_stage_corners": {
+    "message": "Choose the stage card corner profile.",
+    "description": "Explanation for stage-corners in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_stage_corners_type": {
+    "message": "round or squircle",
+    "description": "Value type for stage-corners in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_border_width": {
+    "message": "Set outline thickness.",
+    "description": "Explanation for border-width stage-border-width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_border_width_type": {
+    "message": "Length · px",
+    "description": "Value type for border-width stage-border-width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_gap": {
+    "message": "Leave space between adjacent items.",
+    "description": "Explanation for gap icon-gap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_gap_type": {
+    "message": "Length · px or em",
+    "description": "Value type for gap icon-gap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_inset": {
+    "message": "Reserve room inside the indicated edges.",
+    "description": "Explanation for inset credits-inset padding padding-inline padding-block padding-top padding-bottom icon-padding in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_inset_type": {
+    "message": "CSS length · px or em",
+    "description": "Value type for inset credits-inset padding padding-inline padding-block padding-top padding-bottom icon-padding in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_margin": {
+    "message": "Leave space outside the indicated edges.",
+    "description": "Explanation for margin margin-inline margin-block margin-top icon-margin-right in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_margin_type": {
+    "message": "CSS length · px or em",
+    "description": "Value type for margin margin-inline margin-block margin-top icon-margin-right in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_content_left": {
+    "message": "Reserve space at this edge of scrollable content.",
+    "description": "Explanation for content-left content-right content-top content-bottom in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_content_left_type": {
+    "message": "Length · px or em",
+    "description": "Value type for content-left content-right content-top content-bottom in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_fade": {
+    "message": "Fade lyrics near the viewport edge.",
+    "description": "Explanation for fade fade-top fade-bottom in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_fade_type": {
+    "message": "Length · px or %",
+    "description": "Value type for fade fade-top fade-bottom in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_offset": {
+    "message": "Advance the clock with positive values or delay it with negative ones.",
+    "description": "Explanation for offset timing-offset in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_offset_type": {
+    "message": "Signed time · ms or s",
+    "description": "Value type for offset timing-offset in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_target": {
+    "message": "Position the lead line relative to the top of the view.",
+    "description": "Explanation for target pip-target in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_target_type": {
+    "message": "Viewport fraction · 0–1",
+    "description": "Value type for target pip-target in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_early_seconds": {
+    "message": "Look ahead to group nearby lines.",
+    "description": "Explanation for early-seconds in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_early_seconds_type": {
+    "message": "Number · seconds",
+    "description": "Value type for early-seconds in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_passive_scroll_seconds_per_line": {
+    "message": "Set the reading pace for untimed lyrics.",
+    "description": "Explanation for passive-scroll-seconds-per-line in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_passive_scroll_seconds_per_line_type": {
+    "message": "Number · seconds per line",
+    "description": "Value type for passive-scroll-seconds-per-line in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_passive_scroll_bottom_pause_s": {
+    "message": "Set the interval for this phase of playback.",
+    "description": "Explanation for passive-scroll-bottom-pause-s passive-scroll-top-pause-s passive-scroll-reset-duration-s lyric-ending-threshold-s in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_passive_scroll_bottom_pause_s_type": {
+    "message": "Number · seconds",
+    "description": "Value type for passive-scroll-bottom-pause-s passive-scroll-top-pause-s passive-scroll-reset-duration-s lyric-ending-threshold-s in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_preplay": {
+    "message": "Choose the line appearance before playback.",
+    "description": "Explanation for preplay in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_preplay_type": {
+    "message": "plain or upcoming",
+    "description": "Value type for preplay in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transition": {
+    "message": "Animate entering and leaving focus.",
+    "description": "Explanation for transition in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transition_type": {
+    "message": "Time and easing",
+    "description": "Value type for transition in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_step": {
+    "message": "Set time between adjacent focus values.",
+    "description": "Explanation for step filter-step scale-step opacity-step in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_step_type": {
+    "message": "Time · ms or s, or duration ratio and cap",
+    "description": "Value type for step filter-step scale-step opacity-step in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_decoration_origin": {
+    "message": "Anchor the entrance to the top or the lyric line.",
+    "description": "Explanation for decoration-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_decoration_origin_type": {
+    "message": "top or line",
+    "description": "Value type for decoration-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_decoration_reveal": {
+    "message": "Set how much of the incoming decoration is revealed.",
+    "description": "Explanation for decoration-reveal in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_decoration_reveal_type": {
+    "message": "Height · 0–10000px",
+    "description": "Value type for decoration-reveal in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_decoration_from": {
+    "message": "Set the starting pose of the decoration.",
+    "description": "Explanation for decoration-from in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_decoration_from_type": {
+    "message": "Transform",
+    "description": "Value type for decoration-from in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_label": {
+    "message": "Supply the displayed label or symbol.",
+    "description": "Explanation for label no-lyrics-text no-lyrics-icon in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_label_type": {
+    "message": "Quoted string",
+    "description": "Value type for label no-lyrics-text no-lyrics-icon in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_scale": {
+    "message": "Scale the hover plate independently of the text.",
+    "description": "Explanation for plate-scale plate-scale-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_scale_type": {
+    "message": "Multiplier · 0–4",
+    "description": "Value type for plate-scale plate-scale-y in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_origin": {
+    "message": "Anchor the hover plate as it expands.",
+    "description": "Explanation for plate-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_origin_type": {
+    "message": "left, center, right or auto",
+    "description": "Value type for plate-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_bands": {
+    "message": "Paint separate bands in the seek highlight.",
+    "description": "Explanation for plate-bands in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_bands_type": {
+    "message": "Tail fraction, slope, two widths in em",
+    "description": "Value type for plate-bands in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_clip": {
+    "message": "Clip clockwise from the top left.",
+    "description": "Explanation for plate-clip in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_clip_type": {
+    "message": "Four x/y pairs · box fractions",
+    "description": "Value type for plate-clip in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_keyframe": {
+    "message": "Add an intermediate pose to the hover plate.",
+    "description": "Explanation for plate-keyframe in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_keyframe_type": {
+    "message": "Time fraction and two scales",
+    "description": "Value type for plate-keyframe in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_icon": {
+    "message": "Choose the interlude or blank-line marker.",
+    "description": "Explanation for icon blank-icon in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_icon_type": {
+    "message": "Icon",
+    "description": "Value type for icon blank-icon in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_icon_origin": {
+    "message": "Set the pivot, with 0 at the left and 1 at the right.",
+    "description": "Explanation for icon-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_icon_origin_type": {
+    "message": "Position · −4…4",
+    "description": "Value type for icon-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_blank_line_height": {
+    "message": "Reserve height for an empty row.",
+    "description": "Explanation for blank-line-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_blank_line_height_type": {
+    "message": "Multiplier · 0.5–5",
+    "description": "Value type for blank-line-height in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pulse_origin": {
+    "message": "Choose the pivot for the interlude pulse.",
+    "description": "Explanation for pulse-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pulse_origin_type": {
+    "message": "bottom or center",
+    "description": "Value type for pulse-origin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pulse_from_scale": {
+    "message": "Set the starting size of the pulse.",
+    "description": "Explanation for pulse-from-scale in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pulse_from_scale_type": {
+    "message": "Multiplier · 0.01–4",
+    "description": "Value type for pulse-from-scale in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_direction": {
+    "message": "Sweep across the dots or fill from below.",
+    "description": "Explanation for dot-direction in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_direction_type": {
+    "message": "inline or up",
+    "description": "Value type for dot-direction in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_start": {
+    "message": "Position the sweep endpoints in a 24-unit square.",
+    "description": "Explanation for dot-start dot-end in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_start_type": {
+    "message": "Coordinate · −12…36",
+    "description": "Value type for dot-start dot-end in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_wave": {
+    "message": "Move dots vertically within the 24-unit icon.",
+    "description": "Explanation for dot-wave in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_wave_type": {
+    "message": "Amplitude · 0–6",
+    "description": "Value type for dot-wave in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_wavelength": {
+    "message": "Set the horizontal span of one oscillation.",
+    "description": "Explanation for dot-wavelength in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_wavelength_type": {
+    "message": "Length · 1–96 icon units",
+    "description": "Value type for dot-wavelength in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_radius": {
+    "message": "Set the size of each dot.",
+    "description": "Explanation for dot-radius in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_radius_type": {
+    "message": "Radius · 0.1–6 icon units",
+    "description": "Value type for dot-radius in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_spacing": {
+    "message": "Space the dot centers.",
+    "description": "Explanation for dot-spacing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_spacing_type": {
+    "message": "Distance · 0–12 icon units",
+    "description": "Value type for dot-spacing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_feather": {
+    "message": "Soften the moving fill boundary.",
+    "description": "Explanation for dot-feather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_dot_feather_type": {
+    "message": "Length · 0.001–2 icon units",
+    "description": "Value type for dot-feather in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_stroke_width": {
+    "message": "Set the thickness of the arc.",
+    "description": "Explanation for stroke-width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_stroke_width_type": {
+    "message": "Width · 0.1–2.5 icon units",
+    "description": "Value type for stroke-width in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_trim": {
+    "message": "Shorten the end of ring playback.",
+    "description": "Explanation for trim in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_trim_type": {
+    "message": "Time · ≥0 ms or s",
+    "description": "Value type for trim in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_duration_scale": {
+    "message": "Stretch or compress the ring animation.",
+    "description": "Explanation for duration-scale in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_duration_scale_type": {
+    "message": "Multiplier · 0.01–100",
+    "description": "Value type for duration-scale in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_lobes": {
+    "message": "Set the number of waves around the ring.",
+    "description": "Explanation for lobes in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_lobes_type": {
+    "message": "Integer · 1–12",
+    "description": "Value type for lobes in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_amplitude": {
+    "message": "Set radial displacement of the wave.",
+    "description": "Explanation for amplitude in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_amplitude_type": {
+    "message": "Length · 0–1.1 icon units",
+    "description": "Value type for amplitude in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_enabled": {
+    "message": "Turn this animation or behavior on or off.",
+    "description": "Explanation for enabled animate-decoration-entry animate-scale animate-fade decoration-entry decoration-flow passive-scroll-enabled wobble in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_enabled_type": {
+    "message": "Boolean",
+    "description": "Value type for enabled animate-decoration-entry animate-scale animate-fade decoration-entry decoration-flow passive-scroll-enabled wobble in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hide_instrumental_only": {
+    "message": "Hide lyrics for tracks marked as instrumental.",
+    "description": "Explanation for hide-instrumental-only in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hide_instrumental_only_type": {
+    "message": "Boolean",
+    "description": "Value type for hide-instrumental-only in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hide_credits": {
+    "message": "Omit the credits after the last line.",
+    "description": "Explanation for hide-credits in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hide_credits_type": {
+    "message": "Boolean",
+    "description": "Value type for hide-credits in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_disable_richsync": {
+    "message": "Use whole-line timing even when individual parts are timed.",
+    "description": "Explanation for disable-richsync in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_disable_richsync_type": {
+    "message": "Boolean",
+    "description": "Value type for disable-richsync in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_stage_hide_portrait": {
+    "message": "Hide the portrait in stage view.",
+    "description": "Explanation for stage-hide-portrait in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_stage_hide_portrait_type": {
+    "message": "Boolean",
+    "description": "Value type for stage-hide-portrait in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hide_shadow_browsing": {
+    "message": "Suppress shadows while browsing lyrics.",
+    "description": "Explanation for hide-shadow-browsing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_hide_shadow_browsing_type": {
+    "message": "Boolean",
+    "description": "Value type for hide-shadow-browsing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pause_pulse_browsing": {
+    "message": "Freeze the interlude pulse during manual scrolling.",
+    "description": "Explanation for pause-pulse-browsing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pause_pulse_browsing_type": {
+    "message": "Boolean",
+    "description": "Value type for pause-pulse-browsing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_lyrics_only": {
+    "message": "Restrict the hover plate to the lyrics.",
+    "description": "Explanation for plate-lyrics-only in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_plate_lyrics_only_type": {
+    "message": "Boolean",
+    "description": "Value type for plate-lyrics-only in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_reverse": {
+    "message": "Reverse the progress ring direction.",
+    "description": "Explanation for reverse in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_reverse_type": {
+    "message": "Boolean",
+    "description": "Value type for reverse in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_fit_content": {
+    "message": "Fit the credit card to the width of its text.",
+    "description": "Explanation for fit-content in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_fit_content_type": {
+    "message": "Boolean",
+    "description": "Value type for fit-content in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pulseWidth": {
+    "message": "Expand or contract the text at the pulse peak.",
+    "description": "Explanation for pulseWidth in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_pulseWidth_type": {
+    "message": "Advance fraction · −0.25…0.25",
+    "description": "Value type for pulseWidth in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_highlightDuration": {
+    "message": "Set sweep length relative to the timed part.",
+    "description": "Explanation for highlightDuration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_highlightDuration_type": {
+    "message": "Duration fraction",
+    "description": "Value type for highlightDuration in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_ringGap": {
+    "message": "Separate the ends of the progress arc.",
+    "description": "Explanation for ringGap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_ringGap_type": {
+    "message": "Distance · 0–20 icon units",
+    "description": "Value type for ringGap in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_singerPlateOrigin": {
+    "message": "Override the seek plate pivot for this singer.",
+    "description": "Explanation for singerPlateOrigin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_singerPlateOrigin_type": {
+    "message": "left, right or center",
+    "description": "Value type for singerPlateOrigin in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_emptyAnimation": {
+    "message": "Animate the empty message with a required duration.",
+    "description": "Explanation for emptyAnimation in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_emptyAnimation_type": {
+    "message": "Clip and time · ms or s",
+    "description": "Value type for emptyAnimation in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_textColor": {
+    "message": "Set the text or active fill color.",
+    "description": "Explanation for textColor in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_textColor_type": {
+    "message": "Solid color",
+    "description": "Value type for textColor in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_easing": {
+    "message": "Control interpolation towards the next value.",
+    "description": "Explanation for easing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_easing_type": {
+    "message": "Easing curve",
+    "description": "Value type for easing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transitionTime": {
+    "message": "Set the length or start delay of this transition.",
+    "description": "Explanation for transitionTime in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_transitionTime_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for transitionTime in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_effectTime": {
+    "message": "Set the length or start delay of this effect.",
+    "description": "Explanation for effectTime in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_effectTime_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for effectTime in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_effectEasing": {
+    "message": "Shape the rate of change during this phase.",
+    "description": "Explanation for effectEasing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_effectEasing_type": {
+    "message": "Easing curve",
+    "description": "Value type for effectEasing in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_layerColor": {
+    "message": "Override the color of this layer or state.",
+    "description": "Explanation for layerColor in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_layerColor_type": {
+    "message": "Solid color",
+    "description": "Value type for layerColor in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_layerOpacity": {
+    "message": "Set visibility in this state, from transparent to opaque.",
+    "description": "Explanation for layerOpacity in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_layerOpacity_type": {
+    "message": "Number · 0–1",
+    "description": "Value type for layerOpacity in Rics editor help. Keep code identifiers unchanged."
   }
 }

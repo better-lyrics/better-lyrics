@@ -563,24 +563,35 @@ If “ver” lasts 600 ms, each letter gets 200 ms of `letter.duration`. Use thi
 | `letter.progress` | `letter` | Shared progress through the timed part. For an individual letter’s sweep use `highlight.progress`. |
 | `time` | All targets and focus | Playback position in seconds before lyric offsets. Pauses and seeks follow the player. |
 | `playback.rate` | All targets and focus | Playback speed, with 1 for normal speed. |
-| `viewport.width`, `viewport.height` | All targets and focus | Width and height of the lyrics canvas in CSS pixels. |
+| `viewport.width` | All targets and focus | Width of the lyrics canvas in CSS pixels. |
+| `viewport.height` | All targets and focus | Height of the lyrics canvas in CSS pixels. |
 | `scroll.velocity` | All targets and focus | This line’s animated scroll speed in CSS pixels per second. Positive moves the text up. It is zero outside a glide. |
 | `line.words` | All targets and focus | Number of words in the line, including any wrapped rows. |
 | `word.index` | `word`, `syllable`, `letter` | Word index within the line. |
-| `word.syllables`, `word.letters` | `word`, `syllable`, `letter` | Counts of timed parts and letters in the whole word. |
-| `syllable.index`, `syllable.letters` | `syllable`, `letter` | Timed part index within the word and letter count in that part. |
-| `line.elapsed`, `line.duration` | All targets and focus | Signed time since line start and total duration, in milliseconds. |
-| `word.elapsed`, `word.duration` | `word`, `syllable`, `letter` | Milliseconds since the first part started and the span through the last part’s end. |
-| `syllable.elapsed`, `syllable.duration` | `syllable`, `letter` | Milliseconds since this part started and its sung duration. The duration is zero for a line-synced word. |
+| `word.syllables` | `word`, `syllable`, `letter` | Number of separately timed parts in the word. |
+| `word.letters` | `word`, `syllable`, `letter` | Number of visible characters in the whole word. |
+| `syllable.index` | `syllable`, `letter` | Zero-based index of the timed part within its word. |
+| `syllable.letters` | `syllable`, `letter` | Number of visible characters in this timed part. |
+| `line.elapsed` | All targets and focus | Signed milliseconds since this line started. |
+| `line.duration` | All targets and focus | Total line duration in milliseconds. |
+| `word.elapsed` | `word`, `syllable`, `letter` | Signed milliseconds since the first timed part of the word started. |
+| `word.duration` | `word`, `syllable`, `letter` | Milliseconds from the first part’s onset through the end of the last part. |
+| `syllable.elapsed` | `syllable`, `letter` | Signed milliseconds since the timed part started. |
+| `syllable.duration` | `syllable`, `letter` | Sung duration in milliseconds, zero for line-synced lyrics. |
 | `letter.index` | `letter` | Letter index within the word. |
 | `letter.syllable-index` | `letter` | Letter index within the timed part. |
 | `letter.duration` | `letter` | `syllable.duration / syllable.letters` in milliseconds, zero for line-synced lyrics. |
 | `letter.position` | `letter` | Visual position within the word, from −1 at the left to 1 at the right. A single centered letter is 0. |
-| `highlight.start`, `highlight.end`, `highlight.duration` | `letter` | Nominal sweep window in milliseconds, relative to the timed part. It uses the configured swipe lead, duration and edges, with equal shares per letter before easing. All three are zero for a line-synced word. |
+| `highlight.start` | `letter` | Start of this letter’s visible sweep relative to the timed part, adjusted for lead and edge positions. |
+| `highlight.end` | `letter` | End of this letter’s visible sweep relative to the timed part. Zero for line-synced lyrics. |
+| `highlight.duration` | `letter` | Length of the visible sweep window after lead, duration and edge adjustments. This can differ from `letter.duration`. |
 | `highlight.elapsed` | `letter` | Milliseconds since the highlight reached this letter. Negative values mean the sweep has yet to arrive. |
-| `highlight.progress`, `letter.highlight` | `letter` | Fraction of the letter’s sweep window, clamped to 0–1. With a zero-length window it switches from 0 to 1 at onset. |
+| `highlight.progress` | `letter` | Fraction of the letter’s sweep window, clamped to 0–1. With a zero-length window it switches from 0 to 1 at onset. |
+| `letter.highlight` | `letter` | Fraction of the letter’s sweep window, clamped to 0–1. With a zero-length window it switches from 0 to 1 at onset. |
 | `expression.pitch` | All targets and focus | Signed pitch cue in semitones, limited to −24 through 24. |
-| `expression.intensity`, `expression.emphasis`, `expression.stretch` | All targets and focus | Optional lyric-author cues, each from 0 to 1. At line level the first active annotated main vocal supplies the cues. |
+| `expression.intensity` | All targets and focus | Strength of the performance cue, from 0 to 1. |
+| `expression.emphasis` | All targets and focus | Stress placed on the current lyric, from 0 to 1. |
+| `expression.stretch` | All targets and focus | Amount of vocal elongation, from 0 to 1. |
 
 Use `album.primary` as a color value, for example `word { fill: album.primary; }`. It resolves the host’s `--blyrics-album-primary` or Material palette’s `--m3c-primary`, then ThemeSong’s primary text color or white. It does not sample the artwork or participate in numeric formulas.
 
@@ -944,3 +955,63 @@ In the extension, style a transition layer with CSS to opt into the correspondin
 ```
 
 Keep these rules outside `@lyrics`. Native and offscreen hosts render the lyrics independently of the YouTube Music page. With an `@lyrics` block and plain CSS nesting using `&`, the browser handles nested page selectors directly. Using RICS variables or mixins instead sends the page styles through the RICS preprocessor.
+
+## Editor reference
+
+Hover a name or select a completion for its type, range and example. Hover an animation name to find its definition. The editor offers replacements for removed inputs in the same place.
+
+<details>
+<summary>Sections, properties, keyframe stops, functions and easing curves</summary>
+
+| Section | Properties and nested sections |
+| --- | --- |
+| `stage` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `decoration-entry` |
+| `pip` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `credits-inset`, `inset`, `border-radius`, `blur`, `decoration-entry` |
+| `panel` | `background`, `border`, `border-radius`, `box-sizing`, `padding`, `mask`, `backdrop`, `content-top`, `content-bottom`, `content-left`, `content-right`, `padding-inline`, `padding-block`, `padding-top`, `padding-bottom`, `margin`, `box-shadow`, `animate-decoration-entry`, `decoration-duration`, `decoration-easing`, `decoration-origin`, `decoration-flow`, `decoration-reveal`, `decoration-from`, `translation-delay`, `no-lyrics-text`, `no-lyrics-icon`, `message-size`, `message-weight`, `message-spacing`, `message-color`, `message-align`, `icon-size`, `icon-weight`, `icon-color`, `icon-line-height`, `icon-gap`, `fade`, `fade-top`, `fade-bottom`, `expression-strength`, `disable-richsync`, `hide-credits`, `hide-instrumental-only`, `passive-scroll-enabled`, `passive-scroll-seconds-per-line`, `passive-scroll-bottom-pause-s`, `passive-scroll-top-pause-s`, `passive-scroll-reset-duration-s`, `line-synced-animation-delay`, `lyric-ending-threshold-s` |
+| `empty` | `animation` |
+| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early-seconds`, `active`, `above`, `below` |
+| `scroll active` | `duration`, `easing` |
+| `scroll above` | `duration`, `easing` |
+| `scroll below` | `duration`, `easing` |
+| `line` | `word-spacing`, `text-wrap`, `optical-sizing`, `animate-scale`, `enter-easing`, `exit-easing`, `timing-offset`, `animate-fade`, `fade-in-easing`, `fade-out-easing`, `background`, `border-color`, `border-width`, `border-radius`, `align`, `width`, `glow-radius`, `letter-spacing`, `font-family`, `font-variation-settings`, `font-size`, `line-height`, `font-weight-stages`, `scale`, `gap`, `stage-background`, `stage-border-width`, `stage-border-color`, `stage-radius`, `stage-corners`, `stage-hide-portrait`, `margin-inline`, `margin-block`, `inset`, `color`, `lead-opacity`, `shadow-duration`, `shadow-easing`, `hide-shadow-browsing`, `lead-blur`, `browsing-blur-duration`, `browsing-blur-easing`, `browsing-duration`, `browsing-easing`, `browsing-scale-duration`, `browsing-scale-easing`, `browsing-scale`, `browsing-active-border-color`, `margin-top`, `preplay`, `browsing-opacity`, `browsing-blur`, `fade-out`, `fade-in`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `transition`, `focus` |
+| `line focus` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing`, `before`, `after` |
+| `line focus before` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
+| `line focus after` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `scale-step`, `scale-easing`, `filter-step`, `filter-easing`, `opacity-step`, `opacity-easing`, `opacity`, `blur`, `saturate`, `sepia`, `hue-rotate`, `brightness`, `scale`, `scale-x`, `font-weight`, `step`, `easing` |
+| `line:active` | `width`, `letter-spacing`, `translate-x`, `translate-y`, `scale-y`, `glow`, `glow-radius`, `text-shadow`, `backdrop`, `backdrop-opacity`, `background`, `border-color`, `hdr-gain`, `color`, `scale`, `opacity`, `blur`, `font-weight`, `scale-x`, `brightness`, `saturate`, `sepia`, `hue-rotate` |
+| `line:rtl` | `align`, `letter-spacing` |
+| `line:hover` | `color`, `border-color`, `opacity`, `blur`, `scale`, `duration`, `easing`, `active-text-shadow`, `plate-clip`, `plate-tail-color`, `plate-accent-color`, `plate-bands`, `plate-keyframe`, `plate-origin`, `plate-scale-y`, `plate-scale`, `plate-duration`, `plate-easing`, `plate-lyrics-only`, `background` |
+| `backing` | `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size` |
+| `word` | `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse` |
+| `word glow` | `timeline`, `hdr-gain`, `enabled`, `color`, `long-color`, `long-threshold`, `radius`, `radius-to`, `duration-ratio`, `min-duration`, `easing`, `opacity` |
+| `word highlight` | `timeline`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
+| `word pulse` | `timeline`, `scope`, `start`, `weight`, `width`, `attack`, `attack-easing`, `hold`, `settle`, `settle-easing` |
+| `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow` |
+| `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow` |
+| `translation` | `paired-color`, `line-height`, `font-family`, `opacity`, `display`, `font-size`, `paired-font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color` |
+| `romanization` | `line-height`, `font-family`, `opacity`, `display`, `font-size`, `font-weight`, `letter-spacing`, `margin`, `padding`, `align`, `color`, `active-color`, `background`, `border-radius` |
+| `instrumental` | `background`, `border-width`, `border-color`, `border-radius`, `icon-padding`, `enabled`, `fade-duration`, `fade-easing`, `oscillation-duration`, `line-height`, `icon`, `align`, `enter-delay`, `exit-delay`, `opacity-duration`, `opacity-easing`, `pulse-delay`, `pulse-from-scale`, `browsing-opacity`, `dot-wave`, `dot-timeline`, `dot-wavelength`, `dot-start`, `dot-end`, `dot-direction`, `icon-origin`, `dot-radius`, `dot-spacing`, `dot-feather`, `idle-opacity`, `pulse-scale`, `pulse-opacity`, `pulse-duration`, `pause-pulse-browsing`, `font-size`, `gap`, `color`, `pulse-from-opacity`, `pulse-origin`, `pulse-glow-color`, `pulse-glow-radius`, `blank-icon`, `blank-line-height`, `ring` |
+| `instrumental ring` | `arc-color`, `track-color`, `gap`, `stroke-width`, `reverse`, `delay`, `trim`, `duration-scale`, `margin-block`, `wave-duration`, `wave-timeline`, `lobes`, `amplitude` |
+| `credits` | `background`, `border-width`, `border-color`, `border-radius`, `fit-content`, `align`, `line-height`, `font-family`, `padding-top`, `padding-bottom`, `padding-inline`, `color`, `label`, `font-size`, `font-weight`, `letter-spacing`, `opacity`, `focused-opacity`, `fade-duration` |
+| `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
+| `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing` |
+
+| Function or easing | Value | Example |
+| --- | --- | --- |
+| `abs` | Number or length → nonnegative magnitude | `abs(line.distance)` |
+| `sin`, `cos` | Radians → −1…1 | `sin(time * 2 * pi)` |
+| `pi` | Number ≈ 3.14159 | `2 * pi` |
+| `min`, `max` | Two values · same unit | `max(1, word.letters)` |
+| `clamp` | Value, lower, upper · same unit | `clamp(line.progress, 0.2, 1)` |
+| `calc` | Expression | `calc(line.duration / 2)` |
+| `combine` | Motion value | `scale: combine(1.1);` |
+| `when` | Condition · 0 or 1 | `lift when(syllable.duration > 500)` |
+| `stagger` | Time · ms or s | `lift 320ms stagger(20ms)` |
+| `linear` | Easing | `linear(0, 0.7 50%, 1)` |
+| `ease` | Easing | `ease` |
+| `ease-in` | Easing | `ease-in` |
+| `ease-out` | Easing | `ease-out` |
+| `ease-in-out` | Easing | `ease-in-out` |
+| `cubic-bezier` | Four numbers · x values 0–1 | `cubic-bezier(0.22, 1, 0.36, 1)` |
+| `steps` | Positive integer and position | `steps(4, end)` |
+
+</details>
