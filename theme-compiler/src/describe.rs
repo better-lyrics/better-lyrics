@@ -467,6 +467,20 @@ mod tests {
             writeln!(functions, "| `{names}` | {} | `{}` |", g.value, g.example).unwrap();
         }
         let guide = include_str!("../../STYLING.md");
+        let skill = include_str!("../../STYLING-SKILL.md");
+        let rename = guide.split_once("| Previous spelling |").unwrap().1;
+        assert!(skill.contains(rename.split_once("\n\n").unwrap().0));
+        for input in expression::inputs("letter") {
+            if input.ends_with(".index")
+                || input.ends_with(".letters")
+                || matches!(
+                    input,
+                    "line.words" | "word.syllables" | "letter.syllable-index" | "letter.duration"
+                )
+            {
+                assert!(skill.contains(&format!("`{input}`")), "{input}");
+            }
+        }
         if std::env::var_os("UPDATE_LYRICS_GUIDE").is_some() {
             let mut new = guide.to_owned();
             for text in [table, inputs, functions] {
