@@ -84,6 +84,10 @@ impl Block {
     }
 }
 
+fn renamed(span: Span, old: &str, new: &str) -> Issue {
+    error(&span, "LY006", format!("Replace “{old}” with “{new}”.")).fix(new)
+}
+
 fn is_scalar(value: &str) -> bool {
     if matches!(value, "true" | "false" | "exact") {
         return true;
@@ -166,6 +170,37 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
             i = end;
             continue;
         }
+        if !partial
+            && colon
+            && matches!(c, b'c' | b'l')
+            && (i == 0 || !bytes[i - 1].is_ascii_alphanumeric() && bytes[i - 1] != b'.')
+        {
+            let token = source[i..]
+                .split(|c: char| !c.is_ascii_alphanumeric() && c != '.')
+                .next()
+                .unwrap();
+            let replacement = match token {
+                "cluster.index" => Some("letter.index"),
+                "cluster.count" => Some("word.letters"),
+                "cluster.progress" => Some("letter.progress"),
+                "cluster.duration" => Some("letter.duration"),
+                "letter.count" => Some("syllable.letters"),
+                "cluster"
+                    if clean[start..i]
+                        .split_once(':')
+                        .is_some_and(|(name, value)| {
+                            matches!(name.trim(), "animation-timeline" | "scope")
+                                && value.trim().is_empty()
+                        }) =>
+                {
+                    Some("letter")
+                }
+                _ => None,
+            };
+            if let Some(new) = replacement {
+                return Err(renamed(i..i + token.len(), token, new));
+            }
+        }
         i += 1;
         if matches!(c, b'(' | b'[') {
             groups.push(i - 1);
@@ -231,6 +266,9 @@ pub fn parse(source: &str, partial: bool) -> Result<Document> {
         if c == b'{' {
             if text.is_empty() || stack.len() >= 8 {
                 return Err(error(&span, "LY001", "Expected a named lyrics section"));
+            }
+            if !partial && text == "cluster" {
+                return Err(renamed(span, text, "letter"));
             }
             stack.push(Block {
                 name: text.into(),

@@ -267,7 +267,7 @@ Pin versions and use direct URLs without credentials or redirects. The extension
 
 **Choosing a weight mode.** Use a font with a variable weight axis for smooth changes. The renderer targets weights from 100 to 900. `font-weight-stages: exact;` draws each requested weight. An integer from `3` to `17` caches that many samples and blends adjacent weights. The default is `3`. Try `9` for a balance between sharpness and memory use. Exact weights refresh the glyphs whose weight changes, which can cost more during playback.
 
-**Reading direction.** Use `align: start;` or `end` to follow the text direction. `left`, `right` and `center` are also available. The renderer keeps the logical timing of each part while arranging glyphs in visual order. A letter can be a cluster of several characters. Joining scripts keep connected shapes together, and mixed-direction words can skip letter effects. Use word motion for a movement that needs to read consistently across scripts.
+**Reading direction.** Use `align: start;` or `end` to follow the text direction. `left`, `right` and `center` are also available. The renderer keeps the logical timing of each part while arranging glyphs in visual order. Joining scripts keep connected shapes together, and mixed-direction words can skip letter effects. Use word motion for a movement that needs to read consistently across scripts.
 
 
 ## Line focus
@@ -434,7 +434,7 @@ Inside `word { glow { … } }`, set `enabled`, a `color` and optional `opacity` 
 
 ### Weight and width pulse
 
-A pulse changes weight and width together. With `scope: letter;` each cluster starts as the sweep reaches it. Adjacent attacks can overlap, so short notes can still thicken gradually. With `scope: word;` the whole word moves together.
+A pulse changes weight and width together. With `scope: letter;` each letter starts as the sweep reaches it. Adjacent attacks can overlap, so short notes can still thicken gradually. With `scope: word;` the whole word moves together.
 
 | `pulse` property | Meaning |
 | --- | --- |
@@ -456,7 +456,7 @@ The compiler turns a pulse into four stops. The attack reaches the requested wei
       scope: letter;
       weight: 400;
       width: 0.125;
-      attack: syllable.duration / max(1, letter.count) * 2;
+      attack: letter.duration * 2;
       hold: 140ms;
       settle: 680ms;
     }
@@ -537,24 +537,46 @@ The weight drops by 80 per step away from focus. On the focused line at 50% prog
 
 ### Inputs
 
+A syllable is a separately timed part of a word, not a linguistic syllable. A letter is one visible character (grapheme cluster). Indices start at zero in reading order.
+
+```text
+line “I Never”                         line.words = 2
+├── word “I”                           word.index = 0
+└── word “Never”                       word.index = 1, word.syllables = 2, word.letters = 5
+    ├── syllable “Ne”                  syllable.index = 0, syllable.letters = 2
+    │   ├── letter “N”                 letter.index = 0, letter.syllable-index = 0
+    │   └── letter “e”                 letter.index = 1, letter.syllable-index = 1
+    └── syllable “ver”                 syllable.index = 1, syllable.letters = 3
+        ├── letter “v”                 letter.index = 2, letter.syllable-index = 0
+        ├── letter “e”                 letter.index = 3, letter.syllable-index = 1
+        └── letter “r”                 letter.index = 4, letter.syllable-index = 2
+```
+
+If “ver” lasts 600 ms, each letter gets 200 ms of `letter.duration`. Use this for evenly spaced beats. Use `highlight.duration` to follow the visible sweep, whose timing depends on the highlight settings.
+
 | Input | Available on | Meaning |
 | --- | --- | --- |
 | `line.distance` | All targets and focus | Signed distance from focus, negative for sung lines, positive for upcoming lines. Focus uses its configured step. |
 | `line.progress` | All targets and focus | Fraction of the line sung, from 0 to 1. In focus it stays at 0 before the line and 1 afterward. |
 | `word.progress` | `word`, `syllable`, `letter` | Progress from the first part’s start through the last part’s end in this word. |
 | `syllable.progress` | `syllable`, `letter` | Progress through the current timed part. |
-| `letter.progress`, `cluster.progress` | `letter` | Shared progress through the timed part. For an individual letter’s sweep use `highlight.progress`. |
+| `letter.progress` | `letter` | Shared progress through the timed part. For an individual letter’s sweep use `highlight.progress`. |
 | `time` | All targets and focus | Playback position in seconds before lyric offsets. Pauses and seeks follow the player. |
 | `playback.rate` | All targets and focus | Playback speed, with 1 for normal speed. |
 | `viewport.width`, `viewport.height` | All targets and focus | Width and height of the lyrics canvas in CSS pixels. |
 | `scroll.velocity` | All targets and focus | This line’s animated scroll speed in CSS pixels per second. Positive moves the text up. It is zero outside a glide. |
-| `cluster.index`, `cluster.count` | `letter` | Zero-based index in reading order and total clusters across the whole word, including its other timed parts. |
+| `line.words` | All targets and focus | Number of words in the line, including any wrapped rows. |
+| `word.index` | `word`, `syllable`, `letter` | Word index within the line. |
+| `word.syllables`, `word.letters` | `word`, `syllable`, `letter` | Counts of timed parts and letters in the whole word. |
+| `syllable.index`, `syllable.letters` | `syllable`, `letter` | Timed part index within the word and letter count in that part. |
 | `line.elapsed`, `line.duration` | All targets and focus | Signed time since line start and total duration, in milliseconds. |
 | `word.elapsed`, `word.duration` | `word`, `syllable`, `letter` | Milliseconds since the first part started and the span through the last part’s end. |
 | `syllable.elapsed`, `syllable.duration` | `syllable`, `letter` | Milliseconds since this part started and its sung duration. The duration is zero for a line-synced word. |
-| `letter.index`, `letter.count` | `letter` | Zero-based index in reading order and number of independently animated clusters in this timed part. |
+| `letter.index` | `letter` | Letter index within the word. |
+| `letter.syllable-index` | `letter` | Letter index within the timed part. |
+| `letter.duration` | `letter` | `syllable.duration / syllable.letters` in milliseconds, zero for line-synced lyrics. |
 | `letter.position` | `letter` | Visual position within the word, from −1 at the left to 1 at the right. A single centered letter is 0. |
-| `highlight.start`, `highlight.end`, `highlight.duration` | `letter` | Nominal sweep window in milliseconds, relative to the timed part. It uses the configured swipe lead, duration and edges, with equal shares per cluster before easing. All three are zero for a line-synced word. |
+| `highlight.start`, `highlight.end`, `highlight.duration` | `letter` | Nominal sweep window in milliseconds, relative to the timed part. It uses the configured swipe lead, duration and edges, with equal shares per letter before easing. All three are zero for a line-synced word. |
 | `highlight.elapsed` | `letter` | Milliseconds since the highlight reached this letter. Negative values mean the sweep has yet to arrive. |
 | `highlight.progress`, `letter.highlight` | `letter` | Fraction of the letter’s sweep window, clamped to 0–1. With a zero-length window it switches from 0 to 1 at onset. |
 | `expression.pitch` | All targets and focus | Signed pitch cue in semitones, limited to −24 through 24. |
@@ -562,7 +584,20 @@ The weight drops by 80 per step away from focus. On the focused line at 50% prog
 
 Use `album.primary` as a color value, for example `word { fill: album.primary; }`. It resolves the host’s `--blyrics-album-primary` or Material palette’s `--m3c-primary`, then ThemeSong’s primary text color or white. It does not sample the artwork or participate in numeric formulas.
 
-`cluster` is another name for `letter`. `word:active` is another name for `word`. Pick a single spelling for each target in a scope.
+`word:active` is another name for `word`. Pick a single spelling for each target in a scope.
+
+### Renaming structure inputs
+
+The editor offers fixes for removed names. Check existing uses of `letter.index` yourself because the spelling is still valid and its scope has changed.
+
+| Previous spelling | Use now |
+| --- | --- |
+| `cluster` target | `letter` |
+| `cluster.index` | `letter.index` |
+| `cluster.count` | `word.letters` |
+| `cluster.progress` | `letter.progress` |
+| `letter.count` | `syllable.letters` |
+| `letter.index` within a timed part | `letter.syllable-index` |
 
 ### Operators, functions and units
 
@@ -580,7 +615,7 @@ Use `combine(…)` in a keyframe, motion formula or focus block to keep the cont
 | --- | --- | --- |
 | `font-weight` | Add weight units to the focused or active weight. | `combine(150 * expression.intensity)` |
 | `width` | Add fractions of the original advance. A value of 0.1 adds 10%. | `combine(0.1)` |
-| `letter-spacing` | Add px or em between clusters. | `combine(0.02em)` |
+| `letter-spacing` | Add px or em between letters. | `combine(0.02em)` |
 | `translate-x`, `translate-y` | Add local offsets in px or em. Negative Y moves up. | `combine(-0.1em)` |
 | `scale`, `scale-x`, `scale-y` | Multiply the applicable axes. | `combine(1.1)` |
 | `opacity` | Multiply alpha by a factor from 0 to 1. | `combine(0.8)` |
@@ -650,13 +685,13 @@ Set `animation-timeline` to a formula to choose the point to sample in every cli
     to { glow: 1.5; }
   }
   letter {
-    animation: brighten when(letter.count > 1);
+    animation: brighten when(syllable.letters > 1);
     animation-timeline: highlight.progress * (0.7 + 0.3 * expression.intensity);
   }
 }
 ```
 
-Append `when(…)` to any clip to skip it when the formula is zero. Other clips keep running. This example brightens letters as the sweep passes and lets a singer’s intensity cue increase the peak. A single-cluster part keeps its usual glow.
+Append `when(…)` to any clip to skip it when the formula is zero. Other clips keep running. This example brightens letters as the sweep passes and lets a singer’s intensity cue increase the peak. A one-letter syllable keeps its usual glow.
 
 For long lines, give letter keyframes a shared timeline such as `highlight.progress` or `(syllable.elapsed - highlight.start) / max(300, highlight.duration)`. The renderer can calculate each letter’s start, duration and `when(…)` conditions once during layout if they depend only on timing, letter positions or counts. The [default wave](#a-letter-wave-with-keyframes) uses this path. Formulas that depend on live inputs such as vocal intensity or playback rate update on every frame.
 
@@ -845,7 +880,7 @@ The editor marks errors at the offending text. Select the diagnostic to see sugg
 | A declaration is underlined | `LY001` covers syntax, `LY002` unknown names, `LY003` invalid values and `LY004` duplicates. Check the enclosing section and the preceding semicolon. |
 | An animation fails to compile | `LY005` flags a size limit, `LY006` a formula, `LY007` keyframes and `LY008` conditions. Check the target’s inputs, units and enclosing scopes. |
 | The line changes color but words do not sweep | Verify the song has word timings, `disable-richsync` is off and the highlight is enabled. |
-| Only some letters move | Test a word with separate clusters. Connected letters, ligatures and mixed-direction text can move together. Check **Show stylized animations** and the delay between letters. |
+| Only some letters move | Test a word with separate letters. Connected letters, ligatures and mixed-direction text can move together. Check **Show stylized animations** and the delay between letters. |
 | The weight stays constant | Check that the selected font loaded, supports variable weights and has room to grow from its base weight. |
 | Playback stutters | Try fewer weight stages, smaller glow radii and less blur. Try the animation on `word` before applying it to every `letter`. |
 | An effect disappears when paused or fullscreen | Check all matching `when` blocks, especially replacement animation lists. Check the system reduced-motion setting, which suppresses custom motion and pulses. |

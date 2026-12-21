@@ -663,11 +663,11 @@ impl Style {
             let scroll_calc = path.starts_with("scroll")
                 && v.starts_with("calc(")
                 && !expression::inputs("line").any(|i| i != "line.distance" && v.contains(i));
-            let uses_input = v
-                .split(|c: char| !c.is_ascii_alphabetic() && c != '.')
-                .any(|token| {
-                    !token.is_empty() && expression::inputs("letter").any(|name| name == token)
-                });
+            let uses_input = v.contains("letter.syllable-index")
+                || v.split(|c: char| !c.is_ascii_alphabetic() && c != '.')
+                    .any(|token| {
+                        !token.is_empty() && expression::inputs("letter").any(|name| name == token)
+                    });
             let mut depth = 0_u32;
             let math_function = ["calc(", "min(", "max(", "clamp(", "sin(", "cos(", "abs("]
                 .iter()
@@ -1024,7 +1024,6 @@ impl Compiler {
             }
             let path = match name {
                 "word:active" => "word",
-                "cluster" => "letter",
                 _ => name,
             };
             self.visit(&mut style, &roots, scope, path, child);

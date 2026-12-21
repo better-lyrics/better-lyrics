@@ -72,7 +72,6 @@ pub fn completions(source: &str, token: &str) -> Vec<&'static str> {
         .filter(|v| !v.starts_with("when "))
         .map(|s| match s.as_str() {
             "word:active" => "word",
-            "cluster" => "letter",
             s => s,
         })
         .collect();
@@ -163,6 +162,73 @@ mod wasm {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn structure_inputs_follow_the_target() {
+        let names = [
+            ("line", &["line.words"][..]),
+            (
+                "word",
+                &["word.index", "word.syllables", "word.letters"][..],
+            ),
+            ("syllable", &["syllable.index", "syllable.letters"][..]),
+            (
+                "letter",
+                &["letter.index", "letter.syllable-index", "letter.duration"][..],
+            ),
+        ];
+        for (depth, (target, _)) in names.iter().enumerate() {
+            let prefix = format!("@lyrics {{ {target} {{ scale: ");
+            let options = completions(&prefix, "");
+            for (level, (_, inputs)) in names.iter().enumerate() {
+                for input in *inputs {
+                    let result = compile(&format!("{prefix}1 + {input} * 0.01; }} }}"));
+                    assert_eq!(result.errors.is_empty(), level <= depth, "{target} {input}");
+                    assert_eq!(options.contains(input), level <= depth, "{target} {input}");
+                }
+            }
+        }
+        let result = compile("@lyrics { letter { scale: letter.syllable-index-1; } }");
+        assert!(result.blocks[0].css.contains("letter.syllable-index 1 sub"));
+    }
+
+    #[test]
+    fn removed_names_offer_exact_editor_replacements() {
+        for (old, new) in [
+            ("cluster", "letter"),
+            ("cluster.index", "letter.index"),
+            ("cluster.count", "word.letters"),
+            ("cluster.progress", "letter.progress"),
+            ("cluster.duration", "letter.duration"),
+            ("letter.count", "syllable.letters"),
+        ] {
+            let field = if old == "cluster" {
+                "cluster { scale: 1; }".to_owned()
+            } else {
+                format!("letter {{ scale: combine(1 + {old} * 0.1); }}")
+            };
+            let source = format!("/* 🎶 */ @lyrics {{ {field} }}");
+            let report = &compile(&source).errors[0];
+            assert_eq!(report.replacement.as_deref(), Some(new));
+            let fixed = source.replace(old, new);
+            assert!(compile(&fixed).errors.is_empty(), "{fixed}");
+            assert_eq!(
+                report.from,
+                source.split(old).next().unwrap().encode_utf16().count()
+            );
+            assert_eq!(report.to, report.from + old.len());
+        }
+        let source = "@lyrics { word { pulse { scope : /* target */ cluster; } } }";
+        let report = &compile(source).errors[0];
+        assert_eq!(report.replacement.as_deref(), Some("letter"));
+        assert!(compile(&source.replace("cluster", "letter"))
+            .errors
+            .is_empty());
+        assert!(!completions("@lyrics { ", "").contains(&"cluster"));
+        assert!(!completions("@lyrics { letter { scale: ", "")
+            .iter()
+            .any(|i| i.starts_with("cluster.") || *i == "letter.count"));
+    }
+
     #[test]
     fn portable_appearance() {
         let theme = compile(
@@ -441,7 +507,7 @@ mod tests {
         let result = compile("@lyrics {
             @keyframes pop { 50% { scale: 1.1; } }
             letter {
-                animation: pop when(max(letter.index, 1) < letter.count), pop when(syllable.duration >= 900);
+                animation: pop when(max(letter.syllable-index, 1) < syllable.letters), pop when(syllable.duration >= 900);
                 animation-timeline: (highlight.elapsed + 50) / max(highlight.duration, 1);
                 translate-x: 0.1em * letter.position * letter.highlight;
                 translate-y: -1px * expression.pitch * highlight.progress;
@@ -450,7 +516,9 @@ mod tests {
         assert!(result.errors.is_empty());
         let css = &result.blocks[0].css;
         assert_eq!(css.matches("formula(animation-timeline number").count(), 2);
-        assert!(css.contains("formula(when number letter.index 1 max letter.count lt)"));
+        assert!(
+            css.contains("formula(when number letter.syllable-index 1 max syllable.letters lt)")
+        );
         assert!(css.contains("formula(when number syllable.duration 900 ge)"));
         assert!(completions(
             "@lyrics { letter { animation-timeline: highlight.",
@@ -483,7 +551,7 @@ mod tests {
             "@lyrics {
             line { color: album.primary; focus { blur: abs(scroll.velocity) * 0.01px; } }
             word { glow-radius: min(20px, word.duration * 0.012px); }
-            cluster { translate-y: sin(time * 4 + cluster.index * 0.4) * 3px;
+            letter { translate-y: sin(time * 4 + letter.index * 0.4) * 3px;
                 scale: 1 + playback.rate / max(1, viewport.width); }
         }",
         );
@@ -491,7 +559,7 @@ mod tests {
         let css = &result.blocks[0].css;
         assert!(css.contains("var(--blyrics-album-primary,"));
         assert!(css.contains("formula(glow-radius px"));
-        assert!(css.contains("time 4 mul cluster.index"));
+        assert!(css.contains("time 4 mul letter.index"));
         assert!(!compile("@lyrics { word { glow-radius: word.progress; } }")
             .errors
             .is_empty());
@@ -534,7 +602,7 @@ mod tests {
             completions("@lyrics { when playing { word { pulse { sco", "sco").contains(&"scope")
         );
         assert!(
-            completions("@lyrics { word { pulse { attack: let", "let").contains(&"letter.count")
+            completions("@lyrics { word { pulse { attack: let", "let").contains(&"letter.duration")
         );
         assert!(
             completions("@lyrics { @keyframes gain { to { width: com", "com").contains(&"combine")
@@ -677,7 +745,7 @@ mod tests {
           line:active { font-weight: +80; }
           letter { animation: thicken calc(syllable.duration / 2) stagger(calc(10ms * playback.rate)); opacity: combine(1 - letter.highlight * 0.3); }
           word {
-            pulse { scope: letter; attack: syllable.duration / letter.count * 2; weight: calc(200 * playback.rate); width: 0.125; timeline: letter.highlight; }
+            pulse { scope: letter; attack: syllable.duration / syllable.letters * 2; weight: calc(200 * playback.rate); width: 0.125; timeline: letter.highlight; }
             glow { min-duration: calc(0.3s + syllable.duration); radius-to: 12px * word.progress; }
             highlight { duration: 1 + word.progress; lead: calc(15%); }
             wobble-duration: syllable.duration;
@@ -694,7 +762,7 @@ mod tests {
         let v = &result.rules[0].values;
         assert_eq!(
             v["--blyrics-word-pulse-attack"],
-            "formula(value number syllable.duration letter.count div 2 mul)"
+            "formula(value number syllable.duration syllable.letters div 2 mul)"
         );
         assert!(v["--blyrics-focus-animation"].contains("formula(+font-weight"));
         assert!(v["--blyrics-line-animation"].contains("formula(+font-weight"));

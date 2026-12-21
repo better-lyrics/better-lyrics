@@ -53,7 +53,6 @@ pub const ROOT: &[&str] = &[
     "instrumental",
     "credits",
     "word:active",
-    "cluster",
     "@keyframes",
 ];
 

@@ -14,10 +14,10 @@ pub struct Issue {
 pub struct Message {
     code: String,
     message: String,
-    from: usize,
-    to: usize,
+    pub(crate) from: usize,
+    pub(crate) to: usize,
     help: Vec<String>,
-    replacement: Option<String>,
+    pub(crate) replacement: Option<String>,
     related: Vec<Related>,
 }
 
