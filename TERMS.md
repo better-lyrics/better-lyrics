@@ -1,6 +1,6 @@
 # Better Lyrics Terms of Service
 
-**Last updated December 21, 2026**
+**Last updated December 22, 2026**
 
 Better Lyrics is a free, noncommercial community project. These Terms cover the online services we operate, including our lyrics API, Unison, and the Theme Marketplace. Our [Privacy Policy](PRIVACY.md) explains how we handle personal data.
 
@@ -42,17 +42,19 @@ We may remove content, restrict or block access (including by IP address, device
 
 ## API access
 
-For public API access, follow the [official Better Lyrics API documentation](https://docs.betterlyrics.org/). **You must obtain our prior written permission before using any API, endpoint, or method that we do not document there for public use.** This includes the extension’s internal API at `lyrics.api.dacubeking.com`.
+Public API access is limited to the APIs described in the [official Better Lyrics API documentation](https://docs.betterlyrics.org/) and is subject to that documentation.
 
-This rule applies whether you connect directly or through a script, proxy, or third-party client. You do not need separate permission for requests our official extension and websites make during normal use.
+**The extension’s internal API at `lyrics.api.dacubeking.com` is reserved exclusively for our official extension and websites.** You may not access or use it for any purpose, whether directly or through a script, proxy, or third-party client. We do not grant permission for any other use. Any existing unauthorized use must cease immediately. If you violate or attempt to circumvent this restriction, we may take any action we consider necessary, at any time and without notice.
+
+**You must obtain our prior written permission before using any other API, endpoint, or method not described in that documentation**, whether directly or through a script, proxy, or third-party client. To request permission, email <better-lyrics@boidu.dev> and describe your intended use.
+
+Nothing in this section restricts normal use of our official extension and websites.
 
 Do not bypass, attempt to bypass, or help others bypass CAPTCHAs, authentication, rate limits, or other access controls on any of our services. Permission to use an API does not waive these restrictions.
 
 If you use an undocumented endpoint without permission, or bypass or try to bypass our access controls, we may block, rate limit, or ban you at any time and without notice, and take any other steps available to us to protect the services.
 
 In exceptional cases, such as abuse or excessive load, we may also limit an individual’s access to the public API.
-
-To request permission, email <better-lyrics@boidu.dev> and describe your intended use.
 
 ## Availability and warranties
 
