@@ -165,18 +165,20 @@ ytmusic-player-page[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[b
   box-shadow: none !important;
 }
 
-/* A column, because the renderer's canvas is a sibling of the lyrics it draws: sized to the
-   wrapper's width, it would take a whole row and squeeze the message to one word per line. Its
-   negative bottom margin still lays it over the message in a column. */
+/* Stretch the canvas and its sibling layout across the column. Centering them horizontally
+   lets both collapse to zero width when fullscreen opens before the Lyrics tab. */
 ytmusic-player-page[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[blyrics-no-lyrics] #blyrics-wrapper {
   display: flex !important;
   flex-direction: column;
   height: 100%;
   justify-content: center;
-  align-items: center;
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  transition-delay: var(--blyrics-no-lyrics-slide-delay);
+  animation: blyrics-no-lyrics-fade-out 0.3s ease var(--blyrics-no-lyrics-slide-delay) both;
+}
+
+/* A newly created wrapper has no previous opacity to transition from. */
+@keyframes blyrics-no-lyrics-fade-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
 }
 
 /* Reset fullscreen layout when disabled - video mode */
