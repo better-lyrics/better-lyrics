@@ -22,6 +22,7 @@ import {
 import {
   cleanup as cleanupLyrics,
   injectHeadTags,
+  hideDockWhenLyricsUnavailable,
   observeLyricsPageType,
   reloadAlbumArt,
   setupAdObserver,
@@ -72,6 +73,7 @@ async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): 
   setupAdObserver();
   enableLyricsTab();
   observeLyricsPageType();
+  hideDockWhenLyricsUnavailable();
   setupHomepageFullscreenHandler();
   hideCursorOnIdle();
   handleSettings();

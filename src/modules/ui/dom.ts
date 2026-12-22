@@ -39,7 +39,7 @@ import type { LyricContributor } from "@modules/lyrics/providers/shared";
 import type { ThumbnailElement } from "@modules/lyrics/requestSniffer/NextResponse";
 import { getArtworkMetadata } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { measureWidth, type ObserverHandle, observeLayoutWidth, observeResize } from "@modules/ui/layout/layoutWidth";
-import { lyricsElementAdded, mainView } from "@modules/ui/mainLyricsView";
+import { lyricsElementAdded, mainView, onMainViewUnavailable } from "@modules/ui/mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import { syncKaraoke } from "@modules/karaoke/karaokeView";
 import {
@@ -488,7 +488,7 @@ function hidePlayerBarOnDockLeave(): void {
   document.getElementById("layout")?.removeAttribute("show-fullscreen-controls");
 }
 
-type DockSuppressionReason = "ad" | "loading" | "noLyrics" | "notLyricsPage";
+type DockSuppressionReason = "ad" | "loading" | "noLyrics" | "notLyricsPage" | "unavailable";
 const dockSuppressionReasons = new Set<DockSuppressionReason>();
 
 const DOCK_HOST_CLASS = "blyrics-has-dock";
@@ -497,6 +497,10 @@ let lyricsPageTypeObserver: MutationObserver | null = null;
 
 function syncNotLyricsPageSuppression(tabRenderer: Element): void {
   setDockSuppression("notLyricsPage", tabRenderer.getAttribute("page-type") !== LYRICS_PAGE_TYPE);
+}
+
+export function hideDockWhenLyricsUnavailable(): void {
+  onMainViewUnavailable(() => setDockSuppression("unavailable", true));
 }
 
 export function observeLyricsPageType(): void {

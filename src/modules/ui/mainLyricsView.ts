@@ -7,6 +7,15 @@ import { createLyricsView } from "@modules/ui/lyricsRenderer";
 
 // -- The side panel's view --------------------------
 
+let isUnavailable = false;
+let unavailableListener: (() => void) | null = null;
+
+/** Calls `listener` once the browser turns out unable to draw lyrics, which holds until the page reloads. */
+export function onMainViewUnavailable(listener: () => void): void {
+  unavailableListener = listener;
+  if (isUnavailable) listener();
+}
+
 /**
  * The side panel's lyrics view. Created at import time, long before YouTube Music has rendered a
  * lyrics tab, so it is given no mount: the injection names one once it has built the wrapper.
@@ -19,6 +28,10 @@ export const mainView: Omit<ReturnType<typeof createLyricsView>, "destroy"> = cr
   window,
   creditsLabel: t("lyrics_writtenBy"),
   host: ytmHost,
+  onUnavailable() {
+    isUnavailable = true;
+    unavailableListener?.();
+  },
 });
 
 // -- Tick options --------------------------

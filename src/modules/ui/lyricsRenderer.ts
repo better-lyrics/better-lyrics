@@ -161,6 +161,7 @@ interface ViewOptions extends LyricsRendererOptions {
   pip?: boolean;
   stageScale?: () => number;
   creditsLabel?: string;
+  onUnavailable?: () => void;
 }
 
 export function createLyricsView(
@@ -290,6 +291,7 @@ export function createLyricsView(
     } else {
       logCore(RENDERER_UNAVAILABLE_LOG);
       active = createUnavailableView(options.document, options.mount);
+      options.onUnavailable?.();
     }
     updateSettings();
     return active;
@@ -329,6 +331,7 @@ export function createLyricsView(
       active.destroy();
       active = createUnavailableView(options.document, mount);
       if (attached) active.setLyrics([]);
+      options.onUnavailable?.();
     });
   }
 

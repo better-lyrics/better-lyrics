@@ -54,3 +54,7 @@
 .blyrics-renderer-unavailable-hint + .blyrics-renderer-unavailable-hint {
 	margin-top: 1.6rem;
 }
+
+.blyrics-renderer-unavailable ~ .blyrics-footer {
+	display: none;
+}
