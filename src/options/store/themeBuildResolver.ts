@@ -19,7 +19,7 @@ function canaryOrdinal(parts: number[]): number | null {
   return ordinal === 0 ? null : ordinal;
 }
 
-// Theme versions and minimum requirements compare each part numerically.
+// -- Theme versions and minimum requirements --------------------------
 
 function isNumericVersionAtLeast(current: string, required: string): boolean {
   const currentParts = parseVersionParts(current);
@@ -80,7 +80,6 @@ export function isVersionCompatible(themeMinVersion: string, extensionVersion: s
   const releaseOrder = compareReleaseParts(running, minimum);
   if (releaseOrder !== 0) return releaseOrder > 0;
 
-  // A three-part minimum admits every canary. Stable meets every minimum for its release.
   const canary = canaryOrdinal(running);
   return canary === null || canary >= (minimum[3] ?? 0);
 }
