@@ -19,9 +19,9 @@ function canaryOrdinal(parts: number[]): number | null {
   return ordinal === 0 ? null : ordinal;
 }
 
-// -- Theme build versions --------------------------
+// -- Theme versions and minimum requirements --------------------------
 
-function isThemeVersionAtLeast(current: string, required: string): boolean {
+function isNumericVersionAtLeast(current: string, required: string): boolean {
   const currentParts = parseVersionParts(current);
   const requiredParts = parseVersionParts(required);
 
@@ -40,15 +40,20 @@ function isThemeVersionAtLeast(current: string, required: string): boolean {
 
 // -- Extension versions --------------------------
 
-export function compareExtensionVersions(a: string, b: string): number {
-  const partsA = parseVersionParts(a);
-  const partsB = parseVersionParts(b);
-
+function compareReleaseParts(partsA: number[], partsB: number[]): number {
   for (let i = 0; i < 3; i++) {
     const releaseA = partsA[i] ?? 0;
     const releaseB = partsB[i] ?? 0;
     if (releaseA !== releaseB) return releaseA - releaseB;
   }
+  return 0;
+}
+
+export function compareExtensionVersions(a: string, b: string): number {
+  const partsA = parseVersionParts(a);
+  const partsB = parseVersionParts(b);
+  const releaseOrder = compareReleaseParts(partsA, partsB);
+  if (releaseOrder !== 0) return releaseOrder;
 
   const canaryA = canaryOrdinal(partsA);
   const canaryB = canaryOrdinal(partsB);
@@ -64,11 +69,19 @@ export function isCanaryVersion(version: string): boolean {
 }
 
 export function targetsOldLayout(minVersion?: string): boolean {
-  return !minVersion || compareExtensionVersions(minVersion, NATIVE_LAYOUT_VERSION) < 0;
+  return !minVersion || !isNumericVersionAtLeast(minVersion, NATIVE_LAYOUT_VERSION);
 }
 
 export function isVersionCompatible(themeMinVersion: string, extensionVersion: string): boolean {
-  return !targetsOldLayout(themeMinVersion) && compareExtensionVersions(extensionVersion, themeMinVersion) >= 0;
+  if (targetsOldLayout(themeMinVersion)) return false;
+
+  const running = parseVersionParts(extensionVersion);
+  const minimum = parseVersionParts(themeMinVersion);
+  const releaseOrder = compareReleaseParts(running, minimum);
+  if (releaseOrder !== 0) return releaseOrder > 0;
+
+  const canary = canaryOrdinal(running);
+  return canary === null || canary >= (minimum[3] ?? 0);
 }
 
 export function isThemeCompatible(theme: { minVersion?: string; builds?: ThemeBuild[] }): boolean {
@@ -83,7 +96,7 @@ export function resolveBuildForVersion(builds: ThemeBuild[], extensionVersion: s
 
   for (const candidate of builds) {
     if (!isVersionCompatible(candidate.minVersion, extensionVersion)) continue;
-    if (best === null || isThemeVersionAtLeast(candidate.version, best.version)) {
+    if (best === null || isNumericVersionAtLeast(candidate.version, best.version)) {
       best = candidate;
     }
   }
