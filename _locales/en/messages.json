@@ -847,6 +847,26 @@
     "message": "Spicy Lyrics",
     "description": "Spicy Lyrics provider name"
   },
+  "lyrics_accelerationOff": {
+    "message": "Lyrics can't load without graphics acceleration",
+    "description": "Heading shown in place of the lyrics when the browser has neither WebGPU nor WebGL2, usually because graphics acceleration is off"
+  },
+  "lyrics_accelerationOffAlreadyOn": {
+    "message": "If it's already on, try updating your browser or graphics driver.",
+    "description": "Last line under lyrics_accelerationOff in every browser. 'It' is the graphics acceleration setting"
+  },
+  "lyrics_accelerationOffHintChromium": {
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System, under \"Use graphics acceleration when available\". Relaunch your browser and your lyrics should be back.",
+    "description": "Text under lyrics_accelerationOff in Chrome and other Chromium browsers. The quoted setting name is Chrome's own English label"
+  },
+  "lyrics_accelerationOffHintEdge": {
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System and performance, under \"Use graphics acceleration when available\". Restart Edge and your lyrics should be back.",
+    "description": "Text under lyrics_accelerationOff in Microsoft Edge. The quoted setting name is Edge's own English label"
+  },
+  "lyrics_accelerationOffHintFirefox": {
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → General → Performance: untick \"Use recommended performance settings\", then tick \"Use hardware acceleration when available\". Restart Firefox and your lyrics should be back.",
+    "description": "Text under lyrics_accelerationOff in Firefox. The quoted setting names are Firefox's own English labels"
+  },
   "lyrics_syncedBy": {
     "message": "Synced by",
     "description": "Label in the lyrics footer and karaoke end card, before the name of the person who made the timed lyrics"
@@ -1510,22 +1530,6 @@
   "lyrics_notFound": {
     "message": "No lyrics found for this song",
     "description": "Message when no lyrics are available"
-  },
-  "lyrics_rendererUnavailable": {
-    "message": "Lyrics need WebGPU or WebGL2",
-    "description": "Shown when neither WebGPU nor WebGL2 is available"
-  },
-  "lyrics_rendererUnavailableHintChromium": {
-    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. Turn on \"Use graphics acceleration when available\" in Settings → System, then relaunch the browser.",
-    "description": "Hint under lyrics_rendererUnavailable in Chrome and other Chromium browsers. The quoted setting name is Chrome's own English label"
-  },
-  "lyrics_rendererUnavailableHintEdge": {
-    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. Turn on \"Use graphics acceleration when available\" in Settings → System and performance, then restart Edge.",
-    "description": "Hint under lyrics_rendererUnavailable in Microsoft Edge. The quoted setting name is Edge's own English label"
-  },
-  "lyrics_rendererUnavailableHintFirefox": {
-    "message": "Use a browser and graphics driver that support WebGPU or WebGL2. In Settings → General → Performance, untick \"Use recommended performance settings\", tick \"Use hardware acceleration when available\", then restart Firefox.",
-    "description": "Hint under lyrics_rendererUnavailable in Firefox. The quoted setting names are Firefox's own English labels"
   },
   "lyrics_resumeAutoscroll": {
     "message": "Resume autoscroll",
