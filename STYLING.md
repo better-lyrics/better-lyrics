@@ -860,7 +860,7 @@ Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades
 
 ```rics
 @lyrics {
-  line { font-size: 3rem; text-wrap: balance; optical-sizing: auto; word-spacing: 0.06em; }
+  line { font-size: 3rem; text-wrap: balance; word-spacing: 0.06em; }
   stage { font-size: 4rem; translation-size: 2rem; gap: 0.4em; decoration-entry: false; }
   pip { font-size: 5cqw; inset: 0.55em; credits-inset: 0.55em; blur: 0 1px 2px; }
   backing { active-color: white; inactive-color: #999; opacity: 0.8; }
@@ -868,7 +868,7 @@ Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades
 }
 ```
 
-PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. An explicit `opsz` axis takes precedence over automatic optical sizing.
+PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. Fonts with an `opsz` axis adapt to each row’s font size by default, as they do in browsers. Set `optical-sizing: none` to turn that off, or set `"opsz"` in `font-variation-settings` to choose a fixed value.
 
 Use `line:active { color: oklch(from album-primary(#b69df8) .8 clamp(.07, c, .16) h); }` to derive a color from the album. The host passes the seed with the renderer values. Without a seed the same expression uses the hex fallback. Relative `oklab` colors can use the source channels `l`, `a` and `b`.
 
