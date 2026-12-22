@@ -285,6 +285,8 @@ async function processBatchTranslationsAndRomanizations(
   isStale: () => boolean,
   signal?: AbortSignal
 ): Promise<void> {
+  if (linesData.length === 0) return;
+
   const lyrics = data.lyrics!;
   const targetTranslationLang = AppState.translationLanguage;
   const isRomanizationEnabled = AppState.isRomanizationEnabled;
