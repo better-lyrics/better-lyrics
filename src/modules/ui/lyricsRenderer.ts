@@ -76,11 +76,11 @@ function ensureLoaded(): boolean {
 function hardwareAccelerationHint(): string {
   switch (getBrowserVendor()) {
     case "firefox":
-      return t("lyrics_rendererUnavailableHintFirefox");
+      return t("lyrics_accelerationOffHintFirefox");
     case "edge":
-      return t("lyrics_rendererUnavailableHintEdge");
+      return t("lyrics_accelerationOffHintEdge");
     default:
-      return t("lyrics_rendererUnavailableHintChromium");
+      return t("lyrics_accelerationOffHintChromium");
   }
 }
 
@@ -101,7 +101,7 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
       container.className = LYRICS_CLASS;
       const message = doc.createElement("div");
       message.className = `${ERROR_CLASS} ${RENDERER_UNAVAILABLE_CLASS}`;
-      message.textContent = t("lyrics_rendererUnavailable");
+      message.textContent = t("lyrics_accelerationOff");
       const hint = doc.createElement("p");
       hint.className = RENDERER_UNAVAILABLE_HINT_CLASS;
       hint.textContent = hardwareAccelerationHint();
