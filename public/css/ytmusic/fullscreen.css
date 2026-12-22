@@ -171,7 +171,6 @@ ytmusic-player-page[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[b
   display: flex !important;
   flex-direction: column;
   height: 100%;
-  justify-content: center;
   animation: blyrics-no-lyrics-fade-out 0.3s ease var(--blyrics-no-lyrics-slide-delay) both;
 }
 
