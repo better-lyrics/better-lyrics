@@ -27,9 +27,9 @@ jobs:
           VERSION='${{ github.event.inputs.version }}'
 
           if [[ "$IS_CANARY" == "true" ]]; then
-            # Rule: Must be 4 digits, optional suffix
-            if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+ ]]; then
-              echo "::error::Canary releases must use a 4-digit version (e.g., 2.1.0.1 or 2.1.0.1-canary)."
+            # A zero fourth component identifies a stable release.
+            if [[ ! $VERSION =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[1-9][0-9]*(-canary)?$ ]]; then
+              echo "::error::Canary numbers start at 1. Use a version like 2.1.0.1 or 2.1.0.1-canary."
               exit 1
             fi
             echo "Version format is valid for canary."
