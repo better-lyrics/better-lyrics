@@ -308,6 +308,13 @@ export function createLyricsWrapper(keepContents = false): HTMLElement {
   wrapper.dataset.extensionRoot = "true";
   tabRenderer.appendChild(wrapper);
 
+  // After a pointer seek, Space should control playback without outlining the clicked line.
+  wrapper.addEventListener("click", event => {
+    if (event.detail > 0 && event.target instanceof Element) {
+      event.target.closest<HTMLElement>(`.${LINE_CLASS}`)?.blur();
+    }
+  });
+
   wrapper.addEventListener("copy", (e: ClipboardEvent) => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) return;
