@@ -851,16 +851,20 @@
     "message": "Lyrics can't load without graphics acceleration",
     "description": "Heading shown in place of the lyrics when the browser has neither WebGPU nor WebGL2, usually because graphics acceleration is off"
   },
+  "lyrics_accelerationOffAlreadyOn": {
+    "message": "If it's already on, try updating your browser or graphics driver.",
+    "description": "Last line under lyrics_accelerationOff in every browser. 'It' is the graphics acceleration setting"
+  },
   "lyrics_accelerationOffHintChromium": {
-    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System, under \"Use graphics acceleration when available\". Relaunch your browser and your lyrics will be back.",
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System, under \"Use graphics acceleration when available\". Relaunch your browser and your lyrics should be back.",
     "description": "Text under lyrics_accelerationOff in Chrome and other Chromium browsers. The quoted setting name is Chrome's own English label"
   },
   "lyrics_accelerationOffHintEdge": {
-    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System and performance, under \"Use graphics acceleration when available\". Restart Edge and your lyrics will be back.",
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → System and performance, under \"Use graphics acceleration when available\". Restart Edge and your lyrics should be back.",
     "description": "Text under lyrics_accelerationOff in Microsoft Edge. The quoted setting name is Edge's own English label"
   },
   "lyrics_accelerationOffHintFirefox": {
-    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → General → Performance: untick \"Use recommended performance settings\", then tick \"Use hardware acceleration when available\". Restart Firefox and your lyrics will be back.",
+    "message": "We use it to keep lyrics smooth, and it looks like it's off in your browser. You can turn it on in Settings → General → Performance: untick \"Use recommended performance settings\", then tick \"Use hardware acceleration when available\". Restart Firefox and your lyrics should be back.",
     "description": "Text under lyrics_accelerationOff in Firefox. The quoted setting names are Firefox's own English labels"
   },
   "lyrics_syncedBy": {
