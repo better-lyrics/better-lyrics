@@ -24,6 +24,9 @@ const rustInputs = paths(local, [
   "Cargo.toml",
   "Cargo.lock",
   "scripts/run.mjs",
+  "../../scripts/rust.mjs",
+  "../theme-compiler/values/src",
+  "../theme-compiler/values/Cargo.toml",
 ]);
 const sharedInputs = [
   join(local, "scripts/shared.mjs"),
@@ -89,7 +92,7 @@ function build(published) {
   run(root, process.execPath, ["--import", "tsx", "tooling/generate-locales.ts"]);
   const expected = {
     "css/themes/Default.rics": hash(join(root, "public/css/themes/Default.rics")),
-    "wasm/theme.wasm": hash(join(root, "theme-compiler/pkg/lyrics_theme_bg.wasm")),
+    "wasm/theme.wasm": hash(join(installed, "../theme-compiler/dist/lyrics_theme_bg.wasm")),
   };
   for (const [file, source] of rendererFiles(join(core, "pkg/braccato_core_rs_bg.wasm"))) {
     // Rspack minifies the fallback loader. Hash its emitted JavaScript below.
@@ -250,9 +253,6 @@ Set BRACCATO_DIR for a non-sibling checkout or CHROME_PATH for Chromium.`);
     "_locales",
     "manifest.json",
     "extension.config.js",
-    "theme-compiler/src",
-    "theme-compiler/Cargo.toml",
-    "theme-compiler/Cargo.lock",
     "tooling/compile-theme.ts",
   ]);
   if (!published) inputs.push(...rustInputs, ...sharedInputs, join(local, "js"), join(local, "package.json"));

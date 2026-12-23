@@ -55,6 +55,8 @@ Preserve the user’s existing choices when editing. Merge declarations into one
 
 ## Choose the right clock
 
+Bare times are milliseconds. Use `scroll { early: 670ms; }` for a 0.67-second look-ahead. For untimed lyrics use `passive-scroll-line-duration`, `passive-scroll-bottom-pause`, `passive-scroll-reset-duration` and `passive-scroll-top-pause` on `panel`. Use `lyric-ending-threshold` for the grouping cutoff. Apply the editor fix to old seconds declarations before editing them.
+
 Follow **line → word → syllable → letter**. A syllable is a separately timed part of a word, not a linguistic syllable. A letter is one visible character (grapheme cluster). Indices start at zero. Each target can read its own inputs and those of its ancestors.
 
 - `line.words` counts words across all wrapped rows.

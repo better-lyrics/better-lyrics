@@ -18,7 +18,7 @@ const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => 
 });
 const rendererAssets = [
   ...rendererFiles(rendererRequire.resolve("@braccato/core/wasm")),
-  ["wasm/theme.wasm", join(projectRoot, "theme-compiler/pkg/lyrics_theme_bg.wasm")],
+  ["wasm/theme.wasm", require.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm")],
 ];
 const fontLicenses = {
   "noto-sans": require.resolve("@fontsource-variable/noto-sans/LICENSE"),

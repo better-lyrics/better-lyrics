@@ -32,7 +32,7 @@
         "typecheck": "npm run generate:locales && tsc --noEmit",
         "theme:editor": "node tooling/check-editor.mjs",
         "theme:headless": "npm run --silent theme:build && tsx tooling/check-headless.ts",
-        "theme:test": "cargo test --locked --manifest-path theme-compiler/Cargo.toml && npm run --silent theme:build && tsx tooling/check-theme.ts",
+        "theme:test": "npm run --silent theme:build && tsx tooling/check-theme.ts",
         "preselfcheck": "npm run --silent theme:build",
         "selfcheck": "tsx tooling/run-selfchecks.ts",
         "check:i18n-brand": "tsx tooling/check-i18n-brand.ts",
@@ -59,7 +59,8 @@
         "node": ">=22.12"
     },
     "dependencies": {
-        "@braccato/core": "2.0.0-beta.34",
+        "@braccato/theme-compiler": "0.1.0-beta.0",
+        "@braccato/core": "2.0.0-beta.35",
         "@braccato/highlight": "0.3.3-beta.0",
         "@braccato/parsers": "0.5.0-beta.0",
         "@codemirror/autocomplete": "^6.20.4",

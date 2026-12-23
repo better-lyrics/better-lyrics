@@ -35,15 +35,12 @@ verification gates and the attribution required on agent-authored PRs.
 
 - Node.js 22.12+ (see `engines` in `package.json`)
 - npm
-- Rust stable with the `wasm32-unknown-unknown` target and `wasm-pack` 0.15.1 for the theme compiler
 
 ### Getting Started
 
 ```bash
 git clone https://github.com/better-lyrics/better-lyrics.git
 cd better-lyrics
-rustup target add wasm32-unknown-unknown
-cargo install wasm-pack --version 0.15.1 --locked
 npm install
 npm run build
 ```
@@ -61,14 +58,15 @@ npm run typecheck # TypeScript type check
 
 ### Working on the theme compiler
 
-The [lyrics language](STYLING.md#writing-a-lyrics-theme) lives in `theme-compiler/`. The dev, typecheck and build commands generate its Wasm and JavaScript bindings. After editing Rust, run `npm run theme:test` to rebuild and check the Rust compiler and the RICS integration. The extension loads this module only when it encounters `@lyrics`. The compiler and renderer have separate binaries.
+The [lyrics language](STYLING.md#writing-a-lyrics-theme) uses the published `@braccato/theme-compiler` package. Run `npm run theme:test` to check the guides, localized editor help and RICS integration.
 
 ### Working on the renderer
 
 For the fastest standalone loop use the [Braccato demo](https://github.com/better-lyrics/braccato).
 For real-site checks put a matching Braccato checkout beside this repo, or set `BRACCATO_DIR`
 to its root. Install pnpm as specified in Braccato's package.json. The helper installs missing
-Node dependencies and needs the Rust tools above. For live tests install Chrome for Testing
+Node dependencies. Building the local renderer requires Rust, the `wasm32-unknown-unknown` target
+and `wasm-pack`. For live tests install Chrome for Testing
 once with `npx playwright-core install chromium --no-shell`, or point `CHROME_PATH` at a
 Chromium executable that supports unpacked extensions.
 

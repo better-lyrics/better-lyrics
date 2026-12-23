@@ -4273,29 +4273,29 @@
     "message": "Viewport fraction · 0–1",
     "description": "Value type for target pip-target in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_early_seconds": {
+  "options_editor_docs_property_early": {
     "message": "Look ahead to group nearby lines.",
-    "description": "Explanation for early-seconds in Rics editor help. Keep code identifiers unchanged."
+    "description": "Explanation for early in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_early_seconds_type": {
-    "message": "Number · seconds",
-    "description": "Value type for early-seconds in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_early_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for early in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_seconds_per_line": {
+  "options_editor_docs_property_passive_scroll_line_duration": {
     "message": "Set the reading pace for untimed lyrics.",
-    "description": "Explanation for passive-scroll-seconds-per-line in Rics editor help. Keep code identifiers unchanged."
+    "description": "Explanation for passive-scroll-line-duration in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_seconds_per_line_type": {
-    "message": "Number · seconds per line",
-    "description": "Value type for passive-scroll-seconds-per-line in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_passive_scroll_line_duration_type": {
+    "message": "Time per line · ms or s",
+    "description": "Value type for passive-scroll-line-duration in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_bottom_pause_s": {
+  "options_editor_docs_property_passive_scroll_bottom_pause": {
     "message": "Set the interval for this phase of playback.",
-    "description": "Explanation for passive-scroll-bottom-pause-s passive-scroll-top-pause-s passive-scroll-reset-duration-s lyric-ending-threshold-s in Rics editor help. Keep code identifiers unchanged."
+    "description": "Explanation for passive-scroll-bottom-pause passive-scroll-top-pause passive-scroll-reset-duration lyric-ending-threshold in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_passive_scroll_bottom_pause_s_type": {
-    "message": "Number · seconds",
-    "description": "Value type for passive-scroll-bottom-pause-s passive-scroll-top-pause-s passive-scroll-reset-duration-s lyric-ending-threshold-s in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_passive_scroll_bottom_pause_type": {
+    "message": "Time · ms or s",
+    "description": "Value type for passive-scroll-bottom-pause passive-scroll-top-pause passive-scroll-reset-duration lyric-ending-threshold in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_preplay": {
     "message": "Choose the line appearance before playback.",

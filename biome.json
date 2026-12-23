@@ -11,8 +11,6 @@
       "!**/*.js.map",
       "!**/dist",
       "!**/node_modules",
-      "!theme-compiler/pkg/**",
-      "!theme-compiler/target/**",
       "!**/.claude",
       "!**/docs",
       "!www/.next/**/*",

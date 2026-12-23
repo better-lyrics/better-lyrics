@@ -4,10 +4,10 @@ import { compileWithDetails } from "rics";
 import { DEFAULT_THEME_FILE, compileForPlayback, editableTheme } from "@core/lyricsTheme/defaults";
 import { compileTheme } from "@core/lyricsTheme/compile";
 import { resolveSettings, sourceSync, instrumentalFilter } from "@core/lyricsTheme/state";
-import { initSync } from "@theme-compiler/lyrics_theme.js";
+import { initSync } from "@braccato/theme-compiler/web";
 import { readFileSync } from "node:fs";
 
-initSync({ module: readFileSync(new URL("../theme-compiler/pkg/lyrics_theme_bg.wasm", import.meta.url)) });
+initSync({ module: readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm"))) });
 
 const legacy = '/* @lyrics { } */ svg line { content: "@lyrics"; stroke: red; }';
 assert.equal(compileTheme(legacy).css, compileWithDetails(legacy).css);
@@ -287,3 +287,17 @@ assert.deepEqual(sunset.errors, []);
 assert.deepEqual(sunset.motionWarnings, []);
 assert.match(sunset.css, /--blyrics-letter-layers: [^;]+ -;/);
 assert.match(sunset.css, /formula\(\+glow-radius px/);
+
+const reference = JSON.parse(
+  readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/reference.json")), "utf8")
+);
+const styling = readFileSync("STYLING.md", "utf8");
+const skill = readFileSync("STYLING-SKILL.md", "utf8");
+const messages = JSON.parse(readFileSync("_locales/en/messages.json", "utf8"));
+for (const table of reference.tables) assert.ok(styling.includes(table), table.split("\n")[0]);
+for (const token of reference.skill) assert.ok(skill.includes("`" + token + "`"), token);
+assert.ok(skill.includes(styling.split("| Previous spelling |")[1].split("\n\n")[0]));
+for (const [key, [text]] of Object.entries<[string, string]>(reference.messages)) {
+  assert.equal(messages[key].message, text, key);
+  assert.ok(messages[key].description, key);
+}

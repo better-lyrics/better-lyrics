@@ -76,23 +76,14 @@ export function prepare(name, inputs, outputs, build, rust = false) {
 }
 
 export function prepareTheme(core = join(root, "node_modules/@braccato/core")) {
-  const pkg = join(root, "theme-compiler/pkg");
-  const bindings = ["lyrics_theme.js", "lyrics_theme.d.ts", "lyrics_theme_bg.wasm", "lyrics_theme_bg.wasm.d.ts"].map(
-    name => join(pkg, name)
-  );
-  prepare(
-    "theme-compiler",
-    ["src", "Cargo.toml", "Cargo.lock"].map(file => join(root, "theme-compiler", file)),
-    bindings,
-    () => run(root, "wasm-pack", ["build", "theme-compiler", "--release", "--target", "web", "--no-pack", "--locked"]),
-    true
-  );
+  const pkg = join(root, "src/core/generated");
+  mkdirSync(pkg, { recursive: true });
   const source = "public/css/themes/Default.rics";
   const settings = join(core, "dist/themeSettings.js");
   prepare(
     "default-theme",
     [
-      ...bindings,
+      join(root, "node_modules/@braccato/theme-compiler/dist"),
       settings,
       ...[source, "tooling/compile-theme.ts", "src/core/lyricsTheme", "package-lock.json", "tsconfig.json"].map(file =>
         join(root, file)
@@ -101,6 +92,7 @@ export function prepareTheme(core = join(root, "node_modules/@braccato/core")) {
     [join(pkg, "defaultTheme.ts")],
     () => {
       // The Node compiler must use the same themeSettings as the browser bundle.
+      mkdirSync(join(root, "node_modules/.cache/blyrics"), { recursive: true });
       const config = join(root, "node_modules/.cache/blyrics/theme-tsconfig.json");
       const paths = JSON.parse(readFileSync(join(root, "tsconfig.json"), "utf8")).compilerOptions.paths;
       paths["@braccato/core/themeSettings"] = [settings];

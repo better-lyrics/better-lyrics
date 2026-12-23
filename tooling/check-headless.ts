@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { compileTheme } from "@core/lyricsTheme/compile";
-import { initSync } from "@theme-compiler/lyrics_theme.js";
+import { initSync } from "@braccato/theme-compiler/web";
 
 const binary = resolve(process.argv[2] ?? "../braccato/packages/core-rs/target/debug/examples/render");
 const dir = mkdtempSync(join(tmpdir(), "lyrics-headless-"));
@@ -12,7 +12,7 @@ const env = { ...process.env };
 delete env.DISPLAY;
 delete env.WAYLAND_DISPLAY;
 try {
-  initSync({ module: readFileSync(new URL("../theme-compiler/pkg/lyrics_theme_bg.wasm", import.meta.url)) });
+  initSync({ module: readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm"))) });
   const lyrics = join(dir, "song.json");
   const theme = join(dir, "theme.json");
   writeFileSync(

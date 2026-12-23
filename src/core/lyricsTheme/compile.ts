@@ -1,6 +1,6 @@
 import { resolveTokens, sourceSettings, type Rule } from "@core/lyricsTheme/program";
 import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
-import { default as init, compile_lyrics, complete_lyrics, describe_lyrics } from "@theme-compiler/lyrics_theme.js";
+import { default as init, compile_lyrics, complete_lyrics, describe_lyrics } from "@braccato/theme-compiler/web";
 
 interface Report {
   code: string;
