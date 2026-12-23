@@ -72,7 +72,7 @@ Write `@lyrics` at the top level. Inside it, put declarations such as `font-weig
 | Musical breaks and songwriter names | `instrumental`, `credits` |
 | State-dependent overrides and reusable animation | `when`, `@keyframes` |
 
-Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Some settings take a bare number of seconds, milliseconds or a ratio, as marked below.
+Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Bare times use milliseconds. Ratios are unitless.
 
 ### How the renderer uses a theme
 
@@ -361,7 +361,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 
 ### Passive scrolling
 
-With `none` timing, the panel can advance at a reading pace. Each time below is a bare number of seconds.
+With `none` timing, the panel can advance at a reading pace. Use `s` for seconds or `ms` for milliseconds. A bare `800` means `800ms`.
 
 ```css
 @lyrics {
