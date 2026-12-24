@@ -1,12 +1,10 @@
-# Shared backgrounds and reactive lyrics
+# Media benchmarks
 
-**[Phases 2–4](#phases-24)** add live lyric paint and an opt-in shared WebGPU background. The [Phase 1](#phase-1-implementation-and-retest) CPU sampling measurements are historical. See the [submission and background-tab retest](#submission-and-background-tab-retest) and [Chrome decoder investigation](#chrome-video-decoding-with-audio).
+See [setup and fixtures](#how-to-reproduce), [the paired build](#reproducing-the-local-build) and [measurement boundaries](#measurement-boundaries) to repeat these tests. For power use, start with [default-theme costs](#cost-when-unused), [hidden playback](#hidden-and-paused-playback) and [Chrome video decoding](#chrome-video-decoding-with-audio).
 
 ## Perceptual palette retest
 
-Video colors use a **64×36 grid**. When both effects need the frame, the GPU writes the four-tap linear-light reduction to a second 208×117 texture in the background capture pass. The picker samples that texture before background blending, tint and blur. This adds 194,688 bytes of texture storage and no queue submission. With the background off or between its captures, the GPU evaluates the same filter at the grid points directly. It allocates no video map for a palette-only surface.
-
-The picker ranks swatches by chroma (40%), lightness (25%), area (20%) and distance from the image mean (15%) in OKLab. Neighboring hues contribute to area. A smooth threshold from 1% to 4% support suppresses tiny accents. These weights and thresholds are tuning choices. The default 15% stability bonus favors colors near the previous raw picks. A sharp shift in the mean or a large histogram change accompanied by a mean shift bypasses both the bonus and the 100 ms blend. See [theme controls](../../STYLING.md#gpu-background-and-lyric-color-settings).
+The default 64×36 grid samples the filtered frame before background smoothing. Sharing the 208×117 map costs 194,688 bytes of texture storage and adds no queue submission. With the background off, the picker samples video directly and allocates no video map. Trials use the default [lyric color controls](../../STYLING.md#gpu-background-and-lyric-color-settings) unless stated otherwise.
 
 ### Measurements
 
@@ -37,7 +35,7 @@ In [three interleaved trials per configuration](disabled.csv) using the same 4.5
 
 The packaged Chrome check also plays video without a lyric surface, first on the default theme and again after removing the reactive theme and disabling the background. In each 1.5-second window the player advanced 45 frames with no extension video callbacks, imports, GPU submissions, compute passes, readbacks, palette copies or background timer ticks.
 
-### Repeating the comparison
+### Repeating the palette comparison
 
 Follow [local build](#reproducing-the-local-build) and [fixture setup](#how-to-reproduce). The `+before` cases require a saved copy of the previous GPU-only picker’s built `js`, `dist`, `pkg` and extension `mediaColors.ts` under `PREVIOUS_CORE`. Omit those cases if unavailable. Use the decoder fixture for the last command.
 
@@ -138,15 +136,9 @@ Reducing brightness samples from 50 to 12 per trial did little for CPU time. Kee
 
 **Test applying dimming in the existing output shader first.** With the filter on a parent element like Shaders uses, skipping the filter while keeping the calculation lowered Chrome CPU by 481.3 ms/s (34%). The median animation rate rose from 54.2 to 60 Hz and GPU render time rose from 173.0 to 187.9 ms/s. A fixed filter was also expensive. This implicates the CSS filter path in this fixture. The no-filter control removes visible dimming, so it gives no guarantee of the savings from a visually equivalent shader. Confirm in a visible browser before changing defaults.
 
-## Phase 1 implementation and retest
+## Phase 1 retest
 
-Shaders now supplies the brightness gain to Kawarp's output pass. The output shader saturates and dithers before dimming, preserves alpha, and leaves the source texture untouched. The existing animation loop interpolates gain with cosine easing over the configured duration (150 ms for video by default). It starts each change from the current interpolated value. A paused renderer redraws once. Shaders still owns background creation, frame capture, settings and visibility. The extension's existing capture limit remains available under Video → Capture limit, with native cadence as the default.
-
-The Kawarp checkout adds `setBrightness` to the core package. Shaders includes the same change as a pnpm patch against its locked 1.3.1 dependency so a clean install works before publication. After publishing the upstream change, update Shaders to the released version, remove the patch and its workspace entry, refresh the lockfile and rerun the comparison.
-
-### Sample ownership in Phase 1
-
-The original extension requested a palette every 400 ms from Shaders, reusing a brightness sample when possible. It fell back to local canvas sampling. This protocol and both video readback paths have been removed. The following measurements record the earlier design.
+These historical trials compare CSS brightness with shader dimming. The two extensions shared samples through a protocol that has since been removed.
 
 ### Measurements
 
@@ -174,23 +166,7 @@ All rows use 720p30 video, the 300×150 background, the same lyrics and an activ
 
 Use a visible Chrome for Testing binary with unpacked extension support. Set `BUILTIN=1` to check Better Lyrics alone. The optional two-extension test also requires a built Shaders checkout at `$SHADERS`. Follow the [local build](#reproducing-the-local-build) instructions. Set `REAL_TABS=1` and use the visibility preload to count reads in both isolated worlds. The test exercises playback, pause, seek and ads under an intercepted YouTube Music origin. Commands for the old CPU sampling experiments require the corresponding historical revision.
 
-## Phases 2–4
-
-### Live lyric paint
-
-RICS accepts standalone video colors on line colors, word fill and short or long glow colors. Glow opacity can follow video brightness. See [theme examples and fallbacks](../../STYLING.md#album-and-video-colors). The GPU publishes a revision so that a color change can repaint a held lyric without changing text selection, layout or scroll position. The renderer receives no CPU palette updates.
-
-### Shared rendering
-
-The Rust browser backend pools compatible WebGPU devices by power preference within a Wasm instance. Each surface owns its canvas and attachments. Device creation is serialized and the pool holds weak references. WebGL2 devices remain canvas-specific. Separate extension worlds can share static album colors only.
-
-The optional browser module uses the same device for the background. It imports a browser video texture and submits its use within one task. The external texture stays in the browser. The initial implementation returned a small analysis tile to the CPU. The current compute shader writes 48 bytes of colors and brightness directly into a shared GPU buffer. Frame notifications mark the newest frame dirty, with at most two submissions outstanding in the initial implementation. The WGSL passes use a four-tap reduction, two 208×117 linear-light history textures, tint, eight Kawase passes at 128×128, and a 300×150 warped, dithered output. Artwork uses the same pipeline with a crossfade. The large video texture and high-resolution lyric viewport never cross Wasm memory for palette analysis.
-
-### HDR and rollout
-
-Enable **Animated player background (experimental WebGPU)** in display options. **Allow HDR highlights in the animated background** is a separate opt-in. High dynamic range requires a high-range display query and a confirmed extended sRGB, RGBA16Float canvas. Otherwise the canvas stays SDR. Presets can set `highlightGain` between 1 and 2, default 1. The browser supplies sRGB video samples. The shader retains extended values when available, but browser tone mapping may already have removed source headroom. Verifying HDR input luminance and physical output still needs reference video and a calibrated HDR display.
-
-The adapter reads stored flat presets, version 1 gradient settings and Shaders 2.0 exports. It bounds visual controls and ignores unsupported settings without changing stored preferences. The built-in background yields to an active Shaders player canvas. Disabled or unsupported builds retain the existing player appearance. Keep Shaders available for audio response, browse backgrounds and animated covers. The built-in renderer targets the main player. Separate windows can consume the colors.
+## Shared renderer benchmarks
 
 ### Reproducing the local build
 
@@ -371,15 +347,7 @@ HEADED=1 CLIP="$work/av.mp4" RUNS=3 CASES="video+measure+hidden+mse,$v+hidden+ms
   node --import ./benchmarks/media/tab-visibility.js benchmarks/media/run.js > "$work/decoder.jsonl"
 ```
 
-### Cost when unused
-
-With the default theme, the animated background off and no video bindings, Better Lyrics skips loading the background module and starts no capture loop. Album sampling runs only when a theme needs album values. The lyric renderer still has a 48-byte palette uniform per device, a revision check and a shader branch for ordinary colors.
-
-In [three interleaved trials per configuration](disabled.csv) using the same 4.5-second fixture, the published renderer (2.0.0-beta.36) and this build both submitted 270 command buffers for 270 lyric draws in every default-theme run. Both recorded zero video texture imports and zero media compute passes. Median render-engine times were 131.8 and 131.6 ms/s respectively. Median Chrome CPU times were 924.8 and 882.7 ms/s, with overlapping ranges. These measurements cannot rule out small costs. A positive control with live colors and background enabled recorded 128–136 media passes per run. The counter distinguishes the media pipelines from ordinary glow work.
-
-The packaged Chrome check also plays video without a lyric surface, first on the default theme and again after removing the reactive theme and disabling the background. In each 1.5-second window the player advanced 45 frames with no extension video callbacks, imports, GPU submissions, compute passes, readbacks, palette copies or background timer ticks.
-
-### Repeating the comparison
+### Repeating the submission and playback tests
 
 Use the [local build](#reproducing-the-local-build) and [fixture](#how-to-reproduce) above. For the before cases, first save the pre-optimization renderer's built `js`, `pkg` and `dist` directories and the corresponding extension's `src/modules/ui/mediaColors.ts` together in `$PREVIOUS_CORE`. Omit the before cases and unset that variable if a reference build is unavailable.
 
