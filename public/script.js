@@ -240,8 +240,7 @@ export default function initializePlayerBridge() {
     publishPlayerSnapshot();
   };
 
-  // Keep native player/seek events connected. Only the periodic correction
-  // and metadata retry need a visible consumer.
+  // -- Snapshot timer visibility --------------------------
   const syncSnapshotTimer = () => {
     if (document.hidden && !document.documentElement.hasAttribute("blyrics-pip-visible")) {
       clearInterval(snapshotInterval);

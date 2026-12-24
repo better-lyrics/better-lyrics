@@ -183,8 +183,7 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
   doc.addEventListener("loadedmetadata", onLoadedMetadata, true);
   const observer = new MutationObserver(connect);
   observer.observe(doc, { childList: true, subtree: true });
-  // Navigation, settings and metadata still apply while hidden. Only the
-  // fallback player lookup needs to poll, and can catch up on return.
+  // -- Visible player polling --------------------------
   let interval: number | undefined;
   const visibility = () => {
     win.clearInterval(interval);

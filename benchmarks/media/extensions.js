@@ -1,4 +1,3 @@
-// Smoke test the packaged extension on a local fixture.
 import { chromium } from "playwright-core";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -94,8 +93,7 @@ try {
   await page.waitForSelector('#blyrics-gpu-background[data-opaque][data-range="sdr"]', { timeout: 12000 });
   await worker.evaluate(() => chrome.storage.sync.set({ isGpuBackgroundEnabled: false }));
   await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
-  // Inspect the actual content world so a hidden timer that merely returns
-  // early still counts as a wakeup.
+  // -- Extension wakeups --------------------------
   let world;
   if (process.env.REAL_TABS) {
     const extensionId = new URL(worker.url()).host;
@@ -128,8 +126,7 @@ try {
     });
     assert.ok(!reply.exceptionDetails);
   }
-  // Keep the player running on the default theme. This fixture has no lyric
-  // surface, so even a single queue submission would indicate unexpected work.
+  // -- Disabled background --------------------------
   async function checkDisabled(label) {
     const snapshot = async () => {
       const reply = await cdp.send("Runtime.evaluate", {
@@ -194,7 +191,7 @@ try {
     document.addEventListener("blyrics:video-colors-changed", () => window.updates++);
     return v.play();
   });
-  // A page reference must never trigger a video read or a palette request.
+  // -- Page styles and live colors --------------------------
   const customCSS =
     readFileSync(resolve("benchmarks/media/video-palette.rics"), "utf8") +
     "\n#player-page { color: var(--blyrics-video-primary, var(--blyrics-album-primary, white)); }";
@@ -248,8 +245,7 @@ try {
     const polls = async () =>
       (await cdp.send("Runtime.evaluate", { contextId: world, expression: "window.polls", returnByValue: true })).result
         .value;
-    // Exercise the packaged PiP host in its isolated world. Keep the same
-    // A/V source while switching modes so stale capture tracks are observable.
+    // -- Picture-in-Picture playback --------------------------
     const isolated = async expression => {
       const reply = await cdp.send("Runtime.evaluate", { contextId: world, expression, returnByValue: true });
       assert.equal(reply.exceptionDetails, undefined, reply.exceptionDetails?.exception?.description);
@@ -280,7 +276,7 @@ try {
     assert.equal(await activeTracks(), 0);
     await page.evaluate(() => document.querySelector("ytmusic-player-page").setAttribute("video-mode", ""));
     assert.equal(await activeTracks(), 1);
-    // Simulate occlusion inside the actual PiP document. The window stays open.
+    // -- Hidden Picture-in-Picture window --------------------------
     const setPipHidden = hidden =>
       isolated(`{
       const doc = documentPictureInPicture.window.document;
@@ -296,7 +292,6 @@ try {
     const lookups = () => page.evaluate(() => window.lookupPolls);
     const initialLookups = await lookups();
     assert.ok(initialLookups > 0);
-    // An open but hidden PiP window has no visible consumer.
     assert.ok(await page.evaluate(() => document.documentElement.hasAttribute("blyrics-pip-open")));
     const start = await polls();
     assert.ok(start[250] && start[400] === 0);

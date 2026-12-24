@@ -1,4 +1,3 @@
-// Browser checks for a local Braccato build. Uses no network or account.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -259,8 +258,7 @@ try {
   if (range.extended)
     assert.deepEqual([range.format, range.colorSpace, range.mapping], ["rgba16float", "srgb", "extended"]);
   if (range.extended) {
-    // Exercise both output paths on the same display. A gain of 1 must
-    // preserve an in-range gray even on an extended sRGB canvas.
+    // -- SDR and HDR brightness --------------------------
     const gray = await page.evaluate(async () => {
       const source = document.createElement("canvas");
       const ctx = source.getContext("2d");
@@ -314,8 +312,7 @@ try {
   }
   const paint = async () => {
     await page.waitForFunction(() => r.stats().quads);
-    // The idle prefetcher can leave an offscreen line for the next frame.
-    // Warm it using unchanged snapshots before attributing any uploads to paint.
+    // -- Offscreen prefetch warmup --------------------------
     await page.evaluate(async () => {
       for (let i = 0; i < 10; i++) {
         r.setTime(r.backend === "webgpu" ? 65 : 5, false);
@@ -357,8 +354,7 @@ try {
   };
   const { before, stats } = await paint();
   assert.equal(before.backend, "webgpu");
-  // Paint generated frames and classify the visible lyric pixels. Never map
-  // the palette buffer, even to test the hold rule and scene detector.
+  // -- Rendered lyric colors --------------------------
   async function renderedAccent() {
     await page.waitForTimeout(100);
     const { data: pixels } = PNG.sync.read(await page.screenshot({ clip: { x: 0, y: 0, width: 540, height: 600 } }));
@@ -422,8 +418,7 @@ try {
       winners.push(await renderedAccent());
     }
     if (checkRange && range.extended) {
-      // Read only the test glyph surface before SDR compositing. A solid red
-      // fixture lets us compare encoded, linear and perceptual transforms.
+      // -- HDR glyphs before compositing --------------------------
       const peaks = await page.evaluate(async () => {
         const capture = async channel => {
           r.setTime(7.5, false);
@@ -449,8 +444,7 @@ try {
         };
         const result = [await capture(2)];
         const base = "var(--blyrics-video-primary, black)";
-        // Scaling OKLab coordinates by the cube root of 1.5 scales
-        // linear RGB by 1.5. OKLCH retains the original hue.
+        // -- Relative colors at 1.5× linear brightness --------------------------
         for (const color of [
           `color(from ${base} srgb calc(r * 1.194) g b)`,
           `oklab(from ${base} calc(l * 1.144714) calc(a * 1.144714) calc(b * 1.144714))`,
@@ -478,8 +472,7 @@ try {
     else assert.equal(maps, frames.filter(([base]) => base === "cover").length);
     return winners.join("");
   }
-  // Palette-only playback should still repaint the held lyric and use
-  // the artwork map when returning to Song mode.
+  // -- Palette-only playback --------------------------
   const onlyInk = await sequence({ videoBrightnessSampleSize: 8 }, [["red"], ["blue"], ["cover"]], false);
   assert.equal(onlyInk, "RBR");
   const ties = Array.from({ length: 8 }, (_, i) => ["#9270ff", "#ff0000", i % 2 ? 0.56 : 0.44]);
@@ -502,9 +495,7 @@ try {
   assert.equal(independent, "RBR");
   const after = await stats();
   for (const k of ["generation", "lineUploads", "layouts", "scroll", "selection"]) assert.equal(after[k], before[k]);
-  // Delay completion notifications without delaying the actual GPU work.
-  // The background must park at the limit and wake on completion even if
-  // the lyrics stop presenting. Do not accumulate a retry loop.
+  // -- GPU queue backpressure --------------------------
   const startFrames = await page.evaluate(async () => {
     const queue = devices[0].queue;
     await queue.onSubmittedWorkDone();
@@ -550,8 +541,7 @@ try {
   await page.evaluate(async () => {
     gpu.destroy();
     warp.dispose();
-    // A failed lyric pass discards the shared encoder. The cover must
-    // remain transparent until its retry reaches the queue.
+    // -- Discarded lyric batches --------------------------
     let prepare;
     const acquire = Object.assign(canvas => core.acquireBackground(canvas), {
       joinPresentation: (_device, callback) => {
@@ -589,8 +579,7 @@ try {
   await page.waitForFunction(f => gpu.metrics.frames > f + 1, motion);
   if (process.env.HEADED) {
     const cdp = await context.newCDPSession(page);
-    // Automated Chrome can emulate focus in every tab. Exercise both the
-    // visibility listener and the real browser freeze/resume lifecycle.
+    // -- Page freeze and resume --------------------------
     const suspended = await page.evaluate(() => {
       Object.defineProperty(document, "hidden", { value: true, configurable: true });
       document.dispatchEvent(new Event("visibilitychange"));
@@ -648,8 +637,7 @@ try {
       });
     }
   }
-  // Drive a second of 240 Hz callbacks, draining the queue between pairs
-  // of draws. This checks scheduling independently of physical refresh.
+  // -- Simulated 240 Hz scheduling --------------------------
   const draws = await page.evaluate(async () => {
     gpu.destroy();
     const bg = await createBackground(core.acquireBackground, right, {
@@ -682,7 +670,7 @@ try {
     }
   });
   assert.equal(draws, 60);
-  // A slow background must leave video color updates independent.
+  // -- Independent palette updates --------------------------
   await page.evaluate(async () => {
     window.gpu = await createBackground(core.acquireBackground, right, {
       palette: true,
@@ -699,7 +687,7 @@ try {
   const cadence = await page.evaluate(() => ({ ...gpu.metrics }));
   assert.ok(cadence.palettes > cadence.presentations, JSON.stringify(cadence));
   assert.equal(cadence.imports, cadence.palettes);
-  // Song mode uses the video element only as its playback clock.
+  // -- Song playback clock --------------------------
   await page.evaluate(() => {
     clockVideo.pause();
     gpu.setSource(art, clockVideo);

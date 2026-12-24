@@ -46,7 +46,6 @@ function applyAlbumColors(albumColors: PlaybackTheme["albumColors"]) {
 let hasWebGLView = false;
 
 function albumColorsFor(source: PlaybackTheme) {
-  // The browser may expose navigator.gpu even when device creation fails.
   const gpuOnly = source.usesAlbum === false && navigator.gpu && !hasWebGLView;
   return configureAlbumColors(gpuOnly ? "" : source.css, applyAlbumColors);
 }

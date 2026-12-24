@@ -1015,7 +1015,6 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
   .page.active > .ui-card > *, .page--flow.active { animation: none; }
 }
 
-/* Keep all four Display tabs reachable in narrow popups and longer translations. */
 #display-content .ui-card__tabs {
   position: relative;
   overflow-x: auto;

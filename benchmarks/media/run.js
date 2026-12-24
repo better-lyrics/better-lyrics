@@ -1,4 +1,3 @@
-// Run from the extension root after npm run theme:build. See README.md for fixtures and flags.
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import { createRequire } from "node:module";
@@ -93,7 +92,7 @@ const browser = await chromium.launch({
 const cdp = await browser.newBrowserCDPSession();
 const report = reportEntry => console.log(JSON.stringify(reportEntry));
 
-// Count each i915 client once even if several file descriptors refer to it.
+// -- GPU time per i915 client --------------------------
 function graphics(pid) {
   const dir = "/proc/" + pid + "/fdinfo/";
   const times = new Map();
@@ -236,7 +235,6 @@ async function trial(name, run) {
       if (isVideo) {
         art.remove();
         if (name.includes("mse")) {
-          // An unmuted audio track lets Chrome suspend video independently.
           player.removeAttribute("muted");
           player.muted = false;
           const clipBytes = await (await fetch("/clip.mp4")).arrayBuffer();
@@ -285,7 +283,7 @@ async function trial(name, run) {
         errors: [],
         measuring: false,
       });
-      // Cap both surfaces and the probe at the same cadence for paired controls.
+      // -- Matched frame rates --------------------------
       if (name.includes("hz30")) {
         const raf = window.requestAnimationFrame.bind(window);
         const pending = new Map();
@@ -352,7 +350,7 @@ async function trial(name, run) {
           if (state.measuring) counts.writes++;
           return writeBuffer.apply(this, args);
         };
-        // Ordinary lyric glow also uses compute. Count just the two palette pipelines.
+        // -- Palette compute passes --------------------------
         const setPipeline = GPUComputePassEncoder.prototype.setPipeline;
         GPUComputePassEncoder.prototype.setPipeline = function (pipeline) {
           if (
@@ -397,8 +395,7 @@ async function trial(name, run) {
         if (state.mirror.state !== "on") throw Error("Expected an active video mirror");
         q("ytmusic-player-page").removeAttribute("video-mode");
       }
-      // Compare individual video consumers. Each stops on the tab switch.
-      // Playback belongs to the page, so never pause or seek it here.
+      // -- Video consumers --------------------------
       if (name.includes("probe")) {
         const device = name.includes("external") ? await (await navigator.gpu.requestAdapter()).requestDevice() : null;
         const canvas = name.includes("canvas") ? new OffscreenCanvas(32, 32).getContext("2d") : null;
@@ -469,7 +466,6 @@ async function trial(name, run) {
           host: { mode: "scroll", root: 10, fullscreen: false, stage_scale: 1, stylized: true },
         });
         const lines = Array.from({ length: 100 }, (_, i) => {
-          // Two-second lines at this spacing have up to three simultaneous sweeps.
           const startTimeMs = i * (name.includes("overlap") ? 800 : 2000);
           const parts = ["Sample ", "row ", String(i + 1) + " ", "with ", "timed ", "words"].map((words, j) => ({
             words,
@@ -516,8 +512,7 @@ async function trial(name, run) {
         const start = performance.now();
         if (!core.isLoaded()) core.loadSync(bytes(wasm));
         const acquire = core.load.acquireBackground;
-        // Withhold the lyric encoder in the split control to get two buffers
-        // even when a still cover could share the lyric command buffer.
+        // -- Separate command buffers --------------------------
         const surface =
           name.includes("split") && acquire.joinPresentation
             ? Object.assign(canvas => acquire(canvas), {

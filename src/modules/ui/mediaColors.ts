@@ -42,8 +42,7 @@ function smooth(low: number, high: number, value: number) {
   return t * t * (3 - 2 * t);
 }
 
-// Keep the cover picker aligned with Braccato's background.wgsl. Count nearby
-// hues together for support, but return a real swatch from the artwork.
+// -- Album accent selection --------------------------
 function selectColors(buckets: Map<number, Swatch>, total: number) {
   const mean: Lab = [0, 0, 0];
   const { hues, neutrals } = scoring;
@@ -188,7 +187,7 @@ export function setThemeArtwork(url?: string) {
   sampleArtwork();
 }
 
-// Page styles and cross-window messages can only consume a static cover.
+// -- Album colors for page styles --------------------------
 export function configureAlbumColors(css: string, update?: (colors: Palette) => void) {
   if (/--blyrics-album-(primary|secondary|dominant|brightness)\b/.test(css)) {
     onAlbum = update;

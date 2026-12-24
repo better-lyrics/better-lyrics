@@ -54,7 +54,7 @@ disposeAlbumColors();
 images[2].onload();
 assert.equal(style.length, 0);
 assert.equal(reads, 1);
-// Accent and dominant have deliberately different roles, even on a pale cover.
+// -- Accent and dominant colors --------------------------
 for (const [base, accent, percent] of [
   ["101828", "ffb37d", 10],
   ["231e72", "ffdc56", 15],

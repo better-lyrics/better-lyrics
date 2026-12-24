@@ -62,8 +62,7 @@ export function createVideoMirror(options: VideoMirrorOptions): VideoMirror {
     mirrored = null;
   }
 
-  // Even an unused captureStream track can keep Chrome decoding a hidden
-  // video. Retain the player listeners in Song mode, but release the tracks.
+  // -- Capture lifetime and hidden video decoding --------------------------
   function wantsCapture(): boolean {
     return isEnabled() && (readVideoMode() || isAdPlaying(sourceDocument));
   }
