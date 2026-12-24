@@ -88,6 +88,10 @@
     "description": "Popup General tab: one-line description on the What's new shortcut"
   },
 
+  "options_display_backgroundTab": {
+    "message": "Background",
+    "description": "Header tab in Display for player background settings"
+  },
   "options_display_fullscreenTab": {
     "message": "Fullscreen",
     "description": "Header tab in Display for fullscreen settings"
@@ -246,17 +250,21 @@
     "message": "Show music video",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
   },
+  "options_display_animatedAlbumArt": {
+    "message": "Animated album art",
+    "description": "Play a looping cover in Song mode when one is available."
+  },
+  "options_display_animatedAlbumArtHint": {
+    "message": "Sends song, artist, album and duration to artwork.boidu.dev to find animated covers.",
+    "description": "Privacy disclosure for the optional animated album art lookup."
+  },
   "options_display_gpuBackground": {
     "message": "Animated player background (experimental WebGPU)",
-    "description": "Enable the built-in background when Shaders is inactive."
+    "description": "Enable the built-in animated player background."
   },
   "options_display_gpuBackgroundHdr": {
     "message": "Allow HDR highlights in the animated background",
     "description": "Allow supported displays to show extended highlights in the built-in background."
-  },
-  "options_display_shadersPromo": {
-    "message": "Show link to Better Lyrics Shaders",
-    "description": "Toggle label for the Shaders companion link shown in the lyrics footer"
   },
   "options_display_unisonActions": {
     "message": "Lyrics controls dock",
@@ -929,18 +937,6 @@
     "message": "View on GitHub",
     "description": "View on GitHub link text"
   },
-  "options_detail_shaderInfo": {
-    "message": "This theme includes a shader config.",
-    "description": "Shader info text prefix"
-  },
-  "options_detail_downloadShader": {
-    "message": "Download shader.json",
-    "description": "Download shader link text"
-  },
-  "options_detail_shaderImportSuffix": {
-    "message": "and import it in",
-    "description": "Shader import suffix text before Better Lyrics Shaders link"
-  },
 
   "marketplace_pageTitle": {
     "message": "Better Lyrics Theme Marketplace",
@@ -1013,14 +1009,6 @@
     "description": "Show not installed themes"
   },
 
-  "marketplace_options": {
-    "message": "Options",
-    "description": "Options filter group label"
-  },
-  "marketplace_hasShaders": {
-    "message": "Has shaders",
-    "description": "Filter for themes with shaders"
-  },
 
   "marketplace_installFromUrl": {
     "message": "Install from URL",
@@ -1082,10 +1070,6 @@
     "description": "Active theme indicator"
   },
 
-  "marketplace_shadersBadge": {
-    "message": "Shaders",
-    "description": "Shaders badge text"
-  },
   "marketplace_githubBadge": {
     "message": "GitHub",
     "description": "GitHub badge text"
@@ -1199,10 +1183,6 @@
     "message": "Show not installed",
     "description": "Show not installed shortcut"
   },
-  "marketplace_shortcutsToggleShaders": {
-    "message": "Toggle shaders",
-    "description": "Toggle shaders shortcut"
-  },
 
   "marketplace_shortcutsDetails": {
     "message": "Theme details",
@@ -1245,10 +1225,6 @@
   "marketplace_ratingFailed": {
     "message": "Failed to submit rating",
     "description": "Rating submission error"
-  },
-  "marketplace_shaderFetchFailed": {
-    "message": "Failed to fetch shader config",
-    "description": "Shader fetch error"
   },
   "marketplace_applyFailed": {
     "message": "Failed to apply theme",
@@ -1510,10 +1486,6 @@
     "description": "Search on Genius button text"
   },
 
-  "lyrics_getShaders": {
-    "message": "Get Better Lyrics Shaders",
-    "description": "Footer button text linking to the Better Lyrics Shaders companion extension"
-  },
 
   "lyrics_searching": {
     "message": "Better Lyrics is searching for lyrics...",

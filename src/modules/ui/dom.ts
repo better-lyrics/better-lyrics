@@ -23,15 +23,11 @@ import {
   PLAYER_BAR_SELECTOR,
   PROVIDER_CONFIGS,
   ROMANIZED_LYRICS_CLASS,
-  SHADERS_AMO_URL,
-  SHADERS_CWS_URL,
-  SHADERS_DETECTION_SELECTOR,
   type SyncType,
   TAB_RENDERER_SELECTOR,
   TRANSLATED_LYRICS_CLASS,
 } from "@constants";
 import { AppState } from "@core/appState";
-import { getBrowserVendor } from "@core/browser";
 import { versionedStylesheetUrl } from "@core/extensionStylesheet";
 import { t } from "@core/i18n";
 import { createContributorCredit, translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
@@ -93,28 +89,6 @@ interface ActionButtonOptions {
   href: string;
   logoSrc?: string;
   logoAlt?: string;
-}
-
-const SHIMMER_IN_VIEW_ATTR = "data-in-view";
-let shimmerObserver: IntersectionObserver | null = null;
-
-/**
- * Lets the shimmer run only while its button is on screen. The animation moves a background every
- * frame, which the main thread has to repaint, and the footer sits below the last line of most songs.
- * There is one footer at a time, so a new button replaces the previous observer.
- */
-function observeShimmerVisibility(button: HTMLElement): void {
-  if (typeof IntersectionObserver !== "function") {
-    button.setAttribute(SHIMMER_IN_VIEW_ATTR, "");
-    return;
-  }
-  shimmerObserver?.disconnect();
-  shimmerObserver = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      entry.target.toggleAttribute(SHIMMER_IN_VIEW_ATTR, entry.isIntersecting);
-    }
-  });
-  shimmerObserver.observe(button);
 }
 
 function createActionButton(options: ActionButtonOptions): HTMLElement {
@@ -1139,14 +1113,6 @@ function setScoreLine(refs: ScoreLineRefs, score: number, votes: number): void {
   refs.voteLabel.textContent = ` ${votes === 1 ? t("unison_vote_singular") : t("unison_vote_plural")}`;
 }
 
-function shouldRenderShadersPromo(): boolean {
-  return document.querySelector(SHADERS_DETECTION_SELECTOR) === null;
-}
-
-function getShadersStoreUrl(): string {
-  return getBrowserVendor() === "firefox" ? SHADERS_AMO_URL : SHADERS_CWS_URL;
-}
-
 /**
  * Creates the footer elements including source link, Discord link, and add lyrics button.
  *
@@ -1220,31 +1186,6 @@ function createFooter(
     if (videoId && showRequestButton) {
       footer.appendChild(createRequestSyncedButton({ videoId, song, artist }));
     }
-    chrome.storage.sync.get({ isShadersPromoEnabled: true }, settings => {
-      if (!discordLink.isConnected) return;
-      if (!settings.isShadersPromoEnabled) return;
-      if (!shouldRenderShadersPromo()) return;
-
-      const shadersButton = document.createElement("a");
-      shadersButton.className = `${FOOTER_CLASS}__container ${FOOTER_CLASS}__shaders`;
-      shadersButton.href = getShadersStoreUrl();
-      shadersButton.target = "_blank";
-      shadersButton.rel = "noreferrer noopener";
-
-      const shadersImage = document.createElement("img");
-      shadersImage.src = chrome.runtime.getURL("images/icons/shaders.png");
-      shadersImage.alt = "Better Lyrics Shaders";
-      shadersImage.width = 20;
-      shadersImage.height = 20;
-      shadersButton.appendChild(shadersImage);
-
-      const shadersLabel = document.createElement("span");
-      shadersLabel.textContent = t("lyrics_getShaders");
-      shadersButton.appendChild(shadersLabel);
-
-      footer.insertBefore(shadersButton, discordLink);
-      observeShimmerVisibility(shadersButton);
-    });
     footer.appendChild(discordLink);
 
     footer.removeAttribute("is-empty");
@@ -1717,8 +1658,6 @@ export function cleanup(keepView = false): void {
     blyricsFooter.remove();
   }
   closeEditorCredit();
-  shimmerObserver?.disconnect();
-  shimmerObserver = null;
 
   // The dock persists across re-injections (updated in place by addFooter) so a
   // provider switch or toggle never tears it out of the DOM. It is removed only when

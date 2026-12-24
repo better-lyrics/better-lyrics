@@ -192,7 +192,8 @@ export async function setTransientStorage(key: string, value: any, ttl: number):
       },
     });
     logCore(STORAGE_TRANSIENT_SET_LOG, key);
-    await saveCacheInfo();
+    // Only lyric entries affect the counter. Other writes need no full storage scan.
+    if (isLyricCacheKey(key)) await saveCacheInfo();
   } catch (error) {
     logError(error);
   }

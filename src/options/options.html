@@ -112,6 +112,7 @@
 					<div class="ui-card__head">
 						<div class="ui-card__tabs">
 							<button class="ui-card__tab" data-tab="lyrics" type="button" aria-selected="true">__MSG_unison_lyrics__</button>
+							<button class="ui-card__tab" data-tab="background" type="button" aria-selected="false">__MSG_options_display_backgroundTab__</button>
 							<button class="ui-card__tab" data-tab="fullscreen" type="button" aria-selected="false">__MSG_options_display_fullscreenTab__</button>
 							<button class="ui-card__tab" data-tab="video" type="button" aria-selected="false">__MSG_options_display_videoTab__</button>
 							<span class="ui-card__bar"></span>
@@ -146,6 +147,24 @@
 								<span data-icon="chevron"></span>
 							</button>
 						</div>
+						<div class="ui-panel" data-panel="background">
+							<div class="ui-row">
+								<span class="ui-row__label" id="albumArt-label">__MSG_options_display_albumArt__</span>
+								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="albumArt" aria-labelledby="albumArt-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
+							</div>
+							<div class="ui-row">
+								<span class="ui-row__label" id="isAnimatedAlbumArtEnabled-label"><span>__MSG_options_display_animatedAlbumArt__<span class="ui-row__sub">__MSG_options_display_animatedAlbumArtHint__</span></span></span>
+								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isAnimatedAlbumArtEnabled" aria-labelledby="isAnimatedAlbumArtEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
+							</div>
+							<div class="ui-row">
+								<span class="ui-row__label" id="isGpuBackgroundEnabled-label">__MSG_options_display_gpuBackground__</span>
+								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundEnabled" aria-labelledby="isGpuBackgroundEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
+							</div>
+							<div class="ui-row">
+								<span class="ui-row__label" id="isGpuBackgroundHdrEnabled-label">__MSG_options_display_gpuBackgroundHdr__</span>
+								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundHdrEnabled" aria-labelledby="isGpuBackgroundHdrEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
+							</div>
+						</div>
 						<div class="ui-panel" data-panel="fullscreen">
 							<div class="ui-row">
 								<span class="ui-row__label" id="isFullScreenDisabled-label">__MSG_options_display_disableFullscreen__</span>
@@ -157,10 +176,6 @@
 									<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="cursorAutoHide" aria-labelledby="cursorAutoHide-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 								</div>
 								<div class="ui-row">
-									<span class="ui-row__label" id="albumArt-label">__MSG_options_display_albumArt__</span>
-									<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="albumArt" aria-labelledby="albumArt-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-								</div>
-								<div class="ui-row">
 									<span class="ui-row__label">
 										<span id="fullscreenControlsLabel">__MSG_options_display_fullscreenControls__</span>
 										<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_fullscreenControlsTooltipStates__" aria-label="__MSG_options_display_fullscreenControlsTooltipStates__">?</span>
@@ -170,18 +185,6 @@
 								<div class="ui-row">
 									<span class="ui-row__label" id="isKaraokeEnabled-label">__MSG_options_display_karaoke__</span>
 									<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isKaraokeEnabled" aria-labelledby="isKaraokeEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-								</div>
-								<div class="ui-row">
-									<span class="ui-row__label" id="isGpuBackgroundEnabled-label">__MSG_options_display_gpuBackground__</span>
-									<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundEnabled" aria-labelledby="isGpuBackgroundEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-								</div>
-								<div class="ui-row">
-									<span class="ui-row__label" id="isGpuBackgroundHdrEnabled-label">__MSG_options_display_gpuBackgroundHdr__</span>
-									<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundHdrEnabled" aria-labelledby="isGpuBackgroundHdrEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
-								</div>
-								<div class="ui-row">
-									<span class="ui-row__label" id="isShadersPromoEnabled-label">__MSG_options_display_shadersPromo__</span>
-									<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isShadersPromoEnabled" aria-labelledby="isShadersPromoEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 								</div>
 							</div>
 						</div>
@@ -409,7 +412,6 @@
 						<ul class="about__body about__list">
 							<li data-linked="discord"></li>
 							<li data-linked="issue"></li>
-							<li data-linked="shaders"></li>
 						</ul>
 					</div>
 					<div class="about__section about__support">

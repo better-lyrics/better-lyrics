@@ -1,21 +1,24 @@
 import { isLoaded, load } from "@braccato/core";
-import { PLAYER_BACKGROUND_SYNC_INTERVAL_MS } from "@constants";
+import { ANIMATED_ART_ID, PLAYER_BACKGROUND_SYNC_INTERVAL_MS } from "@constants";
 import { logCore } from "@core/logger";
-import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
+import { getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
 import type { PlaybackTheme } from "@core/lyricsTheme/program";
 import { getThemeArtwork } from "@modules/ui/mediaColors";
 
-type Background = { setSource(source: HTMLVideoElement | HTMLImageElement | null): void; destroy(): void };
+type Background = {
+  setSource(source: HTMLVideoElement | HTMLImageElement | null, playback?: HTMLVideoElement | null): void;
+  destroy(): void;
+};
 type Acquire = (canvas: HTMLCanvasElement) => Promise<unknown>;
 type Module = {
   createBackground(
     acquire: Acquire,
     canvas: HTMLCanvasElement,
     options: {
-      settings?: unknown;
       hdr: boolean;
       render: boolean;
+      batch: boolean;
       palette: boolean;
       overrides: Record<string, number | boolean>;
       onError(error: unknown): void;
@@ -42,7 +45,6 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   let retries = 0;
   let disposed = false;
   let pending = false;
-  let settings: unknown;
   let hdr = false;
   let enabled = false;
   let palette = false;
@@ -88,12 +90,23 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     release();
     if (++retries > 1) stop();
   }
+  function animatedCover() {
+    if (overrides.videoEnabled === false || document.hidden) return;
+    const cover = document.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
+    if (cover?.hasAttribute("data-ready") && cover.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return cover;
+  }
   function updateSource() {
     if (!backdrop) return;
-    const video = isVideoModeShown(document) ? getPlayerVideo(document) : null;
+    const player = getPlayerVideo(document);
+    const video = isVideoModeShown(document) ? player : null;
 
     if (video) {
       backdrop.setSource(video);
+      return;
+    }
+    const cover = animatedCover();
+    if (cover) {
+      backdrop.setSource(cover, player);
       return;
     }
     const next = getThemeArtwork();
@@ -107,7 +120,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         image = candidate;
       }
     }
-    if (!image || image.complete) backdrop.setSource(image?.naturalWidth ? image : null);
+    if (!image || image.complete) backdrop.setSource(image?.naturalWidth ? image : null, player);
   }
   async function sync() {
     const owner = visibleDocument();
@@ -138,21 +151,22 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       }
       return;
     }
-    if (!isLoaded() || !acquire || (!getThemeArtwork() && !isVideoModeShown(document))) return;
+    if (!isLoaded() || !acquire || (!getThemeArtwork() && !isVideoModeShown(document) && !animatedCover())) return;
     const token = version;
     pending = true;
     const element = owner.createElement("canvas");
     element.id = "blyrics-gpu-background";
     element.setAttribute("aria-hidden", "true");
+    element.toggleAttribute("data-animated-cover", overrides.videoEnabled !== false);
     element.style.cssText =
       "position:absolute;pointer-events:none;z-index:-1;top:calc(-1 * var(--ytmusic-nav-bar-height,64px));left:-240px;width:calc(100% + 240px);height:calc(100% + var(--ytmusic-nav-bar-height,64px) + var(--ytmusic-player-bar-height,72px))";
     try {
       const module: Module = await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background.js"));
       if (token !== version) return;
       const result = await module.createBackground(acquire, element, {
-        settings,
         hdr,
         render,
+        batch: render,
         palette,
         overrides,
         onError: error => {
@@ -183,11 +197,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       enabled = prefs.isGpuBackgroundEnabled === true;
       if (!enabled && !palette) return;
       await rendererReady;
-      const id = await getAppliedStoreThemeId();
-      const key = id && "storeTheme:" + id;
-      const theme = key && (await getLocalStorage<Record<string, { shaderConfig?: unknown }>>([key]))[key];
       if (disposed || token !== version) return;
-      settings = theme ? theme.shaderConfig : undefined;
       hdr = prefs.isGpuBackgroundHdrEnabled === true;
       document.addEventListener("visibilitychange", visibility);
       if (palette)
@@ -198,11 +208,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     }
   }
   function changed(changes: Record<string, unknown>, area: string) {
-    if (
-      (area === "sync" && [...preferences, "themeName"].some(key => key in changes)) ||
-      (area === "local" && Object.keys(changes).some(key => key.startsWith("storeTheme:")))
-    )
-      void configure();
+    if (area === "sync" && preferences.some(key => key in changes)) void configure();
   }
   onTheme = theme => {
     const next: Record<string, number | boolean> = {};
@@ -217,7 +223,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       }
     }
     const video = theme.rules.some(rule =>
-      Object.values(rule.values).some(value => value.startsWith("var(--blyrics-video-"))
+      Object.values(rule.values).some(value => value.includes("var(--blyrics-video-"))
     );
     const key = JSON.stringify([video, next]);
     if (key !== previousTheme) {

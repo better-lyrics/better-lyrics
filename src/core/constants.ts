@@ -36,7 +36,6 @@ export const LYRICS_PAGE_TYPE = "MUSIC_PAGE_TYPE_TRACK_LYRICS" as const;
 export const NO_LYRICS_TEXT_SELECTOR =
   "#tab-renderer > ytmusic-message-renderer > yt-formatted-string.text.style-scope.ytmusic-message-renderer" as const;
 export const FULLSCREEN_BUTTON_SELECTOR = ".fullscreen-button" as const;
-export const SHADERS_DETECTION_SELECTOR = '[id^="better-lyrics-kawarp-"]' as const;
 export const MINI_PLAYER_BUTTON_SELECTOR = ".player-minimize-button" as const;
 export const PICTURE_IN_PICTURE_TOGGLE_SELECTOR = "[data-blyrics-picture-in-picture-toggle]" as const;
 
@@ -53,6 +52,10 @@ export const PROGRESS_JUMP_GLIDE_THRESHOLD_S = 0.75;
 export const PROGRESS_FRAME_CUTOFF_MS = 34;
 export const LYRICS_HOST_RECHECK_MS = 125;
 export const PLAYBACK_WAKE_LEAD_MS = 18;
+export const ANIMATED_ART_API = "https://artwork.boidu.dev";
+export const ANIMATED_ART_ORIGIN = "https://mvod.itunes.apple.com";
+export const ANIMATED_ART_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+export const ANIMATED_ART_ID = "blyrics-animated-art";
 export const PLAYER_BACKGROUND_SYNC_INTERVAL_MS = 250;
 export const PALETTE_SIZE_PX = 32;
 export const PALETTE_SCORING = {
@@ -114,10 +117,6 @@ export const ABOUT_BADGE_ARTIST: AboutCredit = {
   avatar: "/images/credits/kiyoshithedevil.png",
   avatarRound: true,
 };
-export const SHADERS_CWS_URL =
-  "https://chromewebstore.google.com/detail/better-lyrics-shaders/mffpncjphfmkppebdoaehdlnagnlpfai" as const;
-export const SHADERS_SITE_URL = "https://shaders.betterlyrics.org" as const;
-export const SHADERS_AMO_URL = "https://addons.mozilla.org/en-US/firefox/addon/better-lyrics-shaders/" as const;
 export const STORE_CWS_URL =
   "https://chromewebstore.google.com/detail/better-lyrics/effdbpeggelllpfkjppbokhmmiinhlmg" as const;
 export const STORE_AMO_URL = "https://addons.mozilla.org/en-US/firefox/addon/better-lyrics/" as const;

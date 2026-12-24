@@ -235,10 +235,6 @@
     "message": "Show music video",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
   },
-  "options_display_shadersPromo": {
-    "message": "Better Lyrics Shaders link mutatása",
-    "description": "Toggle label for the Shaders companion link shown in the lyrics footer"
-  },
   "options_display_unisonActions": {
     "message": "Dalszövegirányító dokk",
     "description": "Display-section row label for the lyrics controls dock modal trigger"
@@ -857,18 +853,6 @@
     "message": "Megtekintés GitHubon",
     "description": "View on GitHub link text"
   },
-  "options_detail_shaderInfo": {
-    "message": "Ez a téma tartalmaz egy shader beállításcsomagot.",
-    "description": "Shader info text prefix"
-  },
-  "options_detail_downloadShader": {
-    "message": "Töltsd le a shader.json-t",
-    "description": "Download shader link text"
-  },
-  "options_detail_shaderImportSuffix": {
-    "message": "és importáld a",
-    "description": "Shader import suffix text before Better Lyrics Shaders link"
-  },
   "marketplace_pageTitle": {
     "message": "Better Lyrics Téma Piactér",
     "description": "Page title"
@@ -937,14 +921,6 @@
     "message": "Nem telepített",
     "description": "Show not installed themes"
   },
-  "marketplace_options": {
-    "message": "Opciók",
-    "description": "Options filter group label"
-  },
-  "marketplace_hasShaders": {
-    "message": "Shader-hez kötött",
-    "description": "Filter for themes with shaders"
-  },
   "marketplace_compatibleOnly": {
     "message": "Csak kompatibilis",
     "description": "Filter for compatible themes"
@@ -988,10 +964,6 @@
   "marketplace_active": {
     "message": "Aktív",
     "description": "Active theme indicator"
-  },
-  "marketplace_shadersBadge": {
-    "message": "Shader-ek",
-    "description": "Shaders badge text"
   },
   "marketplace_githubBadge": {
     "message": "GitHub",
@@ -1101,10 +1073,6 @@
     "message": "Nem telepített mutatása",
     "description": "Show not installed shortcut"
   },
-  "marketplace_shortcutsToggleShaders": {
-    "message": "Shader ki/be",
-    "description": "Toggle shaders shortcut"
-  },
   "marketplace_shortcutsToggleCompatible": {
     "message": "Csak kompatibilis ki/be",
     "description": "Toggle compatible shortcut"
@@ -1148,10 +1116,6 @@
   "marketplace_ratingFailed": {
     "message": "Az értékelés beküldése sikertelen",
     "description": "Rating submission error"
-  },
-  "marketplace_shaderFetchFailed": {
-    "message": "A shader beállításcsomag telepítése sikertelen",
-    "description": "Shader fetch error"
   },
   "marketplace_applyFailed": {
     "message": "A téma alkalmazás sikertelen",
@@ -1502,10 +1466,6 @@
   "lyrics_searchOnGenius": {
     "message": "Keresés Genius-on",
     "description": "Search on Genius button text"
-  },
-  "lyrics_getShaders": {
-    "message": "Szerezd be a Better Lyrics Shaders-t",
-    "description": "Footer button text linking to the Better Lyrics Shaders companion extension"
   },
   "lyrics_searching": {
     "message": "A Better Lyrics dalszövegeket keres...",

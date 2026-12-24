@@ -90,9 +90,9 @@ interface Options extends VideoQualitySettings {
   isLogsEnabled: boolean;
   isAutoSwitchEnabled: boolean;
   isAlbumArtEnabled: boolean;
+  isAnimatedAlbumArtEnabled: boolean;
   isGpuBackgroundEnabled: boolean;
   isGpuBackgroundHdrEnabled: boolean;
-  isShadersPromoEnabled: boolean;
   isFullScreenDisabled: boolean;
   fullscreenControlsPref: FullscreenControlsPref;
   isStylizedAnimationsEnabled: boolean;
@@ -163,9 +163,9 @@ const getOptionsFromForm = (): Options => {
     isLogsEnabled: (document.getElementById("logs") as HTMLInputElement).checked,
     isAutoSwitchEnabled: (document.getElementById("autoSwitch") as HTMLInputElement).checked,
     isAlbumArtEnabled: (document.getElementById("albumArt") as HTMLInputElement).checked,
+    isAnimatedAlbumArtEnabled: (document.getElementById("isAnimatedAlbumArtEnabled") as HTMLInputElement).checked,
     isGpuBackgroundEnabled: (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked,
     isGpuBackgroundHdrEnabled: (document.getElementById("isGpuBackgroundHdrEnabled") as HTMLInputElement).checked,
-    isShadersPromoEnabled: (document.getElementById("isShadersPromoEnabled") as HTMLInputElement).checked,
     isFullScreenDisabled: (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked,
     fullscreenControlsPref: getTriSwitchState("fullscreenControlsSwitch"),
     isStylizedAnimationsEnabled: (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked,
@@ -353,9 +353,9 @@ const restoreOptions = (): void => {
     isLogsEnabled: true,
     isAutoSwitchEnabled: false,
     isAlbumArtEnabled: true,
+    isAnimatedAlbumArtEnabled: true,
     isGpuBackgroundEnabled: false,
     isGpuBackgroundHdrEnabled: false,
-    isShadersPromoEnabled: true,
     isCursorAutoHideEnabled: true,
     isFullScreenDisabled: false,
     fullscreenControlsPref: "auto",
@@ -454,9 +454,9 @@ const setOptionsInForm = (items: Options): void => {
       if (row) row.style.display = "none";
     }
   }
+  (document.getElementById("isAnimatedAlbumArtEnabled") as HTMLInputElement).checked = items.isAnimatedAlbumArtEnabled;
   (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked = items.isGpuBackgroundEnabled;
   (document.getElementById("isGpuBackgroundHdrEnabled") as HTMLInputElement).checked = items.isGpuBackgroundHdrEnabled;
-  (document.getElementById("isShadersPromoEnabled") as HTMLInputElement).checked = items.isShadersPromoEnabled;
   (document.getElementById("autoSwitch") as HTMLInputElement).checked = items.isAutoSwitchEnabled;
   (document.getElementById("cursorAutoHide") as HTMLInputElement).checked = items.isCursorAutoHideEnabled;
   (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked = items.isFullScreenDisabled;

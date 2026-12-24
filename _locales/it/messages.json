@@ -235,10 +235,6 @@
     "message": "Mostra video musicale",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
   },
-  "options_display_shadersPromo": {
-    "message": "Mostra link a Better Lyrics Shaders",
-    "description": "Toggle label for the Shaders companion link shown in the lyrics footer"
-  },
   "options_display_unisonActions": {
     "message": "Dock controlli testi",
     "description": "Display-section row label for the lyrics controls dock modal trigger"
@@ -857,18 +853,6 @@
     "message": "Vedi su GitHub",
     "description": "View on GitHub link text"
   },
-  "options_detail_shaderInfo": {
-    "message": "Questo tema include una configurazione shader.",
-    "description": "Shader info text prefix"
-  },
-  "options_detail_downloadShader": {
-    "message": "Scarica shader.json",
-    "description": "Download shader link text"
-  },
-  "options_detail_shaderImportSuffix": {
-    "message": "e importalo in",
-    "description": "Shader import suffix text before Better Lyrics Shaders link"
-  },
   "marketplace_pageTitle": {
     "message": "Marketplace temi Better Lyrics",
     "description": "Page title"
@@ -937,14 +921,6 @@
     "message": "Non installati",
     "description": "Show not installed themes"
   },
-  "marketplace_options": {
-    "message": "Opzioni",
-    "description": "Options filter group label"
-  },
-  "marketplace_hasShaders": {
-    "message": "Con shader",
-    "description": "Filter for themes with shaders"
-  },
   "marketplace_compatibleOnly": {
     "message": "Solo compatibili",
     "description": "Filter for compatible themes"
@@ -988,10 +964,6 @@
   "marketplace_active": {
     "message": "Attivo",
     "description": "Active theme indicator"
-  },
-  "marketplace_shadersBadge": {
-    "message": "Shader",
-    "description": "Shaders badge text"
   },
   "marketplace_githubBadge": {
     "message": "GitHub",
@@ -1101,10 +1073,6 @@
     "message": "Mostra non installati",
     "description": "Show not installed shortcut"
   },
-  "marketplace_shortcutsToggleShaders": {
-    "message": "Attiva/disattiva shader",
-    "description": "Toggle shaders shortcut"
-  },
   "marketplace_shortcutsToggleCompatible": {
     "message": "Attiva/disattiva compatibili",
     "description": "Toggle compatible shortcut"
@@ -1148,10 +1116,6 @@
   "marketplace_ratingFailed": {
     "message": "Impossibile inviare la valutazione",
     "description": "Rating submission error"
-  },
-  "marketplace_shaderFetchFailed": {
-    "message": "Impossibile recuperare la configurazione shader",
-    "description": "Shader fetch error"
   },
   "marketplace_applyFailed": {
     "message": "Impossibile applicare il tema",
@@ -1502,10 +1466,6 @@
   "lyrics_searchOnGenius": {
     "message": "Cerca su Genius",
     "description": "Search on Genius button text"
-  },
-  "lyrics_getShaders": {
-    "message": "Ottieni Better Lyrics Shaders",
-    "description": "Footer button text linking to the Better Lyrics Shaders companion extension"
   },
   "lyrics_searching": {
     "message": "Better Lyrics sta cercando i testi...",

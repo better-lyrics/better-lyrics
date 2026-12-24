@@ -2,11 +2,9 @@ import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
 import {
   fetchFullTheme,
-  fetchRegistryShaderConfig,
   fetchSingleStoreTheme,
   fetchThemeCSS,
   fetchThemeMetadata,
-  fetchThemeShaderConfig,
   resolveRegistryInstallUrls,
 } from "@/options/store/themeStoreService";
 import type { InstalledStoreTheme, StoreTheme, ThemeSource } from "./types";
@@ -135,7 +133,6 @@ export async function installTheme(theme: StoreTheme, options: InstallOptions = 
   const isRegistryTheme = !!theme.commit && options.source !== "url";
 
   let css: string;
-  let shaderConfig: Record<string, unknown> | null = null;
 
   if (isRegistryTheme) {
     // Authoritative resolution happens here at install time: ask store-api /resolve
@@ -143,16 +140,10 @@ export async function installTheme(theme: StoreTheme, options: InstallOptions = 
     // that path rather than reusing the listing-time URLs.
     const installUrls = await resolveRegistryInstallUrls(theme);
     css = await fetchCssFromUrl(installUrls.cssUrl);
-    if (theme.hasShaders) {
-      shaderConfig = await fetchRegistryShaderConfig(installUrls.registryPath);
-    }
   } else {
     const branch = options.branch;
     const cssResult = await fetchThemeCSS(theme.repo, branch);
     css = cssResult.css;
-    if (theme.hasShaders) {
-      shaderConfig = await fetchThemeShaderConfig(theme.repo, branch);
-    }
   }
 
   const installedTheme: InstalledStoreTheme = {
@@ -161,7 +152,6 @@ export async function installTheme(theme: StoreTheme, options: InstallOptions = 
     title: theme.title,
     creators: theme.creators,
     css,
-    shaderConfig: shaderConfig || undefined,
     installedAt: Date.now(),
     version: theme.version,
     source: options.source,
@@ -171,7 +161,6 @@ export async function installTheme(theme: StoreTheme, options: InstallOptions = 
     coverUrl: theme.coverUrl,
     imageUrls: theme.imageUrls,
     minVersion: theme.minVersion,
-    hasShaders: theme.hasShaders,
     tags: theme.tags,
     commit: theme.commit,
   };
