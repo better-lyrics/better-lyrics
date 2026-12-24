@@ -31,6 +31,7 @@ import {
 } from "@modules/ui/pictureInPicture/windowSize";
 
 const PIP_OPEN_ATTRIBUTE = "blyrics-pip-open";
+const PIP_VISIBLE_ATTRIBUTE = "blyrics-pip-visible";
 const FOOTER_SOURCE_LINK_ID = "betterLyricsFooterLink";
 const STYLESHEET_REVEAL_TIMEOUT_MS = 1000;
 const WINDOW_FRAME_STORAGE_KEY = "blyrics-pip-window-frame";
@@ -252,10 +253,31 @@ export function createPictureInPictureHost(
     document.dispatchEvent(new CustomEvent(VIDEO_QUALITY_BOOST_EVENT, { detail: JSON.stringify(next) }));
   }
 
+  // PiP can run in the page world. Copy only the four validated values without
+  // sending a new theme or touching the lyric renderer on every sample.
+  function syncVideoColors() {
+    if (!activeWindow) return;
+    const style = activeWindow.document.documentElement.style;
+    for (const name of ["primary", "secondary", "dominant", "brightness"]) {
+      const key = `--blyrics-video-${name}`;
+      const value = document.documentElement.style.getPropertyValue(key);
+      const valid = name === "brightness" ? /^(0\.\d{3}|1\.000)$/.test(value) : /^#[0-9a-f]{6}$/i.test(value);
+      style.setProperty(key, valid ? value : "");
+    }
+  }
+
   function syncTheme() {
     const theme = lyricsPayload?.theme;
-    if (!activeRenderer || !theme || (theme.css === appliedTheme?.css && theme.stylized === appliedTheme.stylized))
-      return false;
+    if (!activeRenderer || !activeWindow || !theme) return false;
+    let changed = theme.css !== appliedTheme?.css || theme.stylized !== appliedTheme?.stylized;
+    for (const name of ["primary", "secondary", "dominant", "brightness"]) {
+      const key = `--blyrics-album-${name}`;
+      const value = theme.albumColors?.[key];
+      if (value === appliedTheme?.albumColors?.[key]) continue;
+      activeWindow.document.documentElement.style.setProperty(key, value ?? "");
+      changed = true;
+    }
+    if (!changed) return false;
     const rebuild = activeRenderer.applyProgram(theme);
     activeStage?.setTheme(theme);
     activeView?.syncStageTextScale();
@@ -527,11 +549,21 @@ export function createPictureInPictureHost(
     activeRenderer?.relayout();
   });
 
+  function syncWindowVisibility(): void {
+    if (!activeWindow) return;
+    document.documentElement.toggleAttribute(PIP_VISIBLE_ATTRIBUTE, !activeWindow.document.hidden);
+    activeMirror?.refresh();
+  }
+
   function renderLoadingShell(pipWindow: Window): void {
     activeWindow = pipWindow;
     learnWindowFrame(pipWindow);
     pipWindow.document.documentElement.style.visibility = "hidden";
     document.documentElement.setAttribute(PIP_OPEN_ATTRIBUTE, "");
+    pipWindow.document.addEventListener("visibilitychange", syncWindowVisibility);
+    syncWindowVisibility();
+    document.addEventListener("blyrics:video-colors-changed", syncVideoColors);
+    syncVideoColors();
     environment.onOpened();
     pipWindow.document.title = environment.windowTitle();
     registerAnimatableProperties(pipWindow);
@@ -540,7 +572,7 @@ export function createPictureInPictureHost(
     const view = activeView;
     activeMirror = createVideoMirror({
       sourceDocument: document,
-      isEnabled: () => environment.videoEnabled() !== false,
+      isEnabled: () => !pipWindow.document.hidden && environment.videoEnabled() !== false,
       onChange: (state, track) => {
         view.setVideo(state, track);
         requestSync();
@@ -593,7 +625,10 @@ export function createPictureInPictureHost(
   // A closed window's pagehide can arrive after its successor opened; only the owner may tear down.
   function teardownWindow(pipWindow: Window): void {
     if (activeWindow !== pipWindow) return;
+    pipWindow.document.removeEventListener("visibilitychange", syncWindowVisibility);
+    document.documentElement.removeAttribute(PIP_VISIBLE_ATTRIBUTE);
     document.documentElement.removeAttribute(PIP_OPEN_ATTRIBUTE);
+    document.removeEventListener("blyrics:video-colors-changed", syncVideoColors);
     environment.onClosed();
     document.removeEventListener(PLAYER_TIME_EVENT, requestSync);
     if (syncFrame !== null) pipWindow.cancelAnimationFrame(syncFrame);

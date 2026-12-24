@@ -84,7 +84,16 @@ function hardwareAccelerationHint(): string {
   }
 }
 
-type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
+type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll" | "setMediaPaint">;
+type MediaPaint = {
+  setMediaPaint?(sample: {
+    sequence: number;
+    timestamp: number;
+    available: number;
+    palette: [number, number, number];
+    brightness: number;
+  }): boolean;
+};
 
 function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
@@ -200,9 +209,10 @@ export function createLyricsView(
       const inputData = {
         rules: theme.rules,
         viewport: state.viewport ?? [],
-        values: options.creditsLabel
-          ? { "--blyrics-credits-label": options.creditsLabel }
-          : ({} as Record<string, string>),
+        values: {
+          ...theme.albumColors,
+          ...(options.creditsLabel && { "--blyrics-credits-label": options.creditsLabel }),
+        },
         sync: state.sync,
         playing: state.playing,
         host: { mode, root: 10, fullscreen: state.fullscreen, stage_scale: scale, stylized: theme.stylized ?? true },
@@ -225,12 +235,42 @@ export function createLyricsView(
     queries.clear();
   }
 
+  let mediaSequence = 0;
+  let mediaKey = "";
+  function paintMedia() {
+    const view = active as (View & MediaPaint) | null;
+    if (!view?.setMediaPaint) return;
+    const css = document.documentElement.style;
+    const read = (key: string) => css.getPropertyValue("--blyrics-video-" + key);
+    const values = ["primary", "secondary", "dominant", "brightness"].map(read);
+    const key = values.join("/");
+    if (mediaKey === key) return;
+    mediaKey = key;
+    let available = 0;
+    const color = (i: number) => {
+      if (!/^#[0-9a-f]{6}$/i.test(values[i])) return 0;
+      available |= 1 << i;
+      return Number.parseInt(values[i].slice(1), 16);
+    };
+    const brightness = /^(0\.\d{3}|1\.000)$/.test(values[3]) ? Number(values[3]) : 1;
+    if (values[3] === brightness.toFixed(3)) available |= 8;
+    const palette: [number, number, number] = [color(0), color(1), color(2)];
+    view.setMediaPaint({ sequence: ++mediaSequence, timestamp: performance.now(), palette, brightness, available });
+  }
+  function subscribeMedia() {
+    document.removeEventListener("blyrics:video-colors-changed", paintMedia);
+    if (!active || !theme?.css.includes("--blyrics-video-")) return;
+    document.addEventListener("blyrics:video-colors-changed", paintMedia);
+    paintMedia();
+  }
+
   function applyProgram(next: PlaybackTheme) {
     clearQueries();
     queries = viewportQueries(next.rules, options.window);
     for (const query of queries.values()) query.addEventListener("change", refreshViewport);
     state.viewport = matchedViewport(queries);
     theme = next;
+    subscribeMedia();
     applied = "";
     const terms = new Set(next.rules.flatMap(rule => rule.conditions));
     scopesPlayback = terms.has("playing") || terms.has("paused");
@@ -288,6 +328,7 @@ export function createLyricsView(
     if (active !== null) return active;
     if (ensureLoaded()) {
       active = createLyricsRenderer(options);
+      subscribeMedia();
     } else {
       logCore(RENDERER_UNAVAILABLE_LOG);
       active = createUnavailableView(options.document, options.mount);
@@ -371,6 +412,7 @@ export function createLyricsView(
       active?.clear();
     },
     destroy() {
+      document.removeEventListener("blyrics:video-colors-changed", paintMedia);
       clearQueries();
       fullscreenViews.delete(refreshFullscreen);
       clearAttributes();

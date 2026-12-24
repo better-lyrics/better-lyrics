@@ -1,4 +1,5 @@
 import { applyThemeTransitions } from "@modules/ui/themeTransitions";
+import { configureMediaColors } from "@modules/ui/mediaColors";
 import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
@@ -14,6 +15,7 @@ import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
+import { publishPictureInPictureLyrics } from "@modules/ui/pictureInPicture/lyricsPublisher";
 import { logCore, logError } from "@core/logger";
 import { compileForPlayback } from "@core/lyricsTheme/defaults";
 
@@ -31,7 +33,16 @@ export function setStylizedAnimations(enabled: boolean) {
   if (enabled !== (playbackTheme.stylized ?? true)) applyCustomStyles({ ...playbackTheme, stylized: enabled });
 }
 
-function applyCustomStyles(theme: PlaybackTheme): void {
+function applyAlbumColors(albumColors: PlaybackTheme["albumColors"]) {
+  const theme = { ...playbackTheme, albumColors };
+  setPlaybackTheme(theme);
+  mainView.applyProgram(theme);
+  applyKaraokeTheme(theme);
+  publishPictureInPictureLyrics();
+}
+
+function applyCustomStyles(source: PlaybackTheme): void {
+  const theme = { ...source, albumColors: configureMediaColors(source.css, applyAlbumColors) };
   const { css, rules } = theme;
   setPlaybackTheme(theme);
   applyThemeTransitions(css);

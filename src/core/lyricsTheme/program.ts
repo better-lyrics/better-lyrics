@@ -11,6 +11,7 @@ export interface PlaybackTheme {
   css: string;
   rules: Rule[];
   stylized?: boolean;
+  albumColors?: Record<string, string>;
 }
 
 export function sourceSettings(source: string): Rule[] {

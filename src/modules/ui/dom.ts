@@ -1581,7 +1581,7 @@ export function addThumbnail(smallThumbnail: ThumbnailElement): void {
   proxy.addEventListener("load", () => commit(proxy.src), { once: true, signal: albumArtLoadController.signal });
 }
 
-export function showYtThumbnail(): void {
+export function showYtThumbnail(): string | undefined {
   const blyricsImg = document.getElementById("blyrics-img") as HTMLImageElement | null;
   if (blyricsImg) {
     blyricsImg.src = "";
@@ -1592,6 +1592,7 @@ export function showYtThumbnail(): void {
   if (ytImg?.src && AppState.shouldInjectAlbumArt) {
     setBackgroundImage(ytImg.src);
   }
+  return ytImg?.src;
 }
 
 /**

@@ -612,9 +612,40 @@ If “ver” lasts 600 ms, each letter gets 200 ms of `letter.duration`. Use thi
 | `expression.emphasis` | All targets and focus | Stress placed on the current lyric, from 0 to 1. |
 | `expression.stretch` | All targets and focus | Amount of vocal elongation, from 0 to 1. |
 
-Use `album.primary` as a color value, for example `word { fill: album.primary; }`. It resolves the host’s `--blyrics-album-primary` or Material palette’s `--m3c-primary`, then ThemeSong’s primary text color or white. It does not sample the artwork or participate in numeric formulas.
-
 `word:active` is another name for `word`. Pick a single spelling for each target in a scope.
+
+### Album and video colors
+
+Better Lyrics samples a small copy of the current cover when your theme uses an album color. This works even with the album background turned off. Page CSS can read all three custom properties. In `@lyrics`, the pinned compiler supports `album.primary`. The other two names and their fallback functions require the new [media paint build](benchmarks/media/README.md#reproducing-the-local-build).
+
+| Color in `@lyrics` | Page CSS property | How it’s chosen |
+| --- | --- | --- |
+| `album.primary` | `--blyrics-album-primary` | An accent that favors colorful, common shades. |
+| `album.secondary` | `--blyrics-album-secondary` | A second accent that favors shades far from the primary. A solid cover yields the same color for both. |
+| `album.dominant` | `--blyrics-album-dominant` | The most common shade, including grays, black and white. |
+
+These are color values. For readable text over a dark panel, set the lightness yourself. The example gives the accent a fallback while the cover loads or if the browser can’t read it.
+
+```css
+@lyrics {
+  line:active { color: oklch(from album-primary(#b69df8) .85 .12 h); }
+}
+```
+
+Without an explicit fallback, `album.primary` uses the existing Material and ThemeSong fallback chain where available, then white. The other two default to white.
+
+In the media paint build, use `video.primary`, `video.secondary` or `video.dominant` directly for `line` and `line:active` color, `word` fill, and `word glow` color or long-color. Each falls back to the matching album color, then white. Glow opacity accepts `video.brightness` and falls back to 1. These inputs change paint without reflowing the lyrics. They require a renderer with media paint support. Use them as whole values.
+
+For **page CSS outside `@lyrics`**, replace `album` with `video` in the property names to follow the current music video. Better Lyrics checks for a new frame every 400 ms while the page or picture-in-picture window is visible. When the built-in GPU background or a compatible Better Lyrics Shaders background follows the same video, the theme receives its smoothed colors. Otherwise Better Lyrics blends a small local frame sample. Video properties clear in song mode, during ads and when the video can’t be read. Nest a cover color inside `var()` to handle those cases.
+
+```css
+#player-page {
+  background-color: var(--blyrics-video-dominant, var(--blyrics-album-dominant, #181622));
+  transition: background-color 600ms ease;
+}
+```
+
+Page CSS can also read `--blyrics-album-brightness` and `--blyrics-video-brightness` from 0 to 1. Each measures the 90th percentile of pixel brightness, so a few bright specks have little effect. Sampling runs locally and only for the sources your theme references.
 
 ### Renaming structure inputs
 

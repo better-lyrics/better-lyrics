@@ -246,6 +246,14 @@
     "message": "Show music video",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
   },
+  "options_display_gpuBackground": {
+    "message": "Animated player background (experimental WebGPU)",
+    "description": "Enable the built-in background when Shaders is inactive."
+  },
+  "options_display_gpuBackgroundHdr": {
+    "message": "Allow HDR highlights in the animated background",
+    "description": "Allow supported displays to show extended highlights in the built-in background."
+  },
   "options_display_shadersPromo": {
     "message": "Show link to Better Lyrics Shaders",
     "description": "Toggle label for the Shaders companion link shown in the lyrics footer"
@@ -3093,13 +3101,61 @@
     "message": "Keyframes",
     "description": "Type of a named animation in Rics editor help."
   },
+  "options_editor_docs_video_primary": {
+    "message": "Use the main video accent, falling back to the cover accent and then white.",
+    "description": "Rics editor help for video.primary."
+  },
+  "options_editor_docs_video_primary_type": {
+    "message": "Color",
+    "description": "Type of video.primary in Rics editor help."
+  },
+  "options_editor_docs_video_secondary": {
+    "message": "Use the contrasting video accent, falling back to the cover accent and then white.",
+    "description": "Rics editor help for video.secondary."
+  },
+  "options_editor_docs_video_secondary_type": {
+    "message": "Color",
+    "description": "Type of video.secondary in Rics editor help."
+  },
+  "options_editor_docs_video_dominant": {
+    "message": "Use the most common video color, falling back to the cover color and then white.",
+    "description": "Rics editor help for video.dominant."
+  },
+  "options_editor_docs_video_dominant_type": {
+    "message": "Color",
+    "description": "Type of video.dominant in Rics editor help."
+  },
+  "options_editor_docs_video_brightness": {
+    "message": "Scale glow opacity by the video highlight brightness from 0 to 1. Defaults to 1.",
+    "description": "Rics editor help for video.brightness."
+  },
+  "options_editor_docs_video_brightness_type": {
+    "message": "Fraction · 0–1",
+    "description": "Type of video.brightness in Rics editor help."
+  },
   "options_editor_docs_album": {
-    "message": "Use the album’s primary color.",
+    "message": "Use the main accent color from the cover art.",
     "description": "Rics editor description of album.primary."
   },
   "options_editor_docs_album_type": {
     "message": "Color",
     "description": "Type of album.primary in Rics editor help."
+  },
+  "options_editor_docs_album_secondary": {
+    "message": "Use a second color that differs from the primary accent.",
+    "description": "Rics editor description of album.secondary."
+  },
+  "options_editor_docs_album_secondary_type": {
+    "message": "Color",
+    "description": "Type of album.secondary in Rics editor help."
+  },
+  "options_editor_docs_album_dominant": {
+    "message": "Use the most common color in the cover art.",
+    "description": "Rics editor description of album.dominant."
+  },
+  "options_editor_docs_album_dominant_type": {
+    "message": "Color",
+    "description": "Type of album.dominant in Rics editor help."
   },
   "options_editor_docs_all": {
     "message": "All targets and focus",
