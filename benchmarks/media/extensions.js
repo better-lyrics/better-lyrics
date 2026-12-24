@@ -90,8 +90,7 @@ try {
   }
   await page.goto("https://music.youtube.com/");
   await page.bringToFront();
-  // A fresh install draws an opaque SDR background. An explicit opt-out
-  // must still tear down all background work, even with video playing.
+  // -- Background defaults --------------------------
   await page.waitForSelector('#blyrics-gpu-background[data-opaque][data-range="sdr"]', { timeout: 12000 });
   await worker.evaluate(() => chrome.storage.sync.set({ isGpuBackgroundEnabled: false }));
   await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
@@ -168,7 +167,14 @@ try {
   await page.waitForSelector("#blyrics-gpu-background", { timeout: 12000 });
   await page.waitForFunction(() => document.querySelector("#blyrics-gpu-background")?.style.opacity === "1");
   assert.equal(await coverContent(), "none");
-  // A second background must suspend drawing until its canvas is gone.
+  const mounted = await page.locator("#blyrics-gpu-background").elementHandle();
+  await page.evaluate(() => document.getElementById("player-page").removeAttribute("video-mode"));
+  await page.waitForFunction(() => !document.getElementById("player-page").hasAttribute("blyrics-background-opaque"));
+  assert.equal(await coverContent(), '""');
+  await page.evaluate(() => document.getElementById("player-page").setAttribute("video-mode", ""));
+  await page.waitForSelector("#player-page[blyrics-background-opaque]");
+  assert.equal(await mounted.evaluate(canvas => canvas === document.getElementById("blyrics-gpu-background")), true);
+  assert.equal(await coverContent(), "none");
   await page.evaluate(() => {
     const other = document.createElement("div");
     other.id = "better-lyrics-kawarp-player";
@@ -372,13 +378,14 @@ try {
     await worker.evaluate(() => chrome.storage.sync.set({ customCSS: "" }));
     await checkDisabled("Restored default theme");
 
-    // Song metadata may precede the thumbnail, which the player can replace
-    // without changing tracks. Reuse the cached lookup across both mounts.
+    // -- Late and replaced thumbnails --------------------------
     assert.deepEqual(artworkCalls, []);
     await page.evaluate(() => {
       const host = document.getElementById("player-page");
       host.removeAttribute("video-mode");
-      host.insertAdjacentHTML("beforeend", '<div id="art-wrapper"></div>');
+      const wrapper = document.createElement("div");
+      wrapper.id = "art-wrapper";
+      host.append(wrapper);
       const detail = {
         videoId: "fixtureCover",
         song: "Cover",
@@ -395,7 +402,10 @@ try {
     await page.waitForTimeout(500);
     assert.deepEqual(artworkCalls, []);
     await page.evaluate(() => {
-      document.getElementById("art-wrapper").innerHTML = '<div id="thumbnail" style="width:200px;height:200px"></div>';
+      const thumbnail = document.createElement("div");
+      thumbnail.id = "thumbnail";
+      thumbnail.style.width = thumbnail.style.height = "200px";
+      document.getElementById("art-wrapper").append(thumbnail);
     });
     const playingCover = () =>
       page.waitForFunction(

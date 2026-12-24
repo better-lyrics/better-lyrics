@@ -32,7 +32,6 @@ function trustedUrl(value: unknown): string | undefined {
 }
 
 async function lookup({ title, artist, album, duration }: Track, signal: AbortSignal) {
-  // Without an album, two tracks by the same artist need distinct cache keys.
   const key = "blyrics_animated-art:" + JSON.stringify([artist, album, album ? "" : title]);
   const cached: unknown = await getTransientStorage(key);
   if (signal.aborted || cached === false) return;
@@ -52,8 +51,6 @@ async function lookup({ title, artist, album, duration }: Track, signal: AbortSi
   return url;
 }
 
-// The same decoder feeds the cover and the GPU background. Only the still
-// image is ever sampled for CSS. Nothing changes the player's own source.
 export function watchAnimatedArtwork() {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   const observer = new MutationObserver(sync);
@@ -204,7 +201,6 @@ export function watchAnimatedArtwork() {
     if (bar) observer.observe(bar, { attributes: true, attributeFilter: [AD_PLAYING_ATTR] });
     if (movie) observer.observe(movie, { attributes: true, attributeFilter: ["class"] });
     if (host) {
-      // Detect replacement of any wrapper without observing unrelated player subtrees.
       for (let node: HTMLElement | null = host; node && node !== page; node = node.parentElement)
         observer.observe(node, { childList: true });
       visibility.observe(host);

@@ -75,7 +75,6 @@ export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackT
       logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
       return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
-    // A generated video fallback alone should not trigger a cover read on WebGPU.
     const source = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "");
     return {
       css: result.css,
@@ -192,7 +191,6 @@ export async function setTransientStorage(key: string, value: any, ttl: number):
       },
     });
     logCore(STORAGE_TRANSIENT_SET_LOG, key);
-    // Only lyric entries affect the counter. Other writes need no full storage scan.
     if (isLyricCacheKey(key)) await saveCacheInfo();
   } catch (error) {
     logError(error);

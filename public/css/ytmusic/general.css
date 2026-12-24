@@ -15,8 +15,7 @@ ytmusic-player-page:before {
   z-index: -100;
 }
 
-/* Skip the blurred cover while the animated background fully covers it. */
-ytmusic-player-page:has(> #blyrics-gpu-background[data-opaque])::before {
+ytmusic-player-page[blyrics-background-opaque]::before {
   content: none;
 }
 

@@ -32,6 +32,19 @@ export function applyBackgroundTheme(theme: PlaybackTheme) {
   onTheme?.(theme);
 }
 
+function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
+  const syncOpacity = () => host.toggleAttribute("blyrics-background-opaque", canvas.hasAttribute("data-opaque"));
+  const observer = new MutationObserver(syncOpacity);
+  host.prepend(canvas);
+  observer.observe(canvas, { attributes: true, attributeFilter: ["data-opaque"] });
+  syncOpacity();
+  return () => {
+    observer.disconnect();
+    host.removeAttribute("blyrics-background-opaque");
+    canvas.remove();
+  };
+}
+
 const preferences = ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled"];
 export function watchPlayerBackground(rendererReady: Promise<void>) {
   const acquire = (load as typeof load & { acquireBackground?: Acquire }).acquireBackground;
@@ -39,6 +52,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   let version = 0;
   let timer: number | undefined;
   let canvas: HTMLCanvasElement | undefined;
+  let unmount: (() => void) | undefined;
   let backdrop: Background | undefined;
   let image: HTMLImageElement | undefined;
   let url: string | undefined;
@@ -63,7 +77,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     pending = false;
     backdrop?.destroy();
     backdrop = undefined;
-    canvas?.remove();
+    unmount?.();
+    unmount = undefined;
     canvas = undefined;
     image = undefined;
     url = undefined;
@@ -181,7 +196,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       backdrop = result;
       canvas = element;
       drawing = render;
-      if (render) host?.prepend(canvas);
+      if (render && host) unmount = mountBackground(host, canvas);
       updateSource();
     } catch (error) {
       if (token === version) fail(error);
