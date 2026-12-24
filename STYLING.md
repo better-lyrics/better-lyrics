@@ -72,7 +72,7 @@ Write `@lyrics` at the top level. Inside it, put declarations such as `font-weig
 | Musical breaks and songwriter names | `instrumental`, `credits` |
 | State-dependent overrides and reusable animation | `when`, `@keyframes` |
 
-Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Some settings take a bare number of seconds, milliseconds or a ratio, as marked below.
+Use top-level RICS variables such as `$accent` for reusable colors and CSS values. The compiler also checks single numeric values and times declared before a block, such as `$gap: 4;` with `instrumental { ring { gap: $gap; } }`. Keep font declarations outside `@lyrics`. Use literal values for settings, numeric lists, keyframe stops and formulas. Times such as `180ms` and `0.18s` are equivalent. Bare times use milliseconds. Ratios are unitless.
 
 ### How the renderer uses a theme
 
@@ -175,7 +175,7 @@ Sync conditions follow the **source timing**. A `when richsync` rule that sets `
 | `expression-strength` | Strength of built-in responses to lyric cues, from `0` to `2`. Default `1`. Zero disables cue input. |
 | `disable-richsync` | `true` uses the line-timed presentation for word-timed lyrics. |
 | `line-synced-animation-delay` | Stagger between word fades on a line-timed song, in milliseconds. Default `50`. |
-| `lyric-ending-threshold-s` | Seconds before a secondary line ends when it drops out of the group used to position the scroll. Default `0.5`. |
+| `lyric-ending-threshold` | Time before a secondary line ends when it drops out of the group used to position the scroll. Default `500ms`. |
 | `hide-credits` | `true` omits the songwriter line. |
 | `hide-instrumental-only` | `true` skips provider results consisting solely of an instrumental-only marker. The extension checks each candidate’s timing and respects manual picks. Instrumental breaks within a song are separate. |
 
@@ -337,7 +337,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
     enabled: true;
     target: 0.4;
     offset: 450ms;
-    early-seconds: 0.5;
+    early: 500ms;
 
     active {
       duration: 760ms;
@@ -353,7 +353,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 ```
 
 - `target` is a fraction of viewport height measured from the top, from `0` to `1`. Here `0.4` places the focus 40% down the panel, subject to the ends of the song.
-- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early-seconds` is a bare number of seconds to look ahead when grouping nearby lines.
+- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines.
 - `enabled` controls animated scrolling. Set `duration` and `easing` on `scroll` for shared timing or inside `active`, `above` and `below` for individual timings. `active` is the lead line. `above` refers to lines ahead in the direction of travel, `below` to those trailing. The sides swap when movement reverses.
 - A duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
 
@@ -361,23 +361,27 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 
 ### Passive scrolling
 
-With `none` timing, the panel can advance at a reading pace. Each time below is a bare number of seconds.
+With `none` timing, the panel can advance at a reading pace. Use `s` for seconds or `ms` for milliseconds. A bare `800` means `800ms`.
 
 ```css
 @lyrics {
   when none {
     panel {
       passive-scroll-enabled: true;
-      passive-scroll-seconds-per-line: 4;
-      passive-scroll-bottom-pause-s: 2;
-      passive-scroll-reset-duration-s: 0.8;
-      passive-scroll-top-pause-s: 1;
+      passive-scroll-line-duration: 4s;
+      passive-scroll-bottom-pause: 2s;
+      passive-scroll-reset-duration: 800ms;
+      passive-scroll-top-pause: 1s;
     }
   }
 }
 ```
 
 This gives the reader four seconds per line, pauses for two seconds at the bottom, returns to the top over 800ms and waits one second before continuing.
+
+### Migrating seconds settings
+
+Bare times use milliseconds. Use the editor quick fix or `create-bl-theme migrate` to convert old declarations. For example, `early-seconds: 0.67` becomes `early: 670ms`. Rename `passive-scroll-seconds-per-line` to `passive-scroll-line-duration` and drop the final `-s` from both passive pauses, the reset duration and the lyric ending threshold. Multiply bare seconds by 1,000 or add an explicit `s`.
 
 ## Word highlighting and motion
 
@@ -1039,9 +1043,9 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | --- | --- |
 | `stage` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `decoration-entry` |
 | `pip` | `font-size`, `translation-size`, `font-weight`, `letter-spacing`, `gap`, `offset`, `credits-color`, `credits-size`, `credits-opacity`, `credits-inset`, `inset`, `border-radius`, `blur`, `decoration-entry` |
-| `panel` | `background`, `border`, `border-radius`, `box-sizing`, `padding`, `mask`, `backdrop`, `content-top`, `content-bottom`, `content-left`, `content-right`, `padding-inline`, `padding-block`, `padding-top`, `padding-bottom`, `margin`, `box-shadow`, `animate-decoration-entry`, `decoration-duration`, `decoration-easing`, `decoration-origin`, `decoration-flow`, `decoration-reveal`, `decoration-from`, `translation-delay`, `no-lyrics-text`, `no-lyrics-icon`, `message-size`, `message-weight`, `message-spacing`, `message-color`, `message-align`, `icon-size`, `icon-weight`, `icon-color`, `icon-line-height`, `icon-gap`, `fade`, `fade-top`, `fade-bottom`, `expression-strength`, `disable-richsync`, `hide-credits`, `hide-instrumental-only`, `passive-scroll-enabled`, `passive-scroll-seconds-per-line`, `passive-scroll-bottom-pause-s`, `passive-scroll-top-pause-s`, `passive-scroll-reset-duration-s`, `line-synced-animation-delay`, `lyric-ending-threshold-s` |
+| `panel` | `background`, `border`, `border-radius`, `box-sizing`, `padding`, `mask`, `backdrop`, `content-top`, `content-bottom`, `content-left`, `content-right`, `padding-inline`, `padding-block`, `padding-top`, `padding-bottom`, `margin`, `box-shadow`, `animate-decoration-entry`, `decoration-duration`, `decoration-easing`, `decoration-origin`, `decoration-flow`, `decoration-reveal`, `decoration-from`, `translation-delay`, `no-lyrics-text`, `no-lyrics-icon`, `message-size`, `message-weight`, `message-spacing`, `message-color`, `message-align`, `icon-size`, `icon-weight`, `icon-color`, `icon-line-height`, `icon-gap`, `fade`, `fade-top`, `fade-bottom`, `expression-strength`, `disable-richsync`, `hide-credits`, `hide-instrumental-only`, `passive-scroll-enabled`, `passive-scroll-line-duration`, `passive-scroll-bottom-pause`, `passive-scroll-top-pause`, `passive-scroll-reset-duration`, `line-synced-animation-delay`, `lyric-ending-threshold` |
 | `empty` | `animation` |
-| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early-seconds`, `active`, `above`, `below` |
+| `scroll` | `offset`, `enabled`, `duration`, `easing`, `target`, `pip-target`, `early`, `active`, `above`, `below` |
 | `scroll active` | `duration`, `easing` |
 | `scroll above` | `duration`, `easing` |
 | `scroll below` | `duration`, `easing` |

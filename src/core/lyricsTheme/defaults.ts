@@ -1,5 +1,5 @@
 import type { PlaybackTheme } from "@core/lyricsTheme/program";
-import { defaultTheme } from "@theme-compiler/defaultTheme";
+import { defaultTheme } from "@core/generated/defaultTheme";
 
 export const DEFAULT_THEME_FILE = "Default.rics";
 

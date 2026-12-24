@@ -30,3 +30,4 @@ sourcemaps_for_upload/*
 
 # extension.js local session state
 .extension-js
+/src/core/generated/defaultTheme.ts
