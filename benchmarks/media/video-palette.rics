@@ -1,0 +1,24 @@
+@lyrics {
+  background {
+    video {
+      framerate: native;
+      color-smoothing: 0ms;
+      brightness-transition: 0ms;
+      brightness-interval: 0ms;
+      blur-passes: 8;
+      saturation: 1.5;
+      warp-intensity: 1;
+      opacity: 0.73;
+    }
+  }
+  media {
+    video {
+      framerate: native;
+      color-smoothing: 100ms;
+      color-stability: 15%;
+      scene-cut: true;
+    }
+  }
+  line:active { color: video.primary; }
+  word { glow { enabled: true; color: video.secondary; opacity: video.brightness; } }
+}

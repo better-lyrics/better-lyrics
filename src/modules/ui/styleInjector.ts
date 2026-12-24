@@ -1,4 +1,7 @@
 import { applyThemeTransitions } from "@modules/ui/themeTransitions";
+import { applyBackgroundTheme } from "@modules/ui/playerBackground";
+import { configureAlbumColors, disposeAlbumColors } from "@modules/ui/mediaColors";
+import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
@@ -14,6 +17,7 @@ import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
+import { publishPictureInPictureLyrics } from "@modules/ui/pictureInPicture/lyricsPublisher";
 import { logCore, logError } from "@core/logger";
 import { compileForPlayback } from "@core/lyricsTheme/defaults";
 
@@ -31,7 +35,40 @@ export function setStylizedAnimations(enabled: boolean) {
   if (enabled !== (playbackTheme.stylized ?? true)) applyCustomStyles({ ...playbackTheme, stylized: enabled });
 }
 
-function applyCustomStyles(theme: PlaybackTheme): void {
+function applyAlbumColors(albumColors: PlaybackTheme["albumColors"]) {
+  const theme = { ...playbackTheme, albumColors };
+  setPlaybackTheme(theme);
+  mainView.applyProgram(theme);
+  applyKaraokeTheme(theme);
+  publishPictureInPictureLyrics();
+}
+
+let hasWebGLView = false;
+
+function albumColorsFor(source: PlaybackTheme) {
+  const gpuOnly = source.usesAlbum === false && navigator.gpu && !hasWebGLView;
+  return configureAlbumColors(gpuOnly ? "" : source.css, applyAlbumColors);
+}
+
+export function watchAlbumFallback() {
+  const unsubscribe = observeRendererCompatibility(active => {
+    if (hasWebGLView === active) return;
+    hasWebGLView = active;
+    const colors = albumColorsFor(playbackTheme);
+    if (colors !== playbackTheme.albumColors) applyAlbumColors(colors);
+  });
+  return () => {
+    unsubscribe();
+    disposeAlbumColors();
+  };
+}
+
+function applyCustomStyles(source: PlaybackTheme): void {
+  applyBackgroundTheme(source);
+  const theme = {
+    ...source,
+    albumColors: albumColorsFor(source),
+  };
   const { css, rules } = theme;
   setPlaybackTheme(theme);
   applyThemeTransitions(css);

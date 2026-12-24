@@ -570,21 +570,6 @@
   margin: 0.5rem 0;
 }
 
-.detail-shader-info {
-  display: none;
-  margin: 0.5rem 0 1rem;
-}
-
-.detail-shader-link {
-  color: var(--callout-title);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.detail-shader-link:hover {
-  color: var(--text-strong);
-}
-
 /* Detail Rating Section */
 .detail-rating-section {
   display: flex;

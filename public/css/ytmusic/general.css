@@ -15,6 +15,10 @@ ytmusic-player-page:before {
   z-index: -100;
 }
 
+ytmusic-player-page[blyrics-background-opaque]::before {
+  content: none;
+}
+
 /* Player bar styles */
 /* Blur lives on #player-bar-background, never ytmusic-player-bar: a backdrop-filter on the
    bar makes it a backdrop root and breaks the native volume slider's first hover hit-test. */
@@ -167,4 +171,24 @@ ytmusic-player-page:not([is-mweb-modernization-enabled]):not([blyrics-video-mode
 
 .ytmusic-av-toggle{
   border-radius: 1000rem !important;
+}
+
+#thumbnail:has(> #blyrics-animated-art) {
+  isolation: isolate;
+}
+
+#thumbnail > #blyrics-animated-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 0;
+  transition: opacity 500ms ease-in;
+}
+
+#thumbnail > #blyrics-animated-art[data-ready] {
+  opacity: 1;
 }

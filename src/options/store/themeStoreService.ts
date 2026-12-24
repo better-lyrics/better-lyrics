@@ -166,19 +166,6 @@ async function checkRegistryFileExists(basePath: string, file: string): Promise<
   }
 }
 
-export async function fetchRegistryShaderConfig(basePath: string): Promise<Record<string, unknown> | null> {
-  const url = getRegistryFileUrl(basePath, "shader.json");
-
-  try {
-    const response = await fetchWithTimeout(url, { cache: "no-store" });
-    if (!response.ok) return null;
-    return response.json();
-  } catch (err) {
-    warnStore("Failed to fetch registry shader config:", err);
-    return null;
-  }
-}
-
 /**
  * Local-only resolution used by the listing path: never hits store-api.
  * Order: local builds[] from the lockfile entry, then legacy latest.
@@ -211,29 +198,23 @@ async function resolveRegistryPathAuthoritative(
 
 interface RegistryFileUrls {
   cssUrl: string;
-  shaderUrl?: string;
   registryPath: string;
   integrity?: string;
 }
 
 /**
- * Derives the css (rics-then-css), shader, and base path for a resolved registry build.
+ * Derives the stylesheet URL and base path for a resolved registry build.
  * Shared by the listing render and the install-time re-derivation.
  */
-async function deriveRegistryFileUrls(
-  basePath: string,
-  hasShaders: boolean,
-  integrity?: string
-): Promise<RegistryFileUrls> {
+async function deriveRegistryFileUrls(basePath: string, integrity?: string): Promise<RegistryFileUrls> {
   const hasRics = await checkRegistryFileExists(basePath, "style.rics");
   const cssUrl = hasRics ? getRegistryFileUrl(basePath, "style.rics") : getRegistryFileUrl(basePath, "style.css");
-  const shaderUrl = hasShaders ? getRegistryFileUrl(basePath, "shader.json") : undefined;
-  return { cssUrl, shaderUrl, registryPath: basePath, integrity };
+  return { cssUrl, registryPath: basePath, integrity };
 }
 
 /**
  * Install-time resolution for a registry theme. Calls the authoritative store-api /resolve first
- * (falling back to local builds[] then legacy), then re-derives the css/shader/base URLs from that
+ * (falling back to local builds[] then legacy), then re-derives the stylesheet URL from that
  * path so install uses the build chosen at install time rather than the listing-time URLs.
  */
 export async function resolveRegistryInstallUrls(theme: StoreTheme): Promise<RegistryFileUrls> {
@@ -248,7 +229,7 @@ export async function resolveRegistryInstallUrls(theme: StoreTheme): Promise<Reg
   };
 
   const { path: basePath, integrity } = await resolveRegistryPathAuthoritative(lockEntry);
-  return deriveRegistryFileUrls(basePath, theme.hasShaders, integrity);
+  return deriveRegistryFileUrls(basePath, integrity);
 }
 
 async function fetchFullThemeFromRegistry(lockEntry: LockfileEntry): Promise<StoreTheme> {
@@ -263,7 +244,7 @@ async function fetchFullThemeFromRegistry(lockEntry: LockfileEntry): Promise<Sto
 
   const description = descriptionMd ?? metadata.description ?? "";
 
-  const { cssUrl, shaderUrl } = await deriveRegistryFileUrls(basePath, metadata.hasShaders);
+  const { cssUrl } = await deriveRegistryFileUrls(basePath);
 
   const imageUrls: string[] = [];
   const safeImages = metadata.images ? filterSafeImageFilenames(metadata.images) : [];
@@ -292,7 +273,6 @@ async function fetchFullThemeFromRegistry(lockEntry: LockfileEntry): Promise<Sto
     coverUrl,
     imageUrls: allImageUrls,
     cssUrl,
-    shaderUrl,
     version: metadata.version ?? lockEntry.version,
     commit: lockEntry.commit,
     locked: lockEntry.locked,
@@ -350,26 +330,6 @@ async function checkFileExists(url: string): Promise<boolean> {
   }
 }
 
-export async function fetchThemeShaderConfig(
-  repo: string,
-  branchOverride?: string
-): Promise<Record<string, unknown> | null> {
-  const branch = branchOverride ?? (await getDefaultBranch(repo));
-  const url = getRawGitHubUrl(repo, branch, "shader.json");
-
-  const exists = await checkFileExists(url);
-  if (!exists) return null;
-
-  try {
-    const response = await fetchWithTimeout(url, { cache: "no-store" });
-    if (!response.ok) return null;
-    return response.json();
-  } catch (err) {
-    warnStore("Failed to fetch theme shader config:", err);
-    return null;
-  }
-}
-
 async function fetchThemeDescription(repo: string, branchOverride?: string): Promise<string | null> {
   const branch = branchOverride ?? (await getDefaultBranch(repo));
   const url = getRawGitHubUrl(repo, branch, "DESCRIPTION.md");
@@ -399,8 +359,6 @@ export async function fetchFullTheme(repo: string, branchOverride?: string): Pro
   const hasRics = await checkFileExists(ricsUrl);
   const cssUrl = hasRics ? ricsUrl : `${baseUrl}style.css`;
 
-  const shaderUrl = metadata.hasShaders ? `${baseUrl}shader.json` : undefined;
-
   const imageUrls: string[] = [];
   const safeImages = metadata.images ? filterSafeImageFilenames(metadata.images) : [];
   for (const img of safeImages) {
@@ -425,7 +383,6 @@ export async function fetchFullTheme(repo: string, branchOverride?: string): Pro
     coverUrl,
     imageUrls: allImageUrls,
     cssUrl,
-    shaderUrl,
   };
 }
 
@@ -535,9 +492,6 @@ export async function validateThemeRepo(repo: string, branchOverride?: string): 
     errors.push("metadata.json missing 'creators' field");
   }
   if (!metadata.minVersion) errors.push("metadata.json missing 'minVersion' field");
-  if (typeof metadata.hasShaders !== "boolean") {
-    errors.push("metadata.json missing 'hasShaders' field");
-  }
   if (!metadata.version) errors.push("metadata.json missing 'version' field");
 
   if (!metadata.images || metadata.images.length === 0) {

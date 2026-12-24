@@ -1,0 +1,10 @@
+name,run,cpu,main,render,decoded,dropped,drawn,submits,videoImports,mediaPasses,shared
+video+lyrics+measure,1,924.8,57.2,131,135,0,270,270,0,0,0
+video+lyrics+next+measure,1,857.7,54.4,131.6,135,0,270,270,0,0,0
+video+lyrics+next+live+gpuBack+container+palette+measure,1,1174.1,84.5,378.5,135,0,269,518,136,136,136
+video+lyrics+next+live+gpuBack+container+palette+measure,2,1260.1,92.3,369.4,135,0,256,487,135,135,135
+video+lyrics+next+measure,2,882.7,51.1,131.6,135,0,270,270,0,0,0
+video+lyrics+measure,2,893.6,52,132.1,135,0,270,270,0,0,0
+video+lyrics+next+measure,3,927.9,56.9,131.9,135,0,270,270,0,0,0
+video+lyrics+next+live+gpuBack+container+palette+measure,3,1242.4,91.9,364.3,134,0,253,483,128,128,128
+video+lyrics+measure,3,926.5,51.8,131.8,136,0,270,270,0,0,0

@@ -14,6 +14,8 @@ import { AppState, handleModifications, type PlayerDetails, reloadLyrics } from 
 import { syncKaraoke, tickKaraoke } from "@modules/karaoke/karaokeView";
 import { isKaraokeActive } from "@modules/karaoke/state";
 import { refreshThemeFullscreen } from "@modules/ui/lyricsRenderer";
+import { setArtworkTrack } from "@modules/ui/animatedArtwork";
+import { setThemeArtwork } from "@modules/ui/mediaColors";
 import { preFetchLyrics, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import {
   getArtworkMetadata,
@@ -372,6 +374,8 @@ export function initializeLyrics(): void {
       AppState.lastVideoId = currentVideoId;
       AppState.lastVideoDetails = currentVideoDetails;
       resetThumbnailState();
+      setThemeArtwork();
+      setArtworkTrack();
       if (!detail.song || !detail.artist) {
         logCore("Lyrics switched: Still waiting for metadata ", detail.videoId);
         return;
@@ -389,12 +393,19 @@ export function initializeLyrics(): void {
 
       const videoIdAtStart = detail.videoId;
       getArtworkMetadata(detail.videoId, 250, abortController.signal).then(songMetadata => {
-        if (AppState.lastVideoId !== videoIdAtStart) return;
+        if (abortController.signal.aborted || AppState.lastVideoId !== videoIdAtStart) return;
 
+        setArtworkTrack({
+          title: songMetadata?.title || detail.song,
+          artist: songMetadata?.artist || detail.artist,
+          album: songMetadata?.album || "",
+          duration: Math.round(songMetadata?.durationMs ? songMetadata.durationMs / 1000 : Number(detail.duration)),
+        });
         if (songMetadata) {
+          setThemeArtwork(songMetadata.smallThumbnail.url);
           addThumbnail(songMetadata.smallThumbnail);
         } else {
-          showYtThumbnail();
+          setThemeArtwork(showYtThumbnail());
         }
       });
     }

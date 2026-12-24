@@ -1,6 +1,6 @@
 # Testing highlight decay
 
-Build with `npm run bl -- build` from Better Lyrics using a sibling Braccato checkout that supports `edge-trail-half-life`. Load the unpacked `dist/chrome` folder (or `chrome` in the test archive) in Chrome's extensions page with Developer mode enabled. Refresh YouTube Music and choose a track with word timings. Turn on transliterations to check their timing alongside the lead and backing vocals.
+Run `npm run bl -- build --published` from Better Lyrics. Load the unpacked `dist/chrome` folder in Chrome's extensions page with Developer mode enabled. Refresh YouTube Music and choose a track with word timings. Turn on transliterations to check their timing alongside the lead and backing vocals.
 
 Default already uses the fade on HDR displays. To compare colors, save a copy of any custom theme and import either complete theme into the Better Lyrics editor.
 

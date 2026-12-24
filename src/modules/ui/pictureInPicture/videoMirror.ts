@@ -46,7 +46,7 @@ export function createVideoMirror(options: VideoMirrorOptions): VideoMirror {
   let lastEnabled = isEnabled();
   let hasLoggedUnsupported = false;
   let attachment: AbortController | null = null;
-  let attachedEnabled = false;
+  let captureRequested = false;
   let lastRecaptureAt = Number.NEGATIVE_INFINITY;
 
   const playerSwapObserver = new MutationObserver(() => reattachIfSwapped());
@@ -62,13 +62,18 @@ export function createVideoMirror(options: VideoMirrorOptions): VideoMirror {
     mirrored = null;
   }
 
+  // -- Capture lifetime and hidden video decoding --------------------------
+  function wantsCapture(): boolean {
+    return isEnabled() && (readVideoMode() || isAdPlaying(sourceDocument));
+  }
+
   function attach(): void {
     const next = findPlayer();
-    const enabled = isEnabled();
-    if (next === player && enabled === attachedEnabled && stream) return;
+    const enabled = wantsCapture();
+    if (next === player && enabled === captureRequested && stream) return;
     stopCapture();
     player = next;
-    attachedEnabled = enabled;
+    captureRequested = enabled;
     if (!player) return;
     playerSwapObserver.disconnect();
     if (player.parentElement) playerSwapObserver.observe(player.parentElement, { childList: true });
@@ -112,7 +117,7 @@ export function createVideoMirror(options: VideoMirrorOptions): VideoMirror {
   }
 
   function sync(): void {
-    if (findPlayer() !== player || isEnabled() !== attachedEnabled) attach();
+    if (findPlayer() !== player || wantsCapture() !== captureRequested) attach();
     const newest = stream ? pickVideoTrack(stream.getTracks()) : null;
     for (const track of stream?.getTracks() ?? []) {
       if (track !== newest) {

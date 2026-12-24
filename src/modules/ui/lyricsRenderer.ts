@@ -85,7 +85,6 @@ function hardwareAccelerationHint(): string {
 }
 
 type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
-
 function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
   function clear() {
@@ -200,9 +199,10 @@ export function createLyricsView(
       const inputData = {
         rules: theme.rules,
         viewport: state.viewport ?? [],
-        values: options.creditsLabel
-          ? { "--blyrics-credits-label": options.creditsLabel }
-          : ({} as Record<string, string>),
+        values: {
+          ...theme.albumColors,
+          ...(options.creditsLabel && { "--blyrics-credits-label": options.creditsLabel }),
+        },
         sync: state.sync,
         playing: state.playing,
         host: { mode, root: 10, fullscreen: state.fullscreen, stage_scale: scale, stylized: theme.stylized ?? true },

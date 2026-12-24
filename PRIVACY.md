@@ -1,6 +1,6 @@
 # Privacy Policy for Better Lyrics
 
-**Last updated December 21, 2026**
+**Last updated December 24, 2026**
 
 This policy covers how we handle information through the Better Lyrics extension and the services we operate, including Unison and the Theme Marketplace. Our [Terms of Service](TERMS.md) describe the rules for using these services.
 
@@ -9,6 +9,8 @@ You can use Better Lyrics without an email address or password. **We never have 
 ## When you listen
 
 Better Lyrics reads the current song on YouTube Music™ and sends song details, such as the title, artist, and video ID, to our services to find lyrics. We may check several lyrics providers for the same song, even if you only see one result.
+
+**Animated album art is on by default.** In Song mode, your browser sends the song title, artist, album and duration to artwork.boidu.dev to look for an animated cover. When a cover is available, your browser loads it from mvod.itunes.apple.com. Better Lyrics caches the lookup result locally for seven days, including when no cover is found. You can turn this off under **Display → Background → Animated album art**.
 
 The extension creates an identity in your browser. When it checks Unison, our community lyrics service, it sends a persistent ID with the song details, even if you have never contributed. This lets Unison recognize your requests across songs and sessions, select lyrics, and show your previous votes. Opening settings can create a Unison profile for that ID.
 

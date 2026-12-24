@@ -220,7 +220,7 @@ In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds sp
 
 ### HDR highlights
 
-Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. In the local build with highlight decay, the instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. Untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
+Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. The instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. Untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
 
 ```css
 @lyrics {
@@ -235,7 +235,7 @@ Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. I
 
 `edge-color` tints the sweep. Its alpha controls tint strength. The text keeps its opacity and the glow keeps its own color. Try `#ffe3ab` for a warm edge on SDR.
 
-In the local build, the tint fades into the sung color as the sweep passes each point. Set `edge-trail-half-life: 200ms;` inside `word { highlight { … } }` to adjust the fade. At the default 200 ms, half the tint remains after 200 ms and a quarter after 400 ms. Increasing the half-life leaves a longer trail without changing word timing or the softness of the front. A line without word timings has no moving edge.
+The tint fades into the sung color as the sweep passes each point. Set `edge-trail-half-life: 200ms;` inside `word { highlight { … } }` to adjust the fade. At the default 200 ms, half the tint remains after 200 ms and a quarter after 400 ms. Increasing the half-life leaves a longer trail without changing word timing or the softness of the front. A line without word timings has no moving edge.
 
 To brighten an album color, multiply its linear channels. Relative colors accept `srgb` or `srgb-linear` with `r`, `g`, `b` and `alpha`. Omitting `/ alpha` preserves the source opacity.
 
@@ -612,9 +612,67 @@ If “ver” lasts 600 ms, each letter gets 200 ms of `letter.duration`. Use thi
 | `expression.emphasis` | All targets and focus | Stress placed on the current lyric, from 0 to 1. |
 | `expression.stretch` | All targets and focus | Amount of vocal elongation, from 0 to 1. |
 
-Use `album.primary` as a color value, for example `word { fill: album.primary; }`. It resolves the host’s `--blyrics-album-primary` or Material palette’s `--m3c-primary`, then ThemeSong’s primary text color or white. It does not sample the artwork or participate in numeric formulas.
-
 `word:active` is another name for `word`. Pick a single spelling for each target in a scope.
+
+### Album and video colors
+
+Better Lyrics samples a small copy of the current cover when your theme uses an album color. This works even with the album background turned off. Use all three colors in `@lyrics` or read their custom properties in page CSS.
+
+| Color in `@lyrics` | Page CSS property | How it’s chosen |
+| --- | --- | --- |
+| `album.primary` | `--blyrics-album-primary` | An accent weighted by chroma, lightness, coverage and contrast. |
+| `album.secondary` | `--blyrics-album-secondary` | A second accent that favors shades far from the primary. A solid cover yields the same color for both. |
+| `album.dominant` | `--blyrics-album-dominant` | The most common shade, including grays, black and white. |
+
+Better Lyrics scores album and video accents in OKLab. It favors colorful, well-lit swatches that stand out from the image average. Related hues count toward coverage so gradients can compete with large flat areas. Very small highlights get less weight. Use `dominant` when you want the most common shade, even on a dark cover.
+
+These are color values. For readable text over a dark panel, set the lightness yourself. The example gives the accent a fallback while the cover loads or if the browser can’t read it.
+
+```css
+@lyrics {
+  line:active { color: oklch(from album-primary(#b69df8) .85 .12 h); }
+}
+```
+
+Without an explicit fallback, `album.primary` uses the existing Material and ThemeSong fallback chain where available, then white. The other two default to white.
+
+Use `video.primary`, `video.secondary` or `video.dominant` for `line` and `line:active` color, `word` fill and active-color, `word highlight` edge-color, and `word glow` color or long-color. Each falls back to the matching album color, then white. Glow opacity accepts `video.brightness` and falls back to 1. These inputs change paint without reflowing the lyrics. Live video colors require WebGPU.
+
+Use a swatch directly or as the base of a relative color. The GPU evaluates `color(from … srgb …)`, `color(from … srgb-linear …)`, `oklab(from …)` and `oklch(from …)`. The same transform applies to the album fallback. Try `word { active-color: color(from video.primary srgb-linear calc(r * 2) calc(g * 2) calc(b * 2)); }` to double light output for sung words or `oklch(from video.secondary max(l, .8) c h)` to raise lightness while preserving hue. HDR can show values above reference white up to 4× linear light. SDR clips each channel at white before applying opacity.
+
+For **page CSS outside `@lyrics`**, use the album properties the same way in Song and Video modes. Better Lyrics never publishes live video colors or brightness to the page. If your theme uses `--blyrics-video-*` in page CSS, replace those references with `--blyrics-album-*`.
+
+```css
+#player-page {
+  background-color: var(--blyrics-album-dominant, #181622);
+  transition: background-color 600ms ease;
+}
+```
+
+Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the 90th percentile of cover brightness, so a few bright specks have little effect. Better Lyrics samples the cover locally when your theme needs it.
+
+### GPU background and lyric color settings
+
+Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default when WebGPU is available. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+
+In the [test theme](benchmarks/media/video-palette.rics), the background responds immediately while lyric colors blend over time. The lyric defaults inside `@lyrics` are `media { video { framerate: native; color-smoothing: 100ms; color-stability: 15%; scene-cut: true; } }`.
+
+- Artwork and video default to `opacity: 1` and `brightness: 50%`. The renderer halves linear light output and keeps the background opaque. Use `background { brightness: 100%; }` for full brightness or `0` for black. Override brightness or opacity in `video` or `artwork`. Automatic dimming still applies unless you set `auto-dim: false`. Background motion pauses with playback in both modes.
+- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native. Animation can continue between captures. To limit both background animation and captures on high-refresh displays, set `background { framerate: 60; }` inside `@lyrics`. This applies to artwork and video. It defaults to `native` and leaves lyric animation and `media video` updates independent.
+- `color-smoothing` accepts 0–2000 ms. It sets the time to move about 63% toward a new color. Lyrics blend in OKLab. The background has its own blend, defaulting to 250 ms. Set `background { video { color-smoothing: 0ms; brightness-transition: 0ms; } }` for immediate background colors and dimming.
+- `color-stability` (0–100%) gives colors near the last selected primary and secondary a score bonus. Increase it if similarly strong colors trade places too often. For immediate lyric selection set both `color-smoothing: 0ms` and `color-stability: 0%`.
+- `scene-cut: true` skips the lyric blend and stability bonus when the image changes sharply. Set it to `false` to keep blending through cuts.
+
+| Block | Other controls |
+| --- | --- |
+| `background` | `brightness` (0–1 or 0–100%), `highlight-gain` (1–2, HDR only), `auto-dim` (true or false) |
+| `background video` and `background artwork` | `brightness` (0–1 or 0–100%), `blur-passes` (integer 0–40), `saturation` (0–3), `animation-speed` (0–4), `dithering` (0–0.1), `opacity`, `warp-intensity` and `dim-strength` (0–1) |
+| `background video` | `enabled` (true or false), `brightness-sample-size` (integer 8–64), `brightness-interval` (0–1000 ms), `brightness-transition` (0–2000 ms), `sample-width` and `sample-height` (integer 32–512), `hdr-dithering` (0–2) |
+| `background artwork` | `transition` (0–5000 ms between covers) |
+
+Set `brightness-interval: 0ms` to update auto-dimming on every background capture. Its default is 100 ms. The default grid is 32×32 for dimming alone and 64×36 when using video colors. An explicit `brightness-sample-size` sets a square grid for both. On matching frames the palette uses the downsampled video before the background blend, tint and blur. With the background off or between captures it samples the current video directly.
+
+The built-in WebGPU renderer computes the three colors, brightness and automatic dimming on the GPU. It also handles the cover fallback for `video.*`. Views without a shared WebGPU device use the available album colors or the default fallback. Only album art supplies colors to page CSS and CPU features.
 
 ### Renaming structure inputs
 
@@ -1062,7 +1120,7 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `backing` | `opacity`, `line-height`, `letter-spacing`, `active-color`, `inactive-color`, `color`, `margin-top`, `font-weight`, `font-size`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `unsung-color`, `past-color`, `upcoming-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color`, `animation`, `animation-timeline`, `handoff` |
 | `word` | `timing-offset`, `upcoming-color`, `unsung-color`, `past-color`, `past-opacity`, `upcoming-opacity`, `active-opacity`, `text-shadow`, `rest-transform`, `rise-easing`, `rise-extra-duration`, `wobble-timeline`, `wobble-scope`, `wobble-duration-ratio`, `wobble-duration`, `wobble-easing`, `wobble-peak-easing`, `wobble-peak-offset`, `wobble-settle-offset`, `wobble-transform-from`, `wobble-transform-to`, `wobble-transform-peak`, `wobble-transform-settle`, `active-color`, `fill`, `wobble`, `long-wrap-threshold`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `glow-radius`, `animation`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `highlight`, `pulse`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
 | `word glow` | `timeline`, `enabled`, `color`, `long-color`, `long-threshold`, `radius`, `radius-to`, `duration-ratio`, `min-duration`, `easing`, `opacity` |
-| `word highlight` | `timeline`, `edge-color`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
+| `word highlight` | `timeline`, `edge-color`, `edge-trail-half-life`, `enabled`, `easing`, `start-from`, `start-to`, `end-from`, `end-to`, `lead`, `duration`, `direction`, `progress`, `feather` |
 | `word pulse` | `timeline`, `scope`, `start`, `weight`, `width`, `attack`, `attack-easing`, `hold`, `settle`, `settle-easing` |
 | `syllable` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
 | `letter` | `glow-radius`, `animation`, `width`, `letter-spacing`, `blur`, `brightness`, `hue-rotate`, `saturate`, `handoff`, `animation-timeline`, `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `font-weight`, `opacity`, `glow`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `shadow-color` |
@@ -1074,6 +1132,11 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `credits:hover` | `color`, `opacity` |
 | `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
 | `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `background`, `border-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
+| `background` | `video`, `artwork`, `brightness`, `framerate`, `highlight-gain`, `auto-dim` |
+| `background video` | `enabled`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `brightness`, `opacity`, `dim-strength` |
+| `background artwork` | `transition`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `brightness`, `opacity`, `dim-strength` |
+| `media` | `video` |
+| `media video` | `framerate`, `color-smoothing`, `color-stability`, `scene-cut` |
 
 | Function or easing | Value | Example |
 | --- | --- | --- |

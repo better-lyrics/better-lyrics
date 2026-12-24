@@ -235,10 +235,6 @@
     "message": "Müzik videosunu göster",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
   },
-  "options_display_shadersPromo": {
-    "message": "Better Lyrics Gölgelendiricileri bağlantısını göster",
-    "description": "Toggle label for the Shaders companion link shown in the lyrics footer"
-  },
   "options_display_unisonActions": {
     "message": "Şarkı sözü denetim paneli",
     "description": "Display-section row label for the lyrics controls dock modal trigger"
@@ -857,18 +853,6 @@
     "message": "GitHub'da görüntüle",
     "description": "View on GitHub link text"
   },
-  "options_detail_shaderInfo": {
-    "message": "Bu tema bir gölgelendirici yapılandırması içerir.",
-    "description": "Shader info text prefix"
-  },
-  "options_detail_downloadShader": {
-    "message": "shader.json dosyasını indir",
-    "description": "Download shader link text"
-  },
-  "options_detail_shaderImportSuffix": {
-    "message": "ve içeri aktarın",
-    "description": "Shader import suffix text before Better Lyrics Shaders link"
-  },
   "marketplace_pageTitle": {
     "message": "Better Lyrics Tema Mağazası",
     "description": "Page title"
@@ -937,14 +921,6 @@
     "message": "Yüklü değil",
     "description": "Show not installed themes"
   },
-  "marketplace_options": {
-    "message": "Seçenekler",
-    "description": "Options filter group label"
-  },
-  "marketplace_hasShaders": {
-    "message": "Gölgelendiricili",
-    "description": "Filter for themes with shaders"
-  },
   "marketplace_compatibleOnly": {
     "message": "Uyumlu olanlar",
     "description": "Filter for compatible themes"
@@ -988,10 +964,6 @@
   "marketplace_active": {
     "message": "Aktif",
     "description": "Active theme indicator"
-  },
-  "marketplace_shadersBadge": {
-    "message": "Gölgelendiriciler",
-    "description": "Shaders badge text"
   },
   "marketplace_githubBadge": {
     "message": "GitHub",
@@ -1101,10 +1073,6 @@
     "message": "Kurulmayanları göster",
     "description": "Show not installed shortcut"
   },
-  "marketplace_shortcutsToggleShaders": {
-    "message": "Gölgelendiricileri aç/kapat",
-    "description": "Toggle shaders shortcut"
-  },
   "marketplace_shortcutsToggleCompatible": {
     "message": "Uyumluluk modunu değiştir",
     "description": "Toggle compatible shortcut"
@@ -1148,10 +1116,6 @@
   "marketplace_ratingFailed": {
     "message": "Derecelendirme gönderilemedi",
     "description": "Rating submission error"
-  },
-  "marketplace_shaderFetchFailed": {
-    "message": "Gölgelendirici yapılandırması eşlenemedi",
-    "description": "Shader fetch error"
   },
   "marketplace_applyFailed": {
     "message": "Tema uygulanamadı",
@@ -1502,10 +1466,6 @@
   "lyrics_searchOnGenius": {
     "message": "Genius'ta ara",
     "description": "Search on Genius button text"
-  },
-  "lyrics_getShaders": {
-    "message": "Better Lyrics Gölgelendiricileri Yükle",
-    "description": "Footer button text linking to the Better Lyrics Shaders companion extension"
   },
   "lyrics_searching": {
     "message": "Better Lyrics sözleri arıyor...",

@@ -36,8 +36,6 @@ import {
   checkUrlInstallPermissions,
   fetchAllStoreThemes,
   fetchFullTheme,
-  fetchRegistryShaderConfig,
-  fetchThemeShaderConfig,
   parseGitHubRepoUrl,
   requestUrlInstallPermissions,
   validateThemeRepo,
@@ -82,7 +80,6 @@ function installedThemeToStoreTheme(installed: InstalledStoreTheme): StoreTheme 
     creators: installed.creators,
     version: installed.version,
     minVersion: installed.minVersion || "0.0.0",
-    hasShaders: installed.hasShaders ?? !!installed.shaderConfig,
     tags: installed.tags,
     coverUrl: installed.coverUrl || "",
     imageUrls: installed.imageUrls || [],
@@ -141,7 +138,6 @@ interface FilterState {
   sortBy: "rating" | "downloads" | "newest";
   sortDirection: "desc" | "asc";
   showFilter: "all" | "installed" | "not-installed";
-  hasShaders: boolean;
 }
 
 let currentFilters: FilterState = {
@@ -149,7 +145,6 @@ let currentFilters: FilterState = {
   sortBy: "rating",
   sortDirection: "desc",
   showFilter: "all",
-  hasShaders: false,
 };
 
 function themeFloorVersion(theme: StoreTheme): string {
@@ -202,7 +197,6 @@ function generateSyntheticTestThemes(): StoreTheme[] {
       creators,
       version: "1.0.0",
       minVersion: i % 17 === 0 ? "99.0.0" : "2.0.0",
-      hasShaders: i % 4 === 0,
       repo: `test/generated-${i}`,
       coverUrl: cover,
       imageUrls: [cover],
@@ -229,11 +223,10 @@ function getTestThemes(): StoreTheme[] {
     {
       id: "test-basic",
       title: "Basic Theme",
-      description: "A simple theme with minimal features. No shaders, just clean styling.",
+      description: "A simple theme with minimal features.",
       creators: ["Test Author"],
       version: "1.0.0",
       minVersion: "2.0.0",
-      hasShaders: false,
       repo: "test/basic-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -247,7 +240,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Markdown Master"],
       version: "1.5.0",
       minVersion: "2.0.0",
-      hasShaders: false,
       repo: "test/markdown-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -261,7 +253,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Gallery Designer"],
       version: "2.0.0",
       minVersion: "2.0.0",
-      hasShaders: false,
       repo: "test/markdown-gallery-theme",
       coverUrl: coloredImages[0],
       imageUrls: coloredImages,
@@ -274,26 +265,10 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Gallery Pro"],
       version: "1.0.0",
       minVersion: "2.0.0",
-      hasShaders: false,
       repo: "test/gallery-theme",
       coverUrl: coloredImages[0],
       imageUrls: coloredImages.slice(0, 3),
       cssUrl: "",
-    },
-    {
-      id: "test-with-shader",
-      title: "Shader Theme",
-      description:
-        "This theme includes **custom shaders** for enhanced visual effects.\n\nFeatures:\n- Blur effects\n- Color grading\n- Animated backgrounds",
-      creators: ["Shader Dev"],
-      version: "2.1.0",
-      minVersion: "2.0.0",
-      hasShaders: true,
-      repo: "test/shader-theme",
-      coverUrl: placeholderImage,
-      imageUrls: [placeholderImage],
-      cssUrl: "",
-      shaderUrl: "",
     },
     {
       id: "test-incompatible",
@@ -302,7 +277,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Future Dev"],
       version: "1.0.0",
       minVersion: "99.0.0",
-      hasShaders: false,
       repo: "test/future-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -315,12 +289,10 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Alice", "Bob", "Charlie"],
       version: "3.0.0",
       minVersion: "2.0.0",
-      hasShaders: true,
       repo: "test/collab-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
       cssUrl: "",
-      shaderUrl: "",
     },
     {
       id: "test-long-description",
@@ -330,7 +302,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Verbose Author"],
       version: "2.0.0",
       minVersion: "2.0.0",
-      hasShaders: false,
       repo: "test/long-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -346,7 +317,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Build Pinner"],
       version: "1.2.0",
       minVersion: "2.0.0.0",
-      hasShaders: false,
       repo: "test/older-build-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -367,7 +337,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Build Author"],
       version: "2.0.0",
       minVersion: "2.0.0.0",
-      hasShaders: false,
       repo: "test/builds-latest-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -394,7 +363,6 @@ function getTestThemes(): StoreTheme[] {
       creators: ["Future Dev"],
       version: "3.0.0",
       minVersion: "3.0.0.0",
-      hasShaders: false,
       repo: "test/builds-incompatible-theme",
       coverUrl: placeholderImage,
       imageUrls: [placeholderImage],
@@ -426,7 +394,6 @@ function getTestStats(): AllThemeStats {
     "test-markdown": { installs: 500, rating: 4.5, ratingCount: 200 },
     "test-markdown-images": { installs: 1200, rating: 4.8, ratingCount: 450 },
     "test-multi-image": { installs: 800, rating: 4.2, ratingCount: 300 },
-    "test-with-shader": { installs: 2500, rating: 4.5, ratingCount: 1000 },
     "test-incompatible": { installs: 50, rating: 4.0, ratingCount: 50 },
     "test-multi-author": { installs: 3000, rating: 4.0, ratingCount: 3500 },
     "test-long-description": { installs: 600, rating: 4.3, ratingCount: 180 },
@@ -444,29 +411,6 @@ function getTestStats(): AllThemeStats {
     };
   }
   return stats;
-}
-
-function createShaderIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill", "currentColor");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("clip-rule", "evenodd");
-  path.setAttribute(
-    "d",
-    "M8 2.25A6.75 6.75 0 0 0 1.25 9v6A6.75 6.75 0 0 0 8 21.75h8A6.75 6.75 0 0 0 22.75 15V9A6.75 6.75 0 0 0 16 2.25zm-2 6a.75.75 0 0 0-.75.75v6a.75.75 0 0 0 1.5 0v-2.25h2.821a.75.75 0 0 0 0-1.5H6.75v-1.5H11a.75.75 0 0 0 0-1.5zm7.576.27a.75.75 0 1 0-1.152.96l2.1 2.52l-2.1 2.52a.75.75 0 1 0 1.152.96l1.924-2.308l1.924 2.308a.75.75 0 1 0 1.152-.96l-2.1-2.52l2.1-2.52a.75.75 0 1 0-1.152-.96L15.5 10.829z"
-  );
-  svg.appendChild(path);
-  return svg;
-}
-
-function createShaderBadge(className: string): HTMLSpanElement {
-  const badge = document.createElement("span");
-  badge.className = className;
-  badge.appendChild(createShaderIcon());
-  badge.appendChild(document.createTextNode(t("marketplace_shadersBadge")));
-  return badge;
 }
 
 function createGitHubIcon(): SVGSVGElement {
@@ -634,7 +578,6 @@ function setupMarketplaceFilters(): void {
   const searchInput = document.getElementById("store-search-input") as HTMLInputElement;
   const sortChips = document.querySelectorAll(".marketplace-filter-chip--sort");
   const showRadios = document.querySelectorAll('input[name="store-filter-show"]');
-  const shaderCheckbox = document.getElementById("store-filter-shaders") as HTMLInputElement;
 
   searchInput?.addEventListener("input", () => {
     currentFilters.searchQuery = searchInput.value.trim().toLowerCase();
@@ -682,11 +625,6 @@ function setupMarketplaceFilters(): void {
       currentFilters.showFilter = (radio as HTMLInputElement).value as FilterState["showFilter"];
       applyFiltersToGrid();
     });
-  });
-
-  shaderCheckbox?.addEventListener("change", () => {
-    currentFilters.hasShaders = shaderCheckbox.checked;
-    applyFiltersToGrid();
   });
 
   updateSortChipsUI(false);
@@ -817,10 +755,6 @@ function setupMarketplaceKeyboardListeners(): void {
       case "n":
         e.preventDefault();
         setShowFilter("not-installed");
-        break;
-      case "s":
-        e.preventDefault();
-        document.getElementById("store-filter-shaders")?.click();
         break;
       case "1":
         e.preventDefault();
@@ -1006,9 +940,8 @@ async function applyFiltersToGrid(): Promise<void> {
   storeThemesCache.forEach(theme => {
     const matchesSearch = matchesSearchQuery(theme, currentFilters.searchQuery);
     const matchesShowFilter = matchesInstallFilter(theme.id, installedIds, currentFilters.showFilter);
-    const matchesShaderFilter = !currentFilters.hasShaders || theme.hasShaders;
 
-    const matchesFilters = matchesSearch && matchesShowFilter && matchesShaderFilter;
+    const matchesFilters = matchesSearch && matchesShowFilter;
 
     const card =
       (grid.querySelector(`.store-card[data-theme-id="${theme.id}"]`) as HTMLElement | null) ||
@@ -1027,10 +960,9 @@ async function applyFiltersToGrid(): Promise<void> {
     urlOnlyThemes.forEach(installed => {
       const storeTheme = installedThemeToStoreTheme(installed);
       const matchesSearch = matchesSearchQuery(storeTheme, currentFilters.searchQuery);
-      const matchesShaderFilter = !currentFilters.hasShaders || storeTheme.hasShaders;
 
       let card = urlOnlyThemeCards.get(installed.id);
-      if (!matchesSearch || !matchesShaderFilter) {
+      if (!matchesSearch) {
         if (card?.parentElement) card.remove();
         return;
       }
@@ -1321,10 +1253,6 @@ function createStoreThemeCard(
     openDetailModal(theme, urlThemeInfo);
   });
 
-  if (theme.hasShaders) {
-    card.appendChild(createShaderBadge("ui-badge ui-badge--accent-solid store-card-badge"));
-  }
-
   if (urlThemeInfo) {
     const title = urlThemeInfo.sourceUrl || t("marketplace_installedFrom", urlThemeInfo.repo);
     card.appendChild(createGitHubBadge("ui-badge store-card-badge store-card-badge-url", title));
@@ -1469,14 +1397,10 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
   const authorEl = document.getElementById("detail-author");
   const descEl = document.getElementById("detail-description");
   const actionBtn = document.getElementById("detail-action-btn") as HTMLButtonElement;
-  const shaderInfo = document.getElementById("detail-shader-info");
   const dotsContainer = document.getElementById("detail-dots");
 
   if (titleEl) {
     titleEl.replaceChildren(document.createTextNode(theme.title));
-    if (theme.hasShaders) {
-      titleEl.appendChild(createShaderBadge("ui-badge ui-badge--accent-solid"));
-    }
     if (urlThemeInfo) {
       const title = urlThemeInfo.sourceUrl || t("marketplace_installedFrom", urlThemeInfo.repo);
       titleEl.appendChild(createGitHubBadge("ui-badge", title));
@@ -1821,39 +1745,6 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
     };
   }
 
-  if (shaderInfo) {
-    shaderInfo.style.display = theme.hasShaders ? "flex" : "none";
-  }
-
-  const shaderDownloadLink = document.getElementById("detail-shader-download");
-  if (shaderDownloadLink && theme.hasShaders) {
-    shaderDownloadLink.onclick = async e => {
-      e.preventDefault();
-      try {
-        const isRegistryTheme = !!theme.commit && !urlThemeInfo;
-        const shaderConfig = isRegistryTheme
-          ? await fetchRegistryShaderConfig(theme.registryPath ?? `themes/${theme.id}`)
-          : await fetchThemeShaderConfig(theme.repo);
-        if (!shaderConfig) {
-          toast.error(t("marketplace_shaderFetchFailed"));
-          return;
-        }
-        const blob = new Blob([JSON.stringify(shaderConfig, null, 2)], { type: "application/json" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `${theme.id}-shader.json`;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-      } catch (err) {
-        errorStore("Shader config download failed:", err);
-        toast.error(t("marketplace_shaderFetchFailed"));
-      }
-    };
-  }
-
   if (dotsContainer) {
     dotsContainer.replaceChildren();
     for (let i = 0; i < theme.imageUrls.length; i++) {
@@ -2155,7 +2046,6 @@ function resetFilters(): void {
     sortBy: "rating",
     sortDirection: "desc",
     showFilter: "all",
-    hasShaders: false,
   };
 
   const searchInput = document.getElementById("store-search-input") as HTMLInputElement;
@@ -2166,9 +2056,6 @@ function resetFilters(): void {
 
   const allRadio = document.querySelector('input[name="store-filter-show"][value="all"]') as HTMLInputElement;
   if (allRadio) allRadio.checked = true;
-
-  const shaderCheckbox = document.getElementById("store-filter-shaders") as HTMLInputElement;
-  if (shaderCheckbox) shaderCheckbox.checked = false;
 
   updateSortChipsUI(false);
 }

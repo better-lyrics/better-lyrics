@@ -1015,6 +1015,14 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
   .page.active > .ui-card > *, .page--flow.active { animation: none; }
 }
 
+#display-content .ui-card__tabs {
+  position: relative;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#display-content .ui-card__bar { bottom: 0; }
+
 /* -- Fullscreen dependents: dimmed while fullscreen is disabled; values still save -- */
 
 [data-fs-deps] { transition: opacity var(--duration-fast) var(--ease-smooth-out); }

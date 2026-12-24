@@ -28,7 +28,6 @@ export interface StoreThemeMetadata {
   description?: string;
   creators: string[];
   minVersion: string;
-  hasShaders: boolean;
   tags?: string[];
   version: string;
   images?: string[];
@@ -43,7 +42,6 @@ export interface StoreTheme extends ResolvedStoreThemeMetadata {
   coverUrl: string;
   imageUrls: string[];
   cssUrl: string;
-  shaderUrl?: string;
   commit?: string;
   locked?: string;
   registryPath?: string;
@@ -62,7 +60,6 @@ export interface InstalledStoreTheme {
   title: string;
   creators: string[];
   css: string;
-  shaderConfig?: Record<string, unknown>;
   installedAt: number;
   version: string;
   source?: ThemeSource;
@@ -72,7 +69,6 @@ export interface InstalledStoreTheme {
   coverUrl?: string;
   imageUrls?: string[];
   minVersion?: string;
-  hasShaders?: boolean;
   tags?: string[];
   commit?: string;
 }
