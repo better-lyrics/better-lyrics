@@ -3,6 +3,7 @@
   "entry": [
     "extension.config.js",
     "src/index.ts",
+    "src/styles.d.ts",
     "src/pageWorld.ts",
     "src/videoQualityPage.ts",
     "src/options/background.ts",
