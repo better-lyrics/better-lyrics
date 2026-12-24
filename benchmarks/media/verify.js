@@ -76,8 +76,9 @@ try {
         sync: "richsync",
         host: { mode: stage ? "stage" : "scroll", root: 16, fullscreen: false, stylized: true },
         values: {
-          "--blyrics-lyric-active-color": "var(--blyrics-video-primary, white)",
-          "--blyrics-lyric-inactive-color": "var(--blyrics-video-primary, white)",
+          "--blyrics-album-primary": "#ff0000",
+          "--blyrics-lyric-active-color": "var(--blyrics-video-primary, var(--blyrics-album-primary, white))",
+          "--blyrics-lyric-inactive-color": "var(--blyrics-video-primary, var(--blyrics-album-primary, white))",
           "--blyrics-glow-color": "var(--blyrics-video-secondary, white)",
           "--blyrics-highlight-glow-opacity": "var(--blyrics-video-brightness, 1)",
           "--blyrics-animate-highlight-glow": "1",
@@ -101,12 +102,42 @@ try {
       true
     );
     if (
+      preset.mediaResponse !== 100 ||
+      preset.stability !== 0.15 ||
+      !preset.sceneCut ||
       preset.passes !== 40 ||
       preset.warp !== 0.5 ||
       preset.opacity !== 1 ||
       backgroundSettings({ version: 42, videoOpacity: 0 }, true).opacity !== 1
     )
       throw Error("preset");
+    const controls = backgroundSettings(
+      { version: "2.0", settings: { videoFrameRate: 12, videoColorResponse: 100 } },
+      true,
+      {
+        videoFrameRate: 0,
+        videoColorResponse: 0,
+        videoBrightnessTransition: 0,
+        videoBrightnessInterval: 0,
+        videoBrightnessSampleSize: 64,
+        mediaFrameRate: 15,
+        mediaColorResponse: 42,
+        mediaColorStability: 0,
+        mediaSceneCut: false,
+      }
+    );
+    if (
+      controls.rate ||
+      controls.response ||
+      controls.dimMs ||
+      controls.interval ||
+      controls.grid !== 64 ||
+      controls.mediaRate !== 15 ||
+      controls.stability ||
+      controls.sceneCut ||
+      controls.mediaResponse !== 42
+    )
+      throw Error("Independent theme overrides");
     const { Kawarp } = await import("/kawarp.js");
     const art = (window.art = document.createElement("canvas"));
     art.width = 512;
@@ -213,13 +244,27 @@ try {
       ctx.fillStyle = "#808080";
       ctx.fillRect(0, 0, source.width, source.height);
       const values = [];
-      for (const hdr of [false, true]) {
+      for (const [hdr, dim] of [
+        [false, false],
+        [true, false],
+        [false, true],
+      ]) {
+        if (dim) {
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, source.width, source.height);
+        }
         const canvas = document.createElement("canvas");
         const lease = await core.acquireBackground(canvas);
         const configure = lease.configure.bind(lease);
         lease.configure = () => configure(hdr);
         const bg = await createBackground(async () => lease, canvas, {
-          settings: { kawarpAnimationSpeed: 0, kawarpDithering: 0, autoDimBrightArtwork: false },
+          settings: {
+            kawarpAnimationSpeed: 0,
+            kawarpDithering: 0,
+            autoDimBrightArtwork: dim,
+            autoDimStrength: 0.5,
+            videoBrightnessTransition: 0,
+          },
         });
         try {
           bg.setSource(source);
@@ -234,7 +279,8 @@ try {
       }
       return values;
     });
-    console.log("Mid-gray in SDR and HDR", gray);
+    console.log("Mid-gray in SDR and HDR, dimmed white", gray);
+    assert.ok(Math.abs(gray.pop() - 153) <= 2);
     assert.ok(gray.every(value => Math.abs(value - 128) <= 2));
   }
   const paint = async () => {
@@ -278,43 +324,106 @@ try {
     const before = await stats();
     assert.equal(before.selection, "Sustained word");
     if (before.backend === "webgpu") assert.ok(before.scroll > 0);
-    const update = (sequence, rgb) =>
-      page.evaluate(
-        ([sequence, rgb]) =>
-          r.setMediaPaint({
-            sequence,
-            timestamp: performance.now(),
-            palette: [rgb, 0x33ffaa, 0],
-            brightness: 0.75,
-            available: 15,
-          }),
-        [sequence, rgb]
-      );
-    const pixels = async () => {
-      await page.waitForTimeout(130);
-      const { data: rgba } = PNG.sync.read(await page.screenshot({ clip: { x: 0, y: 0, width: 540, height: 600 } }));
-      let red = 0,
-        blue = 0;
-      for (let i = 0; i < rgba.length; i += 4) {
-        if (rgba[i] > rgba[i + 2] + 30) red++;
-        if (rgba[i + 2] > rgba[i] + 30) blue++;
-      }
-      return { red, blue };
-    };
-    assert.ok(await update(1, 0xff0000));
-    const first = await pixels();
-    for (let i = 2; i < 21; i++) await update(i, i % 2 ? 0xff0000 : 0x0000ff);
-    const last = await pixels();
-    const after = await stats();
-    console.log("Media paint", { before, after, first, last });
-    assert.ok(first.red > 100 && last.blue > 100);
-    for (const k of ["generation", "lineUploads", "layouts", "scroll", "selection"]) assert.equal(after[k], before[k]);
-    assert.equal(await update(21, 0x0000ff), false);
-    assert.equal(await update(19, 0xff0000), false);
-    await page.waitForTimeout(220);
-    assert.equal((await stats()).drawnFrames, after.drawnFrames);
+    return { before, stats };
   };
-  await paint();
+  const { before, stats } = await paint();
+  assert.equal(before.backend, "webgpu");
+  // Paint generated frames and classify the visible lyric pixels. Never map
+  // the palette buffer, even to test the hold rule and scene detector.
+  async function renderedAccent() {
+    await page.waitForTimeout(100);
+    const { data: pixels } = PNG.sync.read(await page.screenshot({ clip: { x: 0, y: 0, width: 540, height: 600 } }));
+    let red = 0,
+      blue = 0;
+    for (let i = 0; i < pixels.length; i += 4) {
+      if (pixels[i] > pixels[i + 2] + 30) red++;
+      if (pixels[i + 2] > pixels[i] + 30) blue++;
+    }
+    assert.ok(Math.max(red, blue) > 100);
+    return red > blue ? "R" : "B";
+  }
+  async function sequence(overrides, frames, render = true) {
+    await page.evaluate(
+      async ({ overrides, render }) => {
+        const source = document.createElement("canvas");
+        source.width = 640;
+        source.height = 360;
+        const ctx = source.getContext("2d");
+        const track = source.captureStream(0).getVideoTracks()[0];
+        const video = document.createElement("video");
+        video.srcObject = new MediaStream([track]);
+        video.muted = true;
+        const bg = await createBackground(core.acquireBackground, document.createElement("canvas"), {
+          palette: true,
+          render,
+          overrides: { videoColorResponse: 2000, videoAnimationSpeed: 0, ...overrides },
+          onError: e => (window.backgroundError = String(e)),
+        });
+        window.nextSwatch = async ([base, accent = base, width = 0]) => {
+          const count = bg.metrics.palettes;
+          ctx.fillStyle = base;
+          ctx.fillRect(0, 0, source.width, source.height);
+          ctx.fillStyle = accent;
+          ctx.fillRect(0, 0, width * source.width, source.height);
+          if (base === "cover") {
+            ctx.fillStyle = "red";
+            ctx.fillRect(0, 0, source.width, source.height);
+            bg.setSource(source);
+            return count;
+          }
+          track.requestFrame();
+          if (!count) {
+            await video.play();
+            bg.setSource(video);
+          }
+          return count;
+        };
+        window.testMetrics = bg.metrics;
+        window.stopColor = () => {
+          track.stop();
+          bg.destroy();
+        };
+      },
+      { overrides, render }
+    );
+    const winners = [];
+    for (const frame of frames) {
+      const count = await page.evaluate(frame => nextSwatch(frame), frame);
+      await page.waitForFunction(count => testMetrics.palettes > count, count, { timeout: 4000 });
+      winners.push(await renderedAccent());
+    }
+    const maps = await page.evaluate(() => {
+      stopColor();
+      return testMetrics.mapAnalyses;
+    });
+    if (render) assert.equal(maps, overrides.videoFrameRate ? 1 : frames.length);
+    else assert.equal(maps, frames.filter(([base]) => base === "cover").length);
+    return winners.join("");
+  }
+  // Palette-only playback should still repaint the held lyric and use
+  // the artwork map when returning to Song mode.
+  const onlyInk = await sequence({ videoBrightnessSampleSize: 8 }, [["red"], ["blue"], ["cover"]], false);
+  assert.equal(onlyInk, "RBR");
+  const ties = Array.from({ length: 8 }, (_, i) => ["#9270ff", "#ff0000", i % 2 ? 0.56 : 0.44]);
+  const stable = await sequence({ mediaColorResponse: 0 }, ties);
+  const free = await sequence({ mediaColorResponse: 0, mediaColorStability: 0 }, ties);
+  const cuts = [["red"], ["blue"], ["red"]];
+  const instant = await sequence({ mediaColorResponse: 2000 }, cuts);
+  const eased = await sequence({ mediaColorResponse: 2000, mediaSceneCut: false }, cuts);
+  const accent = await sequence({ mediaColorResponse: 0 }, [
+    ["#101828", "#ffb37d", 0.1],
+    ["#231e72", "#ffdc56", 0.15],
+  ]);
+  const independent = await sequence({ videoFrameRate: 1, mediaColorResponse: 0 }, cuts);
+  console.log("Rendered accents", { free, stable, instant, eased, accent, independent });
+  assert.equal(free, "RBRBRBRB");
+  assert.equal(stable, "RRRRRRRR");
+  assert.equal(instant, "RBR");
+  assert.equal(eased, "RRR");
+  assert.equal(accent, "RR");
+  assert.equal(independent, "RBR");
+  const after = await stats();
+  for (const k of ["generation", "lineUploads", "layouts", "scroll", "selection"]) assert.equal(after[k], before[k]);
   // Delay completion notifications without delaying the actual GPU work.
   // The background must park at the limit and wake on completion even if
   // the lyrics stop presenting. Do not accumulate a retry loop.
@@ -424,26 +533,30 @@ try {
         view.setTime(2, false);
       });
       await page.waitForFunction(() => pipView.stats().quads, null, { timeout: 5000 });
-      const changed = await page.evaluate(() => {
-        const changed = pipView.setMediaPaint({
-          sequence: 1,
-          timestamp: performance.now(),
-          palette: [0xff0000, 0, 0],
-          available: 1,
-          brightness: 1,
-        });
+      const frames = await page.evaluate(async () => {
+        const canvas = document.createElement("canvas");
+        window.pipPalette = await createBackground(core.acquireBackground, canvas, { palette: true, render: false });
+        const count = pipView.stats().drawnFrames;
+        pipPalette.setSource(art);
+        return count;
+      });
+      await page.waitForFunction(
+        count => pipPalette.metrics.palettes > 0 && pipView.stats().drawnFrames > count,
+        frames,
+        { timeout: 5000 }
+      );
+      await page.evaluate(() => {
+        pipPalette.destroy();
         pipView.destroy();
         pipView.free();
         documentPictureInPicture.window.close();
-        return changed;
       });
-      console.log("PiP paint", changed);
-      assert.ok(changed);
     }
   }
   await page.evaluate(() => gpu.destroy());
   await page.evaluate(() => initView(true, true));
-  await paint();
+  assert.equal((await paint()).before.backend, "webgl2");
+  assert.equal(await renderedAccent(), "R", "WebGL cover fallback");
   await page.evaluate(() => {
     r.destroy();
     r.free();

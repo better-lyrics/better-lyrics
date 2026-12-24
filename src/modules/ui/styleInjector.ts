@@ -1,5 +1,7 @@
 import { applyThemeTransitions } from "@modules/ui/themeTransitions";
-import { configureMediaColors } from "@modules/ui/mediaColors";
+import { applyBackgroundTheme } from "@modules/ui/playerBackground";
+import { configureAlbumColors, disposeAlbumColors } from "@modules/ui/mediaColors";
+import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
@@ -41,8 +43,33 @@ function applyAlbumColors(albumColors: PlaybackTheme["albumColors"]) {
   publishPictureInPictureLyrics();
 }
 
+let hasWebGLView = false;
+
+function albumColorsFor(source: PlaybackTheme) {
+  // The browser may expose navigator.gpu even when device creation fails.
+  const gpuOnly = source.usesAlbum === false && navigator.gpu && !hasWebGLView;
+  return configureAlbumColors(gpuOnly ? "" : source.css, applyAlbumColors);
+}
+
+export function watchAlbumFallback() {
+  const unsubscribe = observeRendererCompatibility(active => {
+    if (hasWebGLView === active) return;
+    hasWebGLView = active;
+    const colors = albumColorsFor(playbackTheme);
+    if (colors !== playbackTheme.albumColors) applyAlbumColors(colors);
+  });
+  return () => {
+    unsubscribe();
+    disposeAlbumColors();
+  };
+}
+
 function applyCustomStyles(source: PlaybackTheme): void {
-  const theme = { ...source, albumColors: configureMediaColors(source.css, applyAlbumColors) };
+  applyBackgroundTheme(source);
+  const theme = {
+    ...source,
+    albumColors: albumColorsFor(source),
+  };
   const { css, rules } = theme;
   setPlaybackTheme(theme);
   applyThemeTransitions(css);

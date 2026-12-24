@@ -55,9 +55,24 @@ export const LYRICS_HOST_RECHECK_MS = 125;
 export const PLAYBACK_WAKE_LEAD_MS = 18;
 export const PLAYER_BACKGROUND_SYNC_INTERVAL_MS = 250;
 export const PALETTE_SIZE_PX = 32;
-export const VIDEO_PALETTE_INTERVAL_MS = 400;
-export const VIDEO_PALETTE_MAX_AGE_S = VIDEO_PALETTE_INTERVAL_MS / 1000;
-export const VIDEO_PALETTE_REPLY_TIMEOUT_MS = 180;
+export const PALETTE_SCORING = {
+  hues: 24,
+  neutrals: 4,
+  neutralChroma: 0.035,
+  vividChroma: 0.16,
+  contrastDistance: 0.3,
+  areaCap: 0.2,
+  minArea: 0.01,
+  reliableArea: 0.04,
+  dark: 0.2,
+  mid: 0.62,
+  bright: 0.88,
+  neighborhood: 0.4,
+  chromaWeight: 0.4,
+  lightnessWeight: 0.25,
+  areaWeight: 0.2,
+  contrastWeight: 0.15,
+} as const;
 export const HIDDEN_CLASS = "blyrics-hidden" as const;
 export const REPORT_MODAL = "blyrics-report-lyrics" as const;
 

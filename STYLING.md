@@ -620,9 +620,11 @@ Better Lyrics samples a small copy of the current cover when your theme uses an 
 
 | Color in `@lyrics` | Page CSS property | How it’s chosen |
 | --- | --- | --- |
-| `album.primary` | `--blyrics-album-primary` | An accent that favors colorful, common shades. |
+| `album.primary` | `--blyrics-album-primary` | An accent weighted by chroma, lightness, coverage and contrast. |
 | `album.secondary` | `--blyrics-album-secondary` | A second accent that favors shades far from the primary. A solid cover yields the same color for both. |
 | `album.dominant` | `--blyrics-album-dominant` | The most common shade, including grays, black and white. |
+
+The media paint build scores album and video accents in OKLab. It favors colorful, well-lit swatches that stand out from the image average. Related hues count toward coverage so gradients can compete with large flat areas. Very small highlights get less weight. Use `dominant` when you want the most common shade, even on a dark cover.
 
 These are color values. For readable text over a dark panel, set the lightness yourself. The example gives the accent a fallback while the cover loads or if the browser can’t read it.
 
@@ -636,16 +638,40 @@ Without an explicit fallback, `album.primary` uses the existing Material and The
 
 In the media paint build, use `video.primary`, `video.secondary` or `video.dominant` directly for `line` and `line:active` color, `word` fill, and `word glow` color or long-color. Each falls back to the matching album color, then white. Glow opacity accepts `video.brightness` and falls back to 1. These inputs change paint without reflowing the lyrics. They require a renderer with media paint support. Use them as whole values.
 
-For **page CSS outside `@lyrics`**, replace `album` with `video` in the property names to follow the current music video. Better Lyrics checks for a new frame every 400 ms while the page or picture-in-picture window is visible. When the built-in GPU background or a compatible Better Lyrics Shaders background follows the same video, the theme receives its smoothed colors. Otherwise Better Lyrics blends a small local frame sample. Video properties clear in song mode, during ads and when the video can’t be read. Nest a cover color inside `var()` to handle those cases.
+For **page CSS outside `@lyrics`**, use the album properties the same way in Song and Video modes. Better Lyrics never publishes live video colors or brightness to the page. If your theme uses `--blyrics-video-*` in page CSS, replace those references with `--blyrics-album-*`.
 
 ```css
 #player-page {
-  background-color: var(--blyrics-video-dominant, var(--blyrics-album-dominant, #181622));
+  background-color: var(--blyrics-album-dominant, #181622);
   transition: background-color 600ms ease;
 }
 ```
 
-Page CSS can also read `--blyrics-album-brightness` and `--blyrics-video-brightness` from 0 to 1. Each measures the 90th percentile of pixel brightness, so a few bright specks have little effect. Sampling runs locally and only for the sources your theme references.
+Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the 90th percentile of cover brightness, so a few bright specks have little effect. Better Lyrics samples the cover locally when your theme needs it.
+
+### GPU background and lyric color settings
+
+In the paired WebGPU build, put these blocks directly inside `@lyrics`, outside `when`. The animated background is opt-in under **Display → Fullscreen → Animated player background**. A theme can follow video colors with the background off. These values override the matching imported Shaders preset for the built-in renderer only.
+
+In the [test theme](benchmarks/media/video-palette.rics), the background responds immediately while lyric colors blend over time. The lyric defaults inside `@lyrics` are `media { video { framerate: native; color-smoothing: 100ms; color-stability: 15%; scene-cut: true; } }`.
+
+- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native without a preset. Animation can continue between captures.
+- `color-smoothing` accepts 0–2000 ms. It sets the time to move about 63% toward a new color. Lyrics blend in OKLab. The background has its own blend, defaulting to 250 ms. Set `background { video { color-smoothing: 0ms; brightness-transition: 0ms; } }` for immediate background colors and dimming.
+- `color-stability` (0–100%) gives colors near the last selected primary and secondary a score bonus. Increase it if similarly strong colors trade places too often. For immediate lyric selection set both `color-smoothing: 0ms` and `color-stability: 0%`.
+- `scene-cut: true` skips the lyric blend and stability bonus when the image changes sharply. Set it to `false` to keep blending through cuts.
+
+| Block | Other controls |
+| --- | --- |
+| `background` | `highlight-gain` (1–2, HDR only), `auto-dim` (true or false) |
+| `background video` and `background artwork` | `blur-passes` (integer 0–40), `saturation` (0–3), `animation-speed` (0–4), `dithering` (0–0.1), `opacity`, `warp-intensity` and `dim-strength` (0–1) |
+| `background video` | `enabled` (true or false), `brightness-sample-size` (integer 8–64), `brightness-interval` (0–1000 ms), `brightness-transition` (0–2000 ms), `sample-width` and `sample-height` (integer 32–512), `hdr-dithering` (0–2) |
+| `background artwork` | `transition` (0–5000 ms between covers) |
+
+Set `brightness-interval: 0ms` to update auto-dimming on every background capture. Its default is 100 ms. The default grid is 32×32 for dimming alone and 64×36 when using video colors. An explicit `brightness-sample-size` sets a square grid for both. On matching frames the palette uses the downsampled video before the background blend, tint and blur. With the background off or between captures it samples the current video directly.
+
+The built-in WebGPU renderer computes the three colors, brightness and automatic dimming on the GPU. It also handles the cover fallback for `video.*`. Views without a shared WebGPU device use the available album colors or the default fallback. Only album art supplies colors to page CSS and CPU features.
+
+The separate Shaders extension keeps its own settings and uses cover brightness for dimming. Its background still follows the video on the GPU. Better Lyrics can continue coloring lyrics from video while Shaders draws the background. Audio response and multi-pass downsampling are specific to Shaders.
 
 ### Renaming structure inputs
 
@@ -1105,6 +1131,11 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `credits:hover` | `color`, `opacity` |
 | `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
 | `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `background`, `border-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
+| `background` | `video`, `artwork`, `highlight-gain`, `auto-dim` |
+| `background video` | `enabled`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `opacity`, `dim-strength` |
+| `background artwork` | `transition`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `opacity`, `dim-strength` |
+| `media` | `video` |
+| `media video` | `framerate`, `color-smoothing`, `color-stability`, `scene-cut` |
 
 | Function or easing | Value | Example |
 | --- | --- | --- |

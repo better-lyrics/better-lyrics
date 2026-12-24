@@ -253,19 +253,6 @@ export function createPictureInPictureHost(
     document.dispatchEvent(new CustomEvent(VIDEO_QUALITY_BOOST_EVENT, { detail: JSON.stringify(next) }));
   }
 
-  // PiP can run in the page world. Copy only the four validated values without
-  // sending a new theme or touching the lyric renderer on every sample.
-  function syncVideoColors() {
-    if (!activeWindow) return;
-    const style = activeWindow.document.documentElement.style;
-    for (const name of ["primary", "secondary", "dominant", "brightness"]) {
-      const key = `--blyrics-video-${name}`;
-      const value = document.documentElement.style.getPropertyValue(key);
-      const valid = name === "brightness" ? /^(0\.\d{3}|1\.000)$/.test(value) : /^#[0-9a-f]{6}$/i.test(value);
-      style.setProperty(key, valid ? value : "");
-    }
-  }
-
   function syncTheme() {
     const theme = lyricsPayload?.theme;
     if (!activeRenderer || !activeWindow || !theme) return false;
@@ -562,8 +549,6 @@ export function createPictureInPictureHost(
     document.documentElement.setAttribute(PIP_OPEN_ATTRIBUTE, "");
     pipWindow.document.addEventListener("visibilitychange", syncWindowVisibility);
     syncWindowVisibility();
-    document.addEventListener("blyrics:video-colors-changed", syncVideoColors);
-    syncVideoColors();
     environment.onOpened();
     pipWindow.document.title = environment.windowTitle();
     registerAnimatableProperties(pipWindow);
@@ -628,7 +613,6 @@ export function createPictureInPictureHost(
     pipWindow.document.removeEventListener("visibilitychange", syncWindowVisibility);
     document.documentElement.removeAttribute(PIP_VISIBLE_ATTRIBUTE);
     document.documentElement.removeAttribute(PIP_OPEN_ATTRIBUTE);
-    document.removeEventListener("blyrics:video-colors-changed", syncVideoColors);
     environment.onClosed();
     document.removeEventListener(PLAYER_TIME_EVENT, requestSync);
     if (syncFrame !== null) pipWindow.cancelAnimationFrame(syncFrame);

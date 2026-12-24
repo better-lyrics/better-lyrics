@@ -8,11 +8,10 @@ const require = createRequire(import.meta.url);
 const { buildSync } = createRequire(require.resolve("tsx"))("esbuild");
 const read = file => readFileSync(file, "utf8");
 const base64 = file => readFileSync(file).toString("base64");
-for (const key of ["KAWARP", "SHADERS", "CLIP"]) {
+for (const key of ["KAWARP", "CLIP"]) {
   if (!process.env[key]) throw Error("Missing " + key + ". See benchmarks/media/README.md.");
 }
 const kawarp = resolve(process.env.KAWARP, "dist/index.js");
-const brightness = read(resolve(process.env.SHADERS, "contents/lib/artworkBrightness.ts"));
 const video = readFileSync(process.env.CLIP);
 const font = base64(process.env.FONT || "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf");
 const wasm = base64("node_modules/@braccato/core/pkg/braccato_core_rs_bg.wasm");
@@ -26,8 +25,6 @@ function bundle(source, globalName) {
     format: "iife",
   }).outputFiles[0].text;
 }
-// Only the two pure brightness functions are needed. The network and logging helpers
-// in the Shaders extension require a running extension context.
 function paletteBundle(path, mirror = "./src/modules/ui/pictureInPicture/videoMirror.ts") {
   return bundle(
     `
@@ -35,9 +32,7 @@ function paletteBundle(path, mirror = "./src/modules/ui/pictureInPicture/videoMi
  export {defaultTheme} from "./src/core/generated/defaultTheme.ts";
  export {createVideoMirror} from ${JSON.stringify(mirror)};
  export {Kawarp} from ${JSON.stringify(kawarp)};
- ${brightness.slice(brightness.indexOf("const SAMPLE_SIZE"), brightness.indexOf("export const measureArtworkHighlight"))}
  ${read(path)}
- export {palette, publish};
 `,
     "bench"
   );
@@ -64,7 +59,7 @@ const duration = Number(process.env.MS || 5000);
 const runs = Number(process.env.RUNS || 3);
 const scenarios = (
   process.env.CASES ||
-  "video,video+palette,video+lyrics,video+warp,video+lyrics+warp,video+lyrics+warp+palette,video+lyrics+warp+shared,art+lyrics,art+lyrics+warp,video+lyrics+warp+full"
+  "video,video+palette,video+lyrics,video+warp,video+lyrics+warp,video+lyrics+warp+palette,art+lyrics,art+lyrics+warp,video+lyrics+warp+full"
 ).split(",");
 const originalCode =
   previous &&
@@ -74,24 +69,9 @@ const originalCode =
       ? resolve(previous, "videoMirror.ts")
       : undefined
   );
-// Use the installed patched dependency for the new path and keep the release
-// for the comparison. Bundle from Shaders so its path aliases resolve normally.
-const provider = scenarios.some(name => name.includes("phase1"))
-  ? buildSync({
-      absWorkingDir: resolve(process.env.SHADERS),
-      stdin: {
-        contents:
-          'export { Kawarp } from "@kawarp/core"; export { createVideoSamples } from "./contents/lib/videoSamples";',
-        resolveDir: resolve(process.env.SHADERS),
-        loader: "ts",
-      },
-      tsconfig: "tsconfig.json",
-      bundle: true,
-      write: false,
-      format: "iife",
-      globalName: "phase1",
-    }).outputFiles[0].text
-  : "";
+if (scenarios.some(name => /phase1|shared|nodim|readOnly|computeOnly|dim400/.test(name))) {
+  throw Error("Historical CPU video sampling scenarios require the original benchmark revision");
+}
 const browser = await chromium.launch({
   headless: !process.env.HEADED,
   executablePath: process.env.CHROME_PATH || "/usr/bin/google-chrome",
@@ -166,8 +146,16 @@ async function albumTrial() {
     for (const url of urls) {
       const elapsed = await new Promise((resolve, reject) => {
         const timer = setTimeout(() => reject(Error("Artwork failed to load")), 2000);
-        bench.configureMediaColors("var(--blyrics-album-primary)", colors => {
+        bench.configureAlbumColors("var(--blyrics-album-primary)", colors => {
           if (!colors) return;
+          const primary = document.documentElement.style.getPropertyValue("--blyrics-album-primary");
+          if (
+            !primary ||
+            primary !== colors["--blyrics-album-primary"] ||
+            Object.keys(colors).some(key => !key.startsWith("--blyrics-album-"))
+          ) {
+            reject(Error("Invalid album palette"));
+          }
           clearTimeout(timer);
           resolve(performance.now() - start);
         });
@@ -216,7 +204,6 @@ async function trial(name, run) {
   const useLocal = name.includes("next");
   const renderer = name.includes("before") ? originalCore : prototype;
   if (useLocal) await page.addScriptTag({ content: renderer.script });
-  if (provider) await page.addScriptTag({ content: provider });
   const rendererDetails = await page.evaluate(
     async ({ name, font, wasm }) => {
       const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
@@ -270,6 +257,8 @@ async function trial(name, run) {
         waitMs: 0,
         submitMs: 0,
         passes: 0,
+        mediaPasses: 0,
+        videoImports: 0,
         joined: 0,
       };
       const state = (window.work = {
@@ -278,12 +267,10 @@ async function trial(name, run) {
         player,
         isVideo,
         gaps: [],
-        samples: 0,
         updates: 0,
         outputs: 0,
         imports: 0,
         reads: 0,
-        shared: 0,
         errors: [],
         measuring: false,
       });
@@ -342,6 +329,21 @@ async function trial(name, run) {
         queue.writeBuffer = function (...args) {
           if (state.measuring) counts.writes++;
           return writeBuffer.apply(this, args);
+        };
+        // Ordinary lyric glow also uses compute. Count just the two palette pipelines.
+        const setPipeline = GPUComputePassEncoder.prototype.setPipeline;
+        GPUComputePassEncoder.prototype.setPipeline = function (pipeline) {
+          if (
+            state.measuring &&
+            (pipeline.label === "Braccato analyzeMap" || pipeline.label === "Braccato analyzeVideo")
+          )
+            counts.mediaPasses++;
+          return setPipeline.call(this, pipeline);
+        };
+        const external = GPUDevice.prototype.importExternalTexture;
+        GPUDevice.prototype.importExternalTexture = function (...args) {
+          if (state.measuring) counts.videoImports++;
+          return external.apply(this, args);
         };
         const begin = GPUCommandEncoder.prototype.beginRenderPass;
         GPUCommandEncoder.prototype.beginRenderPass = function (desc) {
@@ -434,20 +436,6 @@ async function trial(name, run) {
           return { startTimeMs, durationMs: 2000, words: parts.map(p => p.words).join(""), parts };
         });
         view.setLyrics(lines);
-        if (name.includes("live")) {
-          let sequence = 0;
-          document.addEventListener("blyrics:video-colors-changed", () => {
-            const read = k => document.documentElement.style.getPropertyValue("--blyrics-video-" + k);
-            const palette = ["primary", "secondary", "dominant"].map(k => parseInt(read(k).slice(1), 16) || 0);
-            view.setMediaPaint({
-              sequence: ++sequence,
-              timestamp: performance.now(),
-              palette,
-              available: read("primary") ? 15 : 0,
-              brightness: Number(read("brightness")),
-            });
-          });
-        }
         const tick = () =>
           view.tick(isVideo ? player.currentTime : (performance.now() - start) / 1000, {
             isPlaying: !player.paused || !isVideo,
@@ -466,6 +454,13 @@ async function trial(name, run) {
           });
         }
       }
+      if (name.includes("gpuBack") || name.includes("palette")) {
+        const map = GPUBuffer.prototype.mapAsync;
+        GPUBuffer.prototype.mapAsync = function (...args) {
+          if (state.measuring && !name.includes("profile")) state.reads++;
+          return map.apply(this, args);
+        };
+      }
       let target = background;
       if (name.includes("container")) {
         target = document.createElement("div");
@@ -480,22 +475,18 @@ async function trial(name, run) {
         const gpu = (state.gpu = await core.createBackground(core.load.acquireBackground, background, {
           batch: name.includes("batch") || name.includes("split"),
           profile: name.includes("profile"),
+          fullMap: name.includes("fullMap"),
+          render: !name.includes("onlyInk"),
           hdr: true,
-          settings: { videoFrameRate: name.includes("cap15") ? 15 : 0 },
-          onSample: (source, bytes, light) => {
-            if (state.measuring) {
-              state.samples++;
-              state.gain = bench.brightnessForHighlight(light, 0.3);
-            }
-            bench.setBackgroundSample(source, bytes);
+          settings: {
+            videoFrameRate: name.includes("cap15") ? 15 : 0,
+            mediaFrameRate: name.includes("media10") ? 10 : 0,
+            videoBrightnessSampleSize: name.includes("grid16") ? 16 : undefined,
           },
+          palette: name.includes("palette"),
           onError: e => state.errors.push(String(e)),
         }));
         gpu.setSource(isVideo ? player : art);
-        if (isVideo)
-          document.addEventListener("blyrics:video-colors-changed", () => {
-            if (state.measuring) state.shared++;
-          });
         state.startup = performance.now() - start;
       } else if (name.includes("warp")) {
         if (name.includes("full")) {
@@ -503,9 +494,7 @@ async function trial(name, run) {
           background.height = 720;
         }
         const start = performance.now();
-        const integrated = name.includes("phase1");
-        const Renderer = integrated ? phase1.Kawarp : bench.Kawarp;
-        const warp = (state.warp = new Renderer(background, {
+        const warp = (state.warp = new bench.Kawarp(background, {
           highPrecisionInput: true,
           highPrecisionOutput: false,
           blurPasses: 8,
@@ -548,53 +537,6 @@ async function trial(name, run) {
         };
         warp.start();
         state.startup = performance.now() - start;
-        if (isVideo && (!name.includes("nodim") || integrated)) {
-          let lastUpdate = 0,
-            previous;
-
-          if (integrated) {
-            const samples = phase1.createVideoSamples(player, warp, () => !document.hidden);
-            state.provider = samples;
-            if (name.includes("css")) target.style.transition = "filter 150ms cubic-bezier(0.37,0,0.63,1)";
-            player.addEventListener("blyrics:video-colors:v1", () => {
-              if (state.measuring) state.shared++;
-            });
-            if (!name.includes("nodim"))
-              setInterval(
-                () =>
-                  samples.dim(performance.now(), 100, 32, highlight => {
-                    const gain = bench.brightnessForHighlight(highlight, 0.3);
-                    state.gain = gain;
-                    if (state.measuring) state.samples++;
-                    if (name.includes("css")) target.style.filter = gain < 1 ? "brightness(" + gain + ")" : "";
-                    else warp.setBrightness(gain, 150);
-                  }),
-                100
-              );
-          } else {
-            target.style.transition = "filter 150ms cubic-bezier(0.37,0,0.63,1)";
-            setInterval(
-              async () => {
-                const sample = await warp.sampleSource(32);
-                if (!sample) return;
-                if (state.measuring) state.samples++;
-                if (name.includes("readOnly")) return;
-                const pixels = new Uint8ClampedArray(sample.buffer, sample.byteOffset, sample.byteLength);
-                const gain = bench.brightnessForHighlight(bench.measureHighlightLuminance(pixels), 0.3);
-                state.gain = gain;
-                if (name.includes("computeOnly")) return;
-                if (name.includes("fixed")) target.style.filter = "brightness(0.9)";
-                else target.style.filter = gain < 1 ? "brightness(" + gain + ")" : "";
-                if (name.includes("shared") && performance.now() - lastUpdate >= 390) {
-                  lastUpdate = performance.now();
-                  previous = bench.publish(previous, bench.palette(pixels, "video"));
-                  if (state.measuring) state.updates++;
-                }
-              },
-              name.includes("dim400") ? 400 : 100
-            );
-          }
-        }
       } else background.remove();
       if (name.includes("palette")) {
         const original = OffscreenCanvasRenderingContext2D.prototype.getImageData;
@@ -603,7 +545,7 @@ async function trial(name, run) {
           if (state.measuring) state.updates++;
           return out;
         };
-        bench.configureMediaColors("var(--blyrics-video-primary)", () => {});
+        bench.configureAlbumColors("var(--blyrics-video-primary)", () => {});
       }
       const a = await navigator.gpu.requestAdapter();
       if (!a || a.info.vendor !== "intel" || a.info.isFallbackAdapter) throw Error("Need Intel WebGPU");
@@ -678,7 +620,7 @@ async function trial(name, run) {
       drawn: stats ? stats.drawnFrames - before : undefined,
       backend: r?.backend,
       imports: s.gpu ? delta("imports") : s.imports,
-      reads: s.gpu ? delta("reads") : s.reads,
+      reads: s.reads,
       backgroundFrames: s.gpu ? delta("frames") : s.outputs,
       ...(s.gpu && {
         throttled: delta("throttled"),
@@ -690,9 +632,9 @@ async function trial(name, run) {
         textureBytes: s.gpu.metrics.textureBytes,
       }),
       lyricBytes: stats?.textureBytes,
-      shared: s.shared,
-      samples: s.samples,
-      gain: s.gain,
+      shared: s.gpu ? delta("palettes") : 0,
+      fromMap: s.gpu?.metrics.mapAnalyses !== undefined ? delta("mapAnalyses") : undefined,
+      samples: s.gpu ? delta("analyses") : 0,
       updates: s.updates,
       errors: s.errors,
     };
@@ -758,6 +700,8 @@ async function trial(name, run) {
     (hidden && !name.includes("before") && sample.polls);
   if (
     unexpectedPlayback ||
+    (name.includes("measure") && !/gpuBack|warp|probe/.test(name) && (sample.videoImports || sample.mediaPasses)) ||
+    (name.includes("measure") && sample.fromMap !== undefined && sample.mediaPasses !== sample.samples) ||
     sample.hidden !== hidden ||
     start.pid !== end.pid ||
     end.render < start.render ||
@@ -769,13 +713,14 @@ async function trial(name, run) {
           (!sample.backgroundFrames ||
             (name.includes("measure") && name.includes("lyrics") && name.includes("batch") && !sample.joined) ||
             sample.devices !== 1 ||
-            (name.includes("video") && (!sample.imports || !sample.samples || sample.updates)))) ||
+            (name.includes("video") && (!sample.imports || !sample.samples)))) ||
         (name.includes("video") && !sample.videoFrames) ||
         (name.includes("lyrics") && !sample.drawn) ||
-        (name.includes("video") && name.includes("warp") && !name.includes("nodim") && !sample.samples) ||
-        (name.includes("phase1") && name.includes("video") && !name.includes("nodim") && !(sample.gain < 1)) ||
-        (name.includes("phase1") && name.includes("palette") && (!sample.shared || sample.updates)) ||
-        ((name.includes("shared") || name.includes("palette")) && !sample.updates && !sample.shared))
+        (name.includes("onlyInk") && sample.fromMap) ||
+        (name.includes("fullMap") && !sample.fromMap) ||
+        sample.reads ||
+        sample.updates ||
+        (name.includes("video") && name.includes("gpuBack") && name.includes("palette") && !sample.shared))
   )
     throw Error(JSON.stringify({ name, errors, sample, start, end }));
   const before = new Map(start.processes);

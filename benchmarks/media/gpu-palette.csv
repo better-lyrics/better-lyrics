@@ -1,0 +1,11 @@
+batch,name,run,elapsed,cpu,main,render,devices,callbacks,p95,videoFrames,decoded,playback,dropped,drawn,backgroundFrames,imports,reads,samples,updates,shared,polls,submits,buffers,joined,fences,waits,waitMs,waitP95,submitMs,passes,writes,throttled,importMs,hidden,startup,audioBytes
+gpu-before,video+lyrics+next+live+gpuBack+container+palette+measure,1,3500.2,1179.9,93.6,352.6,1,209,16.7,105,105,3.501,0,209,198,105,34,34,0,8,8,407,407,0,99,97,2750.3,54.3,8.2,1505,417,11,34.9,False,148.4,0
+gpu-before,video+lyrics+next+live+gpuBack+container+palette+measure,2,3500.2,1151.1,102.3,358.7,1,210,16.8,105,105,3.501,0,210,209,105,35,35,0,8,8,419,419,0,104,104,2537.9,44.3,9.0,1517,429,1,46.5,False,156.9,0
+final-visible,video+lyrics+next+live+gpuBack+container+palette+measure,1,3500.1,1165.8,83.8,377,1,209,16.8,105,105,3.5,0,209,203,105,0,105,0,105,0,412,412,0,101,101,2707.5,53.1,8.7,1469,415,6,31.0,False,226.3,0
+final-visible,video+lyrics+next+live+gpuBack+container+palette+measure+media10,1,3500.4,1185.4,95.2,362,1,208,16.7,105,105,3.501,0,208,203,105,0,34,0,34,0,411,411,0,102,101,2996.9,51.1,10.5,1501,447,5,42.9,False,166.3,0
+final-visible,video+lyrics+next+live+gpuBack+container+palette+measure+grid16,1,3500.1,1208.1,98.4,354.4,1,194,33.3,105,105,3.5,2,194,178,101,0,101,0,101,0,372,372,0,89,88,3509.1,63.5,27.6,1396,382,16,51.2,False,185.7,0
+final-visible,video+lyrics+next+live+gpuBack+container+palette+measure+grid16,2,3500.2,1171.6,87.1,374.6,1,208,16.8,105,105,3.501,0,208,205,104,0,104,0,104,0,413,413,0,103,102,2902.1,46.8,11.1,1459,415,3,44.4,False,177.9,0
+final-visible,video+lyrics+next+live+gpuBack+container+palette+measure+media10,2,3500.2,1091.4,83,365.8,1,210,16.7,105,105,3.501,0,210,206,105,0,35,0,35,0,416,416,0,103,103,2051.6,46,6.8,1505,451,4,29.0,False,170.7,0
+final-visible,video+lyrics+next+live+gpuBack+container+palette+measure,2,3501,1052,72.8,384.3,1,211,16.7,105,105,3.501,0,211,209,106,0,106,0,106,0,420,420,0,104,104,1937.3,43.3,8.2,1485,421,2,30.7,False,202.2,0
+final-hidden,video+lyrics+next+live+gpuBack+container+palette+measure+hidden+mse,1,3587.1,33.3,1.6,0,1,0,,0,0,3.582,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,0,0,0,0,True,211,2197
+final-hidden,video+lyrics+next+live+gpuBack+container+palette+measure+paused+mse,1,3500.3,8.5,0.9,0,1,0,,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,0,0,0,0,0,False,165.9,0

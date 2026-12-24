@@ -1,11 +1,5 @@
-import {
-  PALETTE_SIZE_PX,
-  VIDEO_PALETTE_INTERVAL_MS,
-  VIDEO_PALETTE_MAX_AGE_S,
-  VIDEO_PALETTE_REPLY_TIMEOUT_MS,
-} from "@constants";
+import { PALETTE_SIZE_PX, PALETTE_SCORING as scoring } from "@constants";
 import { logCore } from "@core/logger";
-import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
 
 interface Swatch {
   r: number;
@@ -18,7 +12,89 @@ function hex({ r, g, b }: Swatch): string {
   return "#" + [r, g, b].map(channel => Math.round(channel).toString(16).padStart(2, "0")).join("");
 }
 
-function palette(pixels: Uint8ClampedArray, source: "album" | "video") {
+type Lab = [number, number, number];
+
+function linear(channel: number) {
+  const x = channel / 255;
+  return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+}
+
+function toLab(color: Swatch): Lab {
+  const r = linear(color.r);
+  const g = linear(color.g);
+  const b = linear(color.b);
+  const l = Math.cbrt(0.41222147 * r + 0.53633254 * g + 0.05144599 * b);
+  const m = Math.cbrt(0.2119035 * r + 0.68069955 * g + 0.10739696 * b);
+  const s = Math.cbrt(0.08830246 * r + 0.28171884 * g + 0.6299787 * b);
+  return [
+    0.21045426 * l + 0.79361779 * m - 0.00407205 * s,
+    1.9779985 * l - 2.42859221 * m + 0.45059371 * s,
+    0.02590404 * l + 0.78277177 * m - 0.80867577 * s,
+  ];
+}
+
+function distance(x: Lab, y: Lab) {
+  return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]);
+}
+
+function smooth(low: number, high: number, value: number) {
+  const t = Math.max(0, Math.min(1, (value - low) / (high - low)));
+  return t * t * (3 - 2 * t);
+}
+
+// Keep the cover picker aligned with Braccato's background.wgsl. Count nearby
+// hues together for support, but return a real swatch from the artwork.
+function selectColors(buckets: Map<number, Swatch>, total: number) {
+  const mean: Lab = [0, 0, 0];
+  const { hues, neutrals } = scoring;
+  const sectors = new Uint32Array(hues + neutrals);
+  const colors = Array.from(buckets, ([id, color]) => {
+    color.r /= color.count;
+    color.g /= color.count;
+    color.b /= color.count;
+    const lab = toLab(color);
+    const [l, a, b] = lab;
+    const chroma = Math.hypot(a, b);
+    const sector =
+      chroma < scoring.neutralChroma
+        ? hues + Math.min(neutrals - 1, Math.floor(l * neutrals))
+        : Math.round(hues + (Math.atan2(b, a) * hues) / (2 * Math.PI)) % hues;
+    sectors[sector] += color.count;
+    for (let i = 0; i < 3; i++) mean[i] += (lab[i] * color.count) / total;
+    return { ...color, id, lab, chroma, sector, score: 0 };
+  });
+  for (const color of colors) {
+    const { sector, lab, count, chroma } = color;
+    let support = sectors[sector];
+    if (sector < hues) support += (sectors[(sector + hues - 1) % hues] + sectors[(sector + 1) % hues]) / 2;
+    const area = (count + scoring.neighborhood * (support - count)) / total;
+    const light = smooth(scoring.dark, scoring.mid, lab[0]) * (1 - smooth(scoring.bright, 1, lab[0]));
+    color.score =
+      smooth(scoring.minArea, scoring.reliableArea, area) *
+      (scoring.chromaWeight * Math.min(1, chroma / scoring.vividChroma) +
+        scoring.lightnessWeight * light +
+        scoring.areaWeight * Math.sqrt(Math.min(1, area / scoring.areaCap)) +
+        scoring.contrastWeight * Math.min(1, distance(lab, mean) / scoring.contrastDistance));
+  }
+  const best = (score: (color: (typeof colors)[number]) => number) => {
+    let winner;
+    let high = 0;
+    for (const color of colors) {
+      const value = score(color);
+      if (value > high || (value === high && winner && color.id > winner.id)) {
+        winner = color;
+        high = value;
+      }
+    }
+    return winner;
+  };
+  const dominant = best(color => color.count) ?? colors[0];
+  const primary = best(color => color.score) ?? dominant;
+  const secondary = best(color => color.score * distance(color.lab, primary.lab)) ?? primary;
+  return { primary, secondary, dominant };
+}
+
+function palette(pixels: Uint8ClampedArray) {
   const buckets = new Map<number, Swatch>();
   const brightness: number[] = [];
   for (let i = 0; i < pixels.length; i += 4) {
@@ -39,24 +115,13 @@ function palette(pixels: Uint8ClampedArray, source: "album" | "video") {
     brightness.push((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255);
   }
   if (!buckets.size) return;
-  const colors = [...buckets.values()];
-  for (const color of colors) {
-    color.r /= color.count;
-    color.g /= color.count;
-    color.b /= color.count;
-  }
-  const best = (score: (color: Swatch) => number) => colors.reduce((a, b) => (score(b) > score(a) ? b : a));
-  const dominant = best(c => c.count);
-  // Give small patches of saturated color a chance against large neutral backgrounds.
-  const accent = ({ r, g, b, count }: Swatch) => Math.sqrt(count) * (32 + Math.max(r, g, b) - Math.min(r, g, b));
-  const primary = best(accent);
-  const secondary = best(c => accent(c) * Math.hypot(c.r - primary.r, c.g - primary.g, c.b - primary.b));
+  const { primary, secondary, dominant } = selectColors(buckets, brightness.length);
   brightness.sort((a, b) => a - b);
   return {
-    [`--blyrics-${source}-primary`]: hex(primary),
-    [`--blyrics-${source}-secondary`]: hex(secondary),
-    [`--blyrics-${source}-dominant`]: hex(dominant),
-    [`--blyrics-${source}-brightness`]: brightness[Math.floor(brightness.length * 0.9)].toFixed(3),
+    "--blyrics-album-primary": hex(primary),
+    "--blyrics-album-secondary": hex(secondary),
+    "--blyrics-album-dominant": hex(dominant),
+    "--blyrics-album-brightness": brightness[Math.floor(brightness.length * 0.9)].toFixed(3),
   };
 }
 
@@ -66,7 +131,7 @@ function publish(previous: Palette, next: Palette) {
   const style = document.documentElement.style;
   if (next) {
     for (const [key, value] of Object.entries(next)) {
-      if (value !== previous?.[key]) style.setProperty(key, value);
+      if (value !== previous?.[key as keyof typeof next]) style.setProperty(key, value);
     }
   } else if (previous) {
     for (const key of Object.keys(previous)) style.removeProperty(key);
@@ -87,15 +152,6 @@ export function getThemeArtwork() {
   return artwork;
 }
 
-let backgroundSample: { video: HTMLVideoElement; url: string; pixels: Uint8ClampedArray; time: number } | undefined;
-export function wantsVideoColors() {
-  return !!resetVideo;
-}
-export function setBackgroundSample(video?: HTMLVideoElement, pixels?: Uint8ClampedArray) {
-  backgroundSample =
-    video && pixels && resetVideo ? { video, url: video.currentSrc, pixels, time: video.currentTime } : undefined;
-}
-
 function sampleArtwork() {
   if (!artwork || !onAlbum || image || album) return;
   const candidate = new Image();
@@ -108,7 +164,7 @@ function sampleArtwork() {
       const context = sampler();
       if (!context) return;
       context.drawImage(candidate, 0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX);
-      album = publish(album, palette(context.getImageData(0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX).data, "album"));
+      album = publish(album, palette(context.getImageData(0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX).data));
     } catch (error) {
       logCore("Could not sample album art", error);
       return;
@@ -123,7 +179,6 @@ function sampleArtwork() {
 
 export function setThemeArtwork(url?: string) {
   if (url === artwork) return;
-  resetVideo?.();
   artwork = url;
   image = undefined;
   if (album) {
@@ -133,182 +188,8 @@ export function setThemeArtwork(url?: string) {
   sampleArtwork();
 }
 
-// The request is scoped to the current video. Shaders acknowledges synchronously
-// with preventDefault and replies with a JSON string across the isolated worlds.
-const REQUEST = "blyrics:video-palette:v1";
-const RESPONSE = "blyrics:video-colors:v1";
-let requestId = 0;
-let resetVideo: (() => void) | undefined;
-
-function decodeColors(detail: unknown, id: string): Palette {
-  if (typeof detail !== "string" || detail.length > 100) return;
-  let decodedPalette: unknown;
-  try {
-    decodedPalette = JSON.parse(detail);
-  } catch {
-    logCore("Ignoring invalid JSON in a shared video palette reply");
-    return;
-  }
-  if (!Array.isArray(decodedPalette) || decodedPalette.length !== 5 || decodedPalette[0] !== id) return;
-  const [, primary, secondary, dominant, brightness] = decodedPalette;
-  if (![primary, secondary, dominant].every(value => Number.isInteger(value) && value >= 0 && value <= 0xffffff))
-    return;
-  if (!Number.isFinite(brightness) || brightness < 0 || brightness > 1) return;
-  const rgb = (value: number) => "#" + value.toString(16).padStart(6, "0");
-  return {
-    "--blyrics-video-primary": rgb(primary),
-    "--blyrics-video-secondary": rgb(secondary),
-    "--blyrics-video-dominant": rgb(dominant),
-    "--blyrics-video-brightness": brightness.toFixed(3),
-  };
-}
-
-function followVideo() {
-  let context: ReturnType<typeof sampler> | undefined;
-  let colors: Palette;
-  let lastTime = -1;
-  let current: HTMLVideoElement | null = null;
-  let source: string | undefined;
-  let failed = false;
-  let blended = false;
-  let cancel: (() => void) | undefined;
-
-  function update(next: Palette) {
-    colors = publish(colors, next);
-    document.dispatchEvent(new Event("blyrics:video-colors-changed"));
-  }
-  function reset() {
-    cancel?.();
-    backgroundSample = undefined;
-    if (colors) update(undefined);
-    lastTime = -1;
-    blended = false;
-    failed = false;
-  }
-  function player() {
-    return isVideoModeShown(document) &&
-      !isAdPlaying(document) &&
-      !document.querySelector("#movie_player.ad-showing, #movie_player.ad-interrupting")
-      ? getPlayerVideo(document)
-      : null;
-  }
-  function visible() {
-    return !document.hidden || document.documentElement.hasAttribute("blyrics-pip-visible");
-  }
-  function sample() {
-    if (!visible()) return;
-    const video = player();
-    if (video !== current || video?.currentSrc !== source) {
-      current?.removeEventListener("seeking", reset);
-      current?.removeEventListener("emptied", reset);
-      reset();
-      current = video;
-      source = video?.currentSrc;
-      video?.addEventListener("seeking", reset);
-      video?.addEventListener("emptied", reset);
-    }
-    if (!video || !video.videoWidth || video.error || video.ended) return reset();
-    if (cancel || video.seeking || video.readyState < 2 || video.currentTime === lastTime) return;
-    if (
-      backgroundSample?.video === video &&
-      backgroundSample.url === source &&
-      Math.abs(backgroundSample.time - video.currentTime) < VIDEO_PALETTE_MAX_AGE_S
-    ) {
-      blended = false;
-      lastTime = video.currentTime;
-      update(palette(backgroundSample.pixels, "video"));
-      return;
-    }
-    const id = String(++requestId);
-    let timeout: number | undefined;
-    function cleanup() {
-      video?.removeEventListener(RESPONSE, receive);
-      window.clearTimeout(timeout);
-      cancel = undefined;
-    }
-    function finish(shared?: Palette) {
-      cleanup();
-      if (
-        !video ||
-        !visible() ||
-        video !== player() ||
-        video.currentSrc !== source ||
-        video.seeking ||
-        video.ended ||
-        video.readyState < 2
-      )
-        return;
-      if (shared) {
-        blended = false;
-        lastTime = video.currentTime;
-        update(shared);
-        return;
-      }
-      if (failed) return;
-      try {
-        context ??= sampler();
-        if (!context) return;
-        context.globalAlpha = blended ? 0.5 : 1;
-        context.drawImage(video, 0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX);
-        lastTime = video.currentTime;
-        blended = true;
-        update(palette(context.getImageData(0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX).data, "video"));
-      } catch (error) {
-        logCore("Could not sample the player video", error);
-        reset();
-        failed = true;
-        context = undefined;
-      }
-    }
-    function receive(event: Event) {
-      const shared = decodeColors((event as CustomEvent).detail, id);
-      if (shared) finish(shared);
-    }
-    cancel = cleanup;
-    video.addEventListener(RESPONSE, receive);
-    const unclaimed = video.dispatchEvent(new CustomEvent(REQUEST, { detail: id, cancelable: true }));
-    if (cancel !== cleanup) return;
-    if (unclaimed) finish();
-    else timeout = window.setTimeout(finish, VIDEO_PALETTE_REPLY_TIMEOUT_MS);
-  }
-  resetVideo = reset;
-  let timer: number | undefined;
-  function visibility() {
-    if (!visible()) {
-      window.clearInterval(timer);
-      timer = undefined;
-      cancel?.();
-      backgroundSample = undefined;
-    } else if (timer === undefined) {
-      timer = window.setInterval(sample, VIDEO_PALETTE_INTERVAL_MS);
-      sample();
-    }
-  }
-  // A PiP window can open or close without changing the tab's visibility.
-  const pip = new MutationObserver(visibility);
-  pip.observe(document.documentElement, { attributeFilter: ["blyrics-pip-visible"] });
-  document.addEventListener("visibilitychange", visibility);
-  visibility();
-  return () => {
-    pip.disconnect();
-    document.removeEventListener("visibilitychange", visibility);
-    window.clearInterval(timer);
-    current?.removeEventListener("seeking", reset);
-    current?.removeEventListener("emptied", reset);
-    resetVideo = undefined;
-    reset();
-  };
-}
-
-let stopVideo: (() => void) | undefined;
-
-export function configureMediaColors(css: string, update?: (colors: Palette) => void) {
-  if (/--blyrics-video-(primary|secondary|dominant|brightness)\b/.test(css)) {
-    stopVideo ??= followVideo();
-  } else {
-    stopVideo?.();
-    stopVideo = undefined;
-  }
+// Page styles and cross-window messages can only consume a static cover.
+export function configureAlbumColors(css: string, update?: (colors: Palette) => void) {
   if (/--blyrics-album-(primary|secondary|dominant|brightness)\b/.test(css)) {
     onAlbum = update;
     sampleArtwork();
@@ -320,7 +201,7 @@ export function configureMediaColors(css: string, update?: (colors: Palette) => 
   return album;
 }
 
-export function disposeMediaColors() {
-  configureMediaColors("");
+export function disposeAlbumColors() {
+  configureAlbumColors("");
   artwork = undefined;
 }

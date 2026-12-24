@@ -5,8 +5,7 @@ import { resolve } from "node:path";
 import assert from "node:assert/strict";
 const clip = readFileSync(process.env.CLIP);
 const builtin = !!process.env.BUILTIN;
-const legacy = !!process.env.LEGACY;
-const shaders = resolve(process.env.SHADERS, "build/chrome-mv3-prod");
+const shaders = builtin ? null : resolve(process.env.SHADERS, "build/chrome-mv3-prod");
 const ext = builtin ? resolve("dist/chrome") : [resolve("dist/chrome"), shaders].join(",");
 
 const b = await chromium.launchPersistentContext("", {
@@ -87,20 +86,78 @@ try {
   // Inspect the actual content world so a hidden timer that merely returns
   // early still counts as a wakeup.
   let world;
-  if (builtin && process.env.REAL_TABS) {
+  const worlds = [];
+  if (process.env.REAL_TABS) {
     const extensionId = new URL(worker.url()).host;
     world = contexts.find(c => c.origin.includes(extensionId) && c.auxData?.type === "isolated")?.id;
     assert.ok(world, "Missing extension content world");
-    await cdp.send("Runtime.evaluate", {
-      contextId: world,
-      expression: `{
+    for (const context of contexts.filter(
+      c => c.auxData?.type === "isolated" && c.origin.startsWith("chrome-extension:")
+    )) {
+      const { result } = await cdp.send("Runtime.evaluate", {
+        contextId: context.id,
+        expression: "chrome.runtime.getManifest().name",
+      });
+      if (result.value?.includes("Better Lyrics")) worlds.push(context.id);
+    }
+    assert.equal(worlds.length, builtin ? 1 : 2);
+    for (const contextId of worlds) {
+      const reply = await cdp.send("Runtime.evaluate", {
+        contextId,
+        expression: `{
       const interval=window.setInterval.bind(window);
       window.polls={250:0,400:0};
+      window.counters={palettes:0,readbacks:0};
+      window.mediaWork={};
+      for(const [proto,name] of [[GPUDevice.prototype,"importExternalTexture"],[GPUCommandEncoder.prototype,"beginComputePass"],[GPUQueue.prototype,"submit"],[HTMLVideoElement.prototype,"requestVideoFrameCallback"]]){
+        const call=proto[name];
+        mediaWork[name]=0;
+        proto[name]=function(...args){mediaWork[name]++;return call.apply(this,args);};
+      }
+      const copy=GPUCommandEncoder.prototype.copyBufferToBuffer;
+      GPUCommandEncoder.prototype.copyBufferToBuffer=function(...args){
+        if(args[4]===48) counters.palettes++;
+        return copy.apply(this,args);
+      };
+      for(const [proto,name] of [[GPUBuffer.prototype,"mapAsync"],[OffscreenCanvasRenderingContext2D.prototype,"getImageData"],[CanvasRenderingContext2D.prototype,"getImageData"],[WebGL2RenderingContext.prototype,"readPixels"],[WebGLRenderingContext.prototype,"readPixels"]]){
+        const call=proto[name];
+        proto[name]=function(...args){counters.readbacks++;return call.apply(this,args);};
+      }
       window.setInterval=(fn,ms,...args)=>interval(ms===250||ms===400 ?
         (...values)=>{window.polls[ms]++;return fn(...values)}:fn,ms,...args);
     }`,
-    });
+      });
+      assert.ok(!reply.exceptionDetails);
+    }
   }
+  // Keep the player running on the default theme. This fixture has no lyric
+  // surface, so even a single queue submission would indicate unexpected work.
+  async function checkDisabled(label) {
+    const snapshot = async () => {
+      const reply = await cdp.send("Runtime.evaluate", {
+        contextId: world,
+        expression: "({...mediaWork, ...counters, ...polls})",
+        returnByValue: true,
+      });
+      assert.ok(!reply.exceptionDetails);
+      return reply.result.value;
+    };
+    const frameCount = () =>
+      page.evaluate(() => document.querySelector("video").getVideoPlaybackQuality().totalVideoFrames);
+    await page.waitForFunction(() => !document.querySelector("video").paused);
+    await page.waitForTimeout(500);
+    const before = await snapshot();
+    const start = await frameCount();
+    await page.waitForTimeout(1500);
+    const frames = (await frameCount()) - start;
+    const after = await snapshot();
+    const work = Object.fromEntries(Object.keys(before).map(key => [key, after[key] - before[key]]));
+    console.log(label, { frames, work });
+    assert.ok(frames > 10);
+    assert.deepEqual(after, before);
+    assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
+  }
+  if (builtin && world) await checkDisabled("Default theme");
   await worker.evaluate(() =>
     chrome.storage.sync.set({ isGpuBackgroundEnabled: true, isGpuBackgroundHdrEnabled: true })
   );
@@ -117,15 +174,37 @@ try {
     document.addEventListener("blyrics:video-colors-changed", () => window.updates++);
     return v.play();
   });
-  // The Shaders bridge also works with the published compiler through page CSS.
-  const customCSS = builtin
-    ? "@lyrics { line:active { color: video.primary; } }"
-    : "#player-page { color: var(--blyrics-video-primary); }";
+  // A page reference must never trigger a video read or a palette request.
+  const customCSS =
+    readFileSync(resolve("benchmarks/media/video-palette.rics"), "utf8") +
+    "\n#player-page { color: var(--blyrics-video-primary, var(--blyrics-album-primary, white)); }";
   await worker.evaluate(customCSS => chrome.storage.sync.set({ customCSS }), customCSS);
-  await page.waitForFunction(() => window.updates >= 4, null, { timeout: 7000 });
-  await page.waitForTimeout(200);
-  const stats = () =>
-    page.evaluate(() => {
+  if (builtin) {
+    await page.waitForFunction(
+      () => document.querySelector("#blyrics-gpu-background")?.style.opacity === "0.73",
+      null,
+      { timeout: 7000 }
+    );
+  }
+  await page.waitForTimeout(1400);
+  const stats = async () => ({
+    ...(
+      await Promise.all(
+        worlds.map(
+          async contextId =>
+            (
+              await cdp.send("Runtime.evaluate", { contextId, expression: "window.counters", returnByValue: true })
+            ).result.value
+        )
+      )
+    ).reduce(
+      (sum, current) => ({
+        readbacks: sum.readbacks + current.readbacks,
+        palettes: sum.palettes + current.palettes,
+      }),
+      { readbacks: 0, palettes: 0 }
+    ),
+    ...(await page.evaluate(() => {
       const v = document.querySelector("video"),
         c = document.querySelector("#blyrics-gpu-background, #better-lyrics-kawarp-player canvas");
       return {
@@ -140,24 +219,27 @@ try {
         color: document.documentElement.style.getPropertyValue("--blyrics-video-primary"),
         bl: document.documentElement.hasAttribute("data-lyrics-ytmusic"),
       };
-    });
+    })),
+  });
   const active = await stats();
   console.log("active", active, errors);
-  assert.ok(active.bl && active.visible && active.updates > 0 && active.color);
+  assert.ok(active.bl && active.visible);
   assert.deepEqual(active.buffer, [300, 150]);
-  if (builtin) {
-    assert.ok(["sdr", "hdr"].includes(active.range));
-    assert.equal(active.received, 0);
-    assert.ok(active.requests < active.updates);
-  } else if (legacy) {
-    assert.equal(active.received, 0);
-    assert.match(active.filter, /brightness/);
-  } else {
-    assert.ok(active.requests > 0);
-    assert.equal(active.received, active.requests);
+  const assertPrivate = sample => {
+    assert.equal(sample.received, 0);
+    assert.equal(sample.requests, 0);
+    assert.equal(sample.updates, 0);
+    assert.equal(sample.color, "");
+    assert.equal(sample.readbacks, 0);
+  };
+  assertPrivate(active);
+  if (world) assert.ok(active.palettes > 12);
+  if (builtin) assert.ok(["sdr", "hdr"].includes(active.range));
+  else {
     assert.equal(active.filter, "none");
+    assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
   }
-  if (world) {
+  if (builtin && world) {
     const polls = async () =>
       (await cdp.send("Runtime.evaluate", { contextId: world, expression: "window.polls", returnByValue: true })).result
         .value;
@@ -212,7 +294,7 @@ try {
     // An open but hidden PiP window has no visible consumer.
     assert.ok(await page.evaluate(() => document.documentElement.hasAttribute("blyrics-pip-open")));
     const start = await polls();
-    assert.ok(start[250] && start[400]);
+    assert.ok(start[250] && start[400] === 0);
     await page.waitForTimeout(2200);
     assert.deepEqual(await polls(), start);
     assert.equal(await lookups(), initialLookups);
@@ -222,7 +304,7 @@ try {
     const pip = await polls();
     const pipLookups = await lookups();
     assert.ok(pipLookups > initialLookups);
-    assert.ok(pip[400] > start[400] && pip[250] === start[250]);
+    assert.ok(pip[400] === 0 && pip[250] > start[250]);
     await isolated("documentPictureInPicture.window.close()");
     await page.waitForTimeout(1500);
     assert.deepEqual(await polls(), pip);
@@ -234,7 +316,7 @@ try {
     await page.waitForTimeout(1100);
     const resumed = await polls();
     assert.ok((await lookups()) > pipLookups);
-    assert.ok(resumed[250] > pip[250] && resumed[400] > pip[400]);
+    assert.ok(resumed[250] > pip[250] && resumed[400] === 0);
     console.log("visibility polls", { start, pip, resumed });
   }
   if (process.env.TRACE) {
@@ -265,34 +347,34 @@ try {
     video.currentTime = 12;
     await ready;
   });
-  await page.waitForFunction(
-    () => {
-      const video = document.querySelector("video");
-      return (
-        !video.seeking &&
-        video.readyState >= 2 &&
-        document.documentElement.style.getPropertyValue("--blyrics-video-primary")
-      );
-    },
-    null,
-    { timeout: 5000 }
-  );
+  await page.waitForTimeout(400);
   const seek = await stats();
   await page.evaluate(() => document.querySelector("#movie_player").classList.add("ad-showing"));
   await page.waitForTimeout(650);
   const ad = await stats();
   console.log("paused", stop, still, "seek", seek, "ad", ad);
-  assert.ok(stop.color && seek.color);
-  assert.equal(stop.requests, still.requests);
+  for (const sample of [stop, still, seek, ad]) assertPrivate(sample);
+  if (world) {
+    assert.equal(stop.palettes, still.palettes);
+    assert.ok(seek.palettes > still.palettes);
+  }
   assert.ok(Math.abs(seek.time - 12) < 0.1);
-  assert.equal(ad.color, "");
-  if (!legacy && !builtin) assert.equal(seek.received, still.received + 1);
   assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
   if (builtin) {
     await page.evaluate(() => document.querySelector("#movie_player").classList.remove("ad-showing"));
     await page.waitForSelector("#blyrics-gpu-background");
     await worker.evaluate(() => chrome.storage.sync.set({ isGpuBackgroundEnabled: false }));
     await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
+    if (world) {
+      const detached = await stats();
+      await page.evaluate(() => document.querySelector("video").play());
+      await page.waitForTimeout(1000);
+      const live = await stats();
+      assert.ok(live.palettes > detached.palettes + 5);
+      assert.equal(live.readbacks, 0);
+      await worker.evaluate(() => chrome.storage.sync.set({ customCSS: "" }));
+      await checkDisabled("Restored default theme");
+    }
   }
   assert.deepEqual(errors, []);
 } finally {

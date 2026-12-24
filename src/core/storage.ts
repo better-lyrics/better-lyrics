@@ -75,7 +75,13 @@ export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackT
       logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
       return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
     }
-    return { css: result.css, rules: result.rules ?? [] };
+    // A generated video fallback alone should not trigger a cover read on WebGPU.
+    const source = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "");
+    return {
+      css: result.css,
+      rules: result.rules ?? [],
+      usesAlbum: /--blyrics-album-|\balbum[.-](?:primary|secondary|dominant)\b/.test(source),
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     logError(`rics compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);

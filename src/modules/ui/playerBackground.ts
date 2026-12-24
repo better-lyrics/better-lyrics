@@ -3,7 +3,8 @@ import { PLAYER_BACKGROUND_SYNC_INTERVAL_MS } from "@constants";
 import { logCore } from "@core/logger";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
-import { getThemeArtwork, setBackgroundSample, wantsVideoColors } from "@modules/ui/mediaColors";
+import type { PlaybackTheme } from "@core/lyricsTheme/program";
+import { getThemeArtwork } from "@modules/ui/mediaColors";
 
 type Background = { setSource(source: HTMLVideoElement | HTMLImageElement | null): void; destroy(): void };
 type Acquire = (canvas: HTMLCanvasElement) => Promise<unknown>;
@@ -14,12 +15,19 @@ type Module = {
     options: {
       settings?: unknown;
       hdr: boolean;
-      onSample: typeof setBackgroundSample;
-      needsSample(): boolean;
+      render: boolean;
+      palette: boolean;
+      overrides: Record<string, number | boolean>;
       onError(error: unknown): void;
     }
   ): Promise<Background>;
 };
+
+let onTheme: ((theme: PlaybackTheme) => void) | undefined;
+
+export function applyBackgroundTheme(theme: PlaybackTheme) {
+  onTheme?.(theme);
+}
 
 const preferences = ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled"];
 export function watchPlayerBackground(rendererReady: Promise<void>) {
@@ -36,7 +44,18 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   let pending = false;
   let settings: unknown;
   let hdr = false;
-  let playing: HTMLVideoElement | null = null;
+  let enabled = false;
+  let palette = false;
+  let drawing = false;
+  let overrides: Record<string, number | boolean> = {};
+  let previousTheme = "";
+  const pip = new MutationObserver(visibility);
+  function visibleDocument() {
+    if (!document.hidden) return document;
+    if (!palette || !document.documentElement.hasAttribute("blyrics-pip-visible")) return;
+    return (window as Window & { documentPictureInPicture?: { window?: Window } }).documentPictureInPicture?.window
+      ?.document;
+  }
   function release() {
     version++;
     pending = false;
@@ -46,20 +65,19 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     canvas = undefined;
     image = undefined;
     url = undefined;
-    playing = null;
-    setBackgroundSample();
   }
   function visibility() {
     window.clearInterval(timer);
     timer = undefined;
-    if (document.hidden) {
-      if (pending) release();
+    if (!visibleDocument()) {
+      if (pending || (canvas && canvas.ownerDocument !== document)) release();
       return;
     }
     timer = window.setInterval(sync, PLAYER_BACKGROUND_SYNC_INTERVAL_MS);
     void sync();
   }
   function stop() {
+    pip.disconnect();
     document.removeEventListener("visibilitychange", visibility);
     window.clearInterval(timer);
     timer = undefined;
@@ -73,8 +91,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   function updateSource() {
     if (!backdrop) return;
     const video = isVideoModeShown(document) ? getPlayerVideo(document) : null;
-    if (playing !== video) setBackgroundSample();
-    playing = video;
+
     if (video) {
       backdrop.setSource(video);
       return;
@@ -93,20 +110,26 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     if (!image || image.complete) backdrop.setSource(image?.naturalWidth ? image : null);
   }
   async function sync() {
-    if (pending || disposed || document.hidden) return;
+    const owner = visibleDocument();
+    if (pending || disposed || !owner) return;
     const host = document.getElementById("player-page");
+    const render =
+      enabled &&
+      owner === document &&
+      !!host &&
+      !host.hidden &&
+      !!host.getClientRects().length &&
+      !document.getElementById("better-lyrics-kawarp-player");
     if (
-      !host ||
-      host.hidden ||
-      !host.getClientRects().length ||
-      document.getElementById("better-lyrics-kawarp-player") ||
+      (!render && !palette) ||
       isAdPlaying(document) ||
       document.querySelector("#movie_player.ad-showing,#movie_player.ad-interrupting")
     ) {
       if (canvas) release();
       return;
     }
-    if (canvas && canvas.parentElement !== host) release();
+    if (canvas && (drawing !== render || canvas.ownerDocument !== owner || (render && canvas.parentElement !== host)))
+      release();
     if (backdrop) {
       try {
         updateSource();
@@ -118,7 +141,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     if (!isLoaded() || !acquire || (!getThemeArtwork() && !isVideoModeShown(document))) return;
     const token = version;
     pending = true;
-    const element = document.createElement("canvas");
+    const element = owner.createElement("canvas");
     element.id = "blyrics-gpu-background";
     element.setAttribute("aria-hidden", "true");
     element.style.cssText =
@@ -129,8 +152,9 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       const result = await module.createBackground(acquire, element, {
         settings,
         hdr,
-        onSample: setBackgroundSample,
-        needsSample: wantsVideoColors,
+        render,
+        palette,
+        overrides,
         onError: error => {
           if (token === version) fail(error);
         },
@@ -142,7 +166,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       pending = false;
       backdrop = result;
       canvas = element;
-      host.prepend(canvas);
+      drawing = render;
+      if (render) host?.prepend(canvas);
       updateSource();
     } catch (error) {
       if (token === version) fail(error);
@@ -154,7 +179,9 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     retries = 0;
     try {
       const prefs = await getSyncStorage<Record<string, unknown>>(preferences);
-      if (prefs.isGpuBackgroundEnabled !== true || token !== version) return;
+      if (token !== version) return;
+      enabled = prefs.isGpuBackgroundEnabled === true;
+      if (!enabled && !palette) return;
       await rendererReady;
       const id = await getAppliedStoreThemeId();
       const key = id && "storeTheme:" + id;
@@ -163,6 +190,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       settings = theme ? theme.shaderConfig : undefined;
       hdr = prefs.isGpuBackgroundHdrEnabled === true;
       document.addEventListener("visibilitychange", visibility);
+      if (palette)
+        pip.observe(document.documentElement, { attributes: true, attributeFilter: ["blyrics-pip-visible"] });
       visibility();
     } catch (error) {
       if (token === version) fail(error);
@@ -175,10 +204,34 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     )
       void configure();
   }
+  onTheme = theme => {
+    const next: Record<string, number | boolean> = {};
+    const prefix = "blyrics-shader-";
+    for (const rule of theme.rules) {
+      for (const [key, value] of Object.entries(rule.settings)) {
+        if (!key.startsWith(prefix)) continue;
+        const name = key.slice(prefix.length);
+        if (name === "autoDimBrightArtwork" || name === "videoEnabled" || name === "mediaSceneCut")
+          next[name] = value === "true";
+        else if (Number.isFinite(Number(value))) next[name] = Number(value);
+      }
+    }
+    const video = theme.rules.some(rule =>
+      Object.values(rule.values).some(value => value.startsWith("var(--blyrics-video-"))
+    );
+    const key = JSON.stringify([video, next]);
+    if (key !== previousTheme) {
+      previousTheme = key;
+      palette = video;
+      overrides = next;
+      void configure();
+    }
+  };
   chrome.storage.onChanged.addListener(changed);
   void configure();
   return () => {
     disposed = true;
+    onTheme = undefined;
     chrome.storage.onChanged.removeListener(changed);
     stop();
   };
