@@ -49,6 +49,8 @@ import {
 } from "@modules/ui/pictureInPicture/browserController";
 import { subscribeToCustomStyles } from "@modules/ui/styleInjector";
 import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
+import { watchPlayerBackground } from "@modules/ui/playerBackground";
+import { disposeMediaColors } from "@modules/ui/mediaColors";
 import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
 import { applyLoggingSetting } from "@modules/settings/settings";
 import { logCore, logError } from "@core/logger";
@@ -119,6 +121,7 @@ async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): 
  */
 function init(): () => void {
   const rendererReady = loadLyricsRenderer();
+  const stopBackground = watchPlayerBackground(rendererReady);
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
   let disposed = false;
   let modifyStarted = false;
@@ -150,6 +153,8 @@ function init(): () => void {
     disposeKaraoke();
     disposeThemeSongObserver();
     disposeThemeTransitions();
+    stopBackground();
+    disposeMediaColors();
   };
 }
 

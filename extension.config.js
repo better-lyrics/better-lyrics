@@ -138,6 +138,9 @@ const defaultThemePath = join(projectRoot, "public/css/themes/Default.rics");
 // them byte for byte as authored, which is how the copies under public/ arrive too.
 const emitRendererStyles = {
   apply: compiler => {
+    new compiler.webpack.DefinePlugin({
+      __BL_GPU_BACKGROUND__: JSON.stringify(rendererAssets.some(([name]) => name === "wasm/background.js")),
+    }).apply(compiler);
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
       for (const [, path] of rendererAssets) compilation.fileDependencies.add(path);
       compilation.hooks.processAssets.tap(

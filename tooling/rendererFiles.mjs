@@ -5,6 +5,8 @@ import { dirname, join } from "node:path";
 // so a local build never borrows assets from the installed version.
 export function rendererFiles(wasm) {
   const files = [["wasm/renderer.wasm", wasm]];
+  const background = join(dirname(wasm), "../dist/background.js");
+  if (existsSync(background)) files.push(["wasm/background.js", background]);
   const dictionaries = join(dirname(wasm), "dictionaries");
   if (existsSync(dictionaries)) {
     files.push(["fonts/lyrics/UNICODE-LICENSE.txt", join(dictionaries, "UNICODE-LICENSE.txt")]);

@@ -58,6 +58,7 @@
         "fonts/lyrics/*.bin",
         "wasm/*.wasm",
         "wasm/braccato_gl.js",
+        "wasm/background.js",
         "*.js.map",
         "pages/standalone-editor.html",
         "pages/marketplace.html",
