@@ -131,13 +131,25 @@ The adapter reads stored flat presets, version 1 gradient settings and Shaders 2
 
 ### Reproducing the local build
 
-Build the sibling renderer containing the changeset for media paint. The baseline used beta.34. The harness compares against the installed version, now beta.35. The new controls are hidden when a build lacks the optional renderer. Publishing Braccato and updating both exact extension pins remain release steps. The temporary compiler install below makes the CLI and browser use the same local build. Run `npm ci` to restore the published compiler.
+Build the sibling renderer containing the changeset for media paint. The baseline used beta.34. The harness compares against the installed version of `@braccato/core`. The new controls are hidden when a build lacks the optional renderer. Publishing Braccato and updating both exact extension pins remain release steps. The temporary compiler install below makes the CLI and browser use the same local build. Run `npm ci` to restore the published compiler.
 
 ```sh
 (cd ../braccato && pnpm install --frozen-lockfile && BRACCATO_REQUIRE_RUST=1 pnpm build:packages)
+npm ci
 npm install --no-save --ignore-scripts --install-links ../braccato/packages/theme-compiler
+cmp node_modules/@braccato/theme-compiler/dist/lyrics_theme_bg.wasm ../braccato/packages/theme-compiler/dist/lyrics_theme_bg.wasm
 export BL_LOCAL_CORE="$(realpath ../braccato/packages/core-rs)"
+npm run theme:test
 npm run build
+```
+
+To try the build in Chrome, load `dist/chrome` as an unpacked extension in a separate profile. Enable **Display → Fullscreen → Animated player background**. Leave Shaders disabled to see the built-in background. Try this in the theme editor, then switch between Song and Video to compare the album fallback with the live palette.
+
+```css
+@lyrics {
+  line:active { color: video.primary; }
+  word { glow { enabled: true; color: video.secondary; opacity: video.brightness; } }
+}
 ```
 
 Use the fixture and environment from [How to reproduce](#how-to-reproduce), with the patched Shaders checkout from [Repeating phase 1](#repeating-phase-1).
