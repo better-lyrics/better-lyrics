@@ -354,7 +354,7 @@ const restoreOptions = (): void => {
     isAutoSwitchEnabled: false,
     isAlbumArtEnabled: true,
     isAnimatedAlbumArtEnabled: true,
-    isGpuBackgroundEnabled: false,
+    isGpuBackgroundEnabled: true,
     isGpuBackgroundHdrEnabled: false,
     isCursorAutoHideEnabled: true,
     isFullScreenDisabled: false,

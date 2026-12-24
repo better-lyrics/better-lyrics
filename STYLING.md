@@ -653,7 +653,7 @@ Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the
 
 ### GPU background and lyric color settings
 
-In the paired WebGPU build, put these blocks directly inside `@lyrics`, outside `when`. The animated background is opt-in under **Display → Background → Animated player background**. A theme can follow video colors with the background off.
+In the paired WebGPU build, put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
 
 In the [test theme](benchmarks/media/video-palette.rics), the background responds immediately while lyric colors blend over time. The lyric defaults inside `@lyrics` are `media { video { framerate: native; color-smoothing: 100ms; color-stability: 15%; scene-cut: true; } }`.
 

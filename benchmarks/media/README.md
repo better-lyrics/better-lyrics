@@ -33,7 +33,7 @@ With the default theme, the animated background off and no video bindings, Bette
 
 In [three interleaved trials per configuration](disabled.csv) using the same 4.5-second fixture, the published renderer (2.0.0-beta.36) and this build both submitted 270 command buffers for 270 lyric draws in every default-theme run. Both recorded zero video texture imports and zero media compute passes. Median render-engine times were 131.8 and 131.6 ms/s respectively. Median Chrome CPU times were 924.8 and 882.7 ms/s, with overlapping ranges. These measurements cannot rule out small costs. A positive control with live colors and background enabled recorded 128–136 media passes per run. The counter distinguishes the media pipelines from ordinary glow work.
 
-The packaged Chrome check also plays video without a lyric surface, first on the default theme and again after removing the reactive theme and disabling the background. In each 1.5-second window the player advanced 45 frames with no extension video callbacks, imports, GPU submissions, compute passes, readbacks, palette copies or background timer ticks.
+The packaged Chrome check plays video without a lyric surface. It measures the default theme with the background explicitly disabled, then repeats the check after removing the reactive theme. In each 1.5-second window the player advanced 45 frames with no extension video callbacks, imports, GPU submissions, compute passes, readbacks, palette copies or background timer ticks.
 
 ### Repeating the palette comparison
 
@@ -179,7 +179,7 @@ npm run bl -- build
 export BL_LOCAL_CORE="$(realpath ../braccato/packages/core-rs)"
 ```
 
-To try the build in Chrome, load `dist/chrome` as an unpacked extension in a separate profile. Enable **Display → Background → Animated player background**. Try the [full settings example](video-palette.rics) or this short version in the theme editor, then switch between Song and Video to compare the album fallback with the live palette.
+To try the build in Chrome, load `dist/chrome` as an unpacked extension in a separate profile. On a fresh install, **Display → Background → Animated player background** is on and HDR highlights are off. The build keeps existing preferences. Try the [full settings example](video-palette.rics) or this short version in the theme editor, then switch between Song and Video to compare the album fallback with the live palette.
 
 ```css
 @lyrics {
@@ -188,7 +188,7 @@ To try the build in Chrome, load `dist/chrome` as an unpacked extension in a sep
 }
 ```
 
-Use the fixture and environment from [How to reproduce](#how-to-reproduce) and the [packaged extensions](#testing-the-packaged-extensions).
+Use the fixture and environment from [How to reproduce](#how-to-reproduce) and the [packaged extension](#testing-the-packaged-extension).
 
 ```sh
 export HEADED=1
@@ -216,7 +216,7 @@ Three trials per case in a visible Chrome window on Intel UHD 630, with two seco
 | Art, lyrics and Phase 1 | 927.6 | 245.0 | 56.8 | 47.6 | 47.6 | — | — |
 | Art, lyrics and shared WebGPU | 842.2 | 218.2 | 63.6 | 53.0 | 39.4 | — | — |
 
-The host ran other tasks during the measurements. The first batch even reversed the relative video output rates, with 36.4 background submissions/s on Phase 1 and 42.0 on shared WebGPU. The [raw trials](phase234.csv) include both batches (`results` and `repeat`) and two separate timestamp runs (`profile` and `profrep`). The first batch recorded device counts before asynchronous lyric startup, so missing counts are left blank. The repeat measures after playback. Repeat longer paired tests on idle integrated and discrete GPUs and WebGL2 before enabling this by default.
+The host ran other tasks during the measurements. The first batch even reversed the relative video output rates, with 36.4 background submissions/s on Phase 1 and 42.0 on shared WebGPU. The [raw trials](phase234.csv) include both batches (`results` and `repeat`) and two separate timestamp runs (`profile` and `profrep`). The first batch recorded device counts before asynchronous lyric startup, so missing counts are left blank. The repeat measures after playback. Longer paired tests on idle integrated and discrete GPUs and WebGL2 would help establish how well the results transfer.
 
 - A separate repeat with timestamps recorded 109 paired GPU samples. Mean CPU time in the external-texture import call was 0.37 ms per import. Mean GPU ingestion was 0.59 ms, final output 0.54 ms and the interval from ingestion through output 1.64 ms. Import timing excludes deferred GPU work. The video pipeline allocated 655,616 bytes of offscreen textures, excluding presentation, driver allocations, buffers and the decoded video.
 - Median setup through source assignment on the repeat was 302 ms for WebGPU and 28 ms for Phase 1 on video. This includes asynchronous device acquisition for WebGPU and excludes time to first presentation. The WebGPU Wasm grew by 20,062 bytes and WebGL2 by 15,744 bytes against beta.34. The optional Chrome background asset was 17,859 bytes after minification.
@@ -225,7 +225,7 @@ The host ran other tasks during the measurements. The first batch even reversed 
 
 ## Submission and background-tab retest
 
-**Keep the two surfaces on one device and schedule them independently.** The extension uses this configuration. The batching experiment is available through the renderer's `batch: true` option.
+The trials below compare independent submissions with an early batching implementation. The paired extension now uses `batch: true` to submit the background and lyrics together when both are ready. Either can still draw independently.
 
 With batching enabled, the common WebGPU lyric pass can take a ready background command buffer on the same device. Both buffers go into one synchronous `queue.submit`, preserving the lifetime of the external video texture. Each surface can present independently when the other sleeps. The background checks queue completion every second presentation and stops scheduling work after four unconfirmed frames. The next completion wakes it. Previously it asked for completion every frame, retried on each animation callback and allowed two outstanding frames. This trades a larger possible queue for fewer round trips. A completion delay includes browser scheduling and other work on the device.
 
@@ -247,7 +247,7 @@ The final run used the same device for both surfaces. Each surface submits when 
 | Art, prior WebGPU | 775.1 | 270.3 | 49.5 | 59.8 | 51.6 | 0.0 | 111.4 | 51.6 | 0 |
 | Art, updated WebGPU | 810.8 | 294.5 | 49.6 | 59.8 | 57.8 | 0.0 | 117.6 | 29.0 | 0 |
 
-Against Phase 1, the updated WebGPU video path used **3.4% less CPU and 9.3% less render time**, delivered nearly the same frame rate and recorded zero playback drops. The nine Phase 1 drops came from one trial. This falls short of the proposed 10% threshold. Against the prior WebGPU path, the background delivered 11.4% more frames with 44.5% fewer completion requests, 1.4% less CPU and 4.9% more render time. Artwork delivered 12% more frames with 4.6% more CPU and 9% more render time. Keep this opt-in, particularly on battery.
+Against Phase 1, the updated WebGPU video path used **3.4% less CPU and 9.3% less render time**, delivered nearly the same frame rate and recorded zero playback drops. The nine Phase 1 drops came from one trial. This falls short of the proposed 10% threshold. Against the prior WebGPU path, the background delivered 11.4% more frames with 44.5% fewer completion requests, 1.4% less CPU and 4.9% more render time. Artwork delivered 12% more frames with 4.6% more CPU and 9% more render time. Turning the background off can save power, particularly on battery.
 
 A final single-run check of the independent path confirmed zero draws, submits, imports and readbacks while hidden or paused. Hidden video used 247.1 ms/s Chrome CPU, hidden artwork used 7.3 and visible paused video used 4.0. See [the video probes](#hidden-and-paused-playback) for the difference in decoder behavior. The independent and batched runs use the same visibility handling.
 

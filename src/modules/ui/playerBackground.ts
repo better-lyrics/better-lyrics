@@ -194,7 +194,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     try {
       const prefs = await getSyncStorage<Record<string, unknown>>(preferences);
       if (token !== version) return;
-      enabled = prefs.isGpuBackgroundEnabled === true;
+      enabled = prefs.isGpuBackgroundEnabled !== false;
       if (!enabled && !palette) return;
       await rendererReady;
       if (disposed || token !== version) return;

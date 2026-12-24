@@ -90,7 +90,11 @@ try {
   }
   await page.goto("https://music.youtube.com/");
   await page.bringToFront();
-  assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
+  // A fresh install draws an opaque SDR background. An explicit opt-out
+  // must still tear down all background work, even with video playing.
+  await page.waitForSelector('#blyrics-gpu-background[data-opaque][data-range="sdr"]', { timeout: 12000 });
+  await worker.evaluate(() => chrome.storage.sync.set({ isGpuBackgroundEnabled: false }));
+  await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
   // Inspect the actual content world so a hidden timer that merely returns
   // early still counts as a wakeup.
   let world;
@@ -153,13 +157,14 @@ try {
     assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
   }
   const coverContent = () => page.locator("#player-page").evaluate(host => getComputedStyle(host, "::before").content);
-  if (world) await checkDisabled("Default theme");
+  if (world) await checkDisabled("Default theme with background disabled");
   await page.waitForFunction(
     () => getComputedStyle(document.getElementById("player-page"), "::before").content === '""'
   );
-  await worker.evaluate(() =>
-    chrome.storage.sync.set({ isGpuBackgroundEnabled: true, isGpuBackgroundHdrEnabled: true })
-  );
+  await worker.evaluate(async () => {
+    await chrome.storage.sync.set({ isGpuBackgroundHdrEnabled: true });
+    await chrome.storage.sync.remove("isGpuBackgroundEnabled");
+  });
   await page.waitForSelector("#blyrics-gpu-background", { timeout: 12000 });
   await page.waitForFunction(() => document.querySelector("#blyrics-gpu-background")?.style.opacity === "1");
   assert.equal(await coverContent(), "none");
