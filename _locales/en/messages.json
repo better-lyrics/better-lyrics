@@ -4049,6 +4049,14 @@
     "message": "Sweep color",
     "description": "Value type for edge-color in Rics editor help. Keep code identifiers unchanged."
   },
+  "options_editor_docs_property_edge_trail_half_life": {
+    "message": "Halve the remaining edge tint at this interval after the sweep passes each point. Defaults to 200ms.",
+    "description": "Explanation for edge-trail-half-life in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_edge_trail_half_life_type": {
+    "message": "Positive time · ms or s",
+    "description": "Value type for edge-trail-half-life in Rics editor help. Keep code identifiers unchanged."
+  },
   "options_editor_docs_property_expression_strength": {
     "message": "Scale automatic responses to lyric-author cues.",
     "description": "Explanation for expression-strength in Rics editor help. Keep code identifiers unchanged."

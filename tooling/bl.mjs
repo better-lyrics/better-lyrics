@@ -28,6 +28,18 @@ const rustInputs = paths(local, [
   "../theme-compiler/values/src",
   "../theme-compiler/values/Cargo.toml",
 ]);
+const compiler = join(repo, "packages/theme-compiler");
+const compilerInputs = paths(compiler, [
+  "src",
+  "values/src",
+  "values/Cargo.toml",
+  "Cargo.toml",
+  "Cargo.lock",
+  "run.mjs",
+  "examples",
+  "smoke.test.js",
+  "../../scripts/rust.mjs",
+]);
 const sharedInputs = [
   join(local, "scripts/shared.mjs"),
   ...paths(repo, [
@@ -65,6 +77,13 @@ function dependencies(published) {
 }
 
 function renderer() {
+  prepare(
+    "theme-compiler",
+    compilerInputs,
+    [join(compiler, "dist")],
+    () => run(compiler, process.execPath, ["run.mjs", "build"], requireRust),
+    true
+  );
   prepare("renderer-shared", sharedInputs, [join(local, "dist"), join(repo, "packages/core/dist")], () => {
     setup(repo, "pnpm exec turbo build --filter=@braccato/core-dom...", requireRust);
     run(local, process.execPath, ["scripts/shared.mjs"]);
@@ -92,7 +111,7 @@ function build(published) {
   run(root, process.execPath, ["--import", "tsx", "tooling/generate-locales.ts"]);
   const expected = {
     "css/themes/Default.rics": hash(join(root, "public/css/themes/Default.rics")),
-    "wasm/theme.wasm": hash(join(installed, "../theme-compiler/dist/lyrics_theme_bg.wasm")),
+    "wasm/theme.wasm": hash(join(core, "../theme-compiler/dist/lyrics_theme_bg.wasm")),
   };
   for (const [file, source] of rendererFiles(join(core, "pkg/braccato_core_rs_bg.wasm"))) {
     // Rspack minifies the fallback loader. Hash its emitted JavaScript below.
@@ -255,7 +274,8 @@ Set BRACCATO_DIR for a non-sibling checkout or CHROME_PATH for Chromium.`);
     "extension.config.js",
     "tooling/compile-theme.ts",
   ]);
-  if (!published) inputs.push(...rustInputs, ...sharedInputs, join(local, "js"), join(local, "package.json"));
+  if (!published)
+    inputs.push(...rustInputs, ...compilerInputs, ...sharedInputs, join(local, "js"), join(local, "package.json"));
   const watchers = [];
   const stop = async () => {
     if (stopped) return;
