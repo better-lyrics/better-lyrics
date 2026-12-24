@@ -1,12 +1,10 @@
-// Smoke test the packaged extensions in separate isolated worlds on a local fixture.
+// Smoke test the packaged extension on a local fixture.
 import { chromium } from "playwright-core";
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 const clip = readFileSync(process.env.CLIP);
-const builtin = !!process.env.BUILTIN;
-const shaders = builtin ? null : resolve(process.env.SHADERS, "build/chrome-mv3-prod");
-const ext = builtin ? resolve("dist/chrome") : [resolve("dist/chrome"), shaders].join(",");
+const ext = resolve("dist/chrome");
 
 const b = await chromium.launchPersistentContext("", {
   executablePath: process.env.CHROME_PATH,
@@ -43,11 +41,17 @@ try {
   page.on("pageerror", e => errors.push(e.message.slice(0, 95)));
   const fixture =
     '<!doctype html><style>html,body{margin:0;background:black}#player-page{display:block;position:relative;width:1040px;height:584px;margin:64px 0 0 240px}video{width:640px;height:360px}</style><ytmusic-app><ytmusic-player-page id="player-page" video-mode><div id="movie_player"><video playsinline autoplay muted loop src="/clip.mp4"></video></div></ytmusic-player-page><ytmusic-player-bar></ytmusic-player-bar></ytmusic-app>';
+  const artworkCalls = [];
+  const coverUrl = "https://mvod.itunes.apple.com/cover.mp4";
   await b.route("**/*", route => {
     const url = route.request().url();
     if (url.startsWith("chrome-extension:")) return route.continue();
     if (url === "https://music.youtube.com/") return route.fulfill({ contentType: "text/html", body: fixture });
-    if (url !== "https://music.youtube.com/clip.mp4") return route.abort();
+    if (url.startsWith("https://artwork.boidu.dev/")) {
+      artworkCalls.push(new URL(url).searchParams.get("s"));
+      return route.fulfill({ headers: { "access-control-allow-origin": "*" }, json: { videoUrl: coverUrl } });
+    }
+    if (url !== "https://music.youtube.com/clip.mp4" && url !== coverUrl) return route.abort();
     const start = Number(
       route
         .request()
@@ -57,13 +61,17 @@ try {
     return route.fulfill({
       status: 206,
       contentType: "video/mp4",
-      headers: { "accept-ranges": "bytes", "content-range": `bytes ${start}-${clip.length - 1}/${clip.length}` },
+      headers: {
+        "access-control-allow-origin": "*",
+        "accept-ranges": "bytes",
+        "content-range": `bytes ${start}-${clip.length - 1}/${clip.length}`,
+      },
       body: clip.subarray(start),
     });
   });
   const worker = b.serviceWorkers()[0] || (await b.waitForEvent("serviceworker", { timeout: 10000 }));
   assert.match(await worker.evaluate(() => chrome.runtime.getManifest().name), /Better Lyrics/);
-  if (builtin && process.env.REAL_TABS) {
+  if (process.env.REAL_TABS) {
     await page.addInitScript(() => {
       const interval = window.setInterval.bind(window);
       window.lookupPolls = 0;
@@ -86,25 +94,13 @@ try {
   // Inspect the actual content world so a hidden timer that merely returns
   // early still counts as a wakeup.
   let world;
-  const worlds = [];
   if (process.env.REAL_TABS) {
     const extensionId = new URL(worker.url()).host;
     world = contexts.find(c => c.origin.includes(extensionId) && c.auxData?.type === "isolated")?.id;
     assert.ok(world, "Missing extension content world");
-    for (const context of contexts.filter(
-      c => c.auxData?.type === "isolated" && c.origin.startsWith("chrome-extension:")
-    )) {
-      const { result } = await cdp.send("Runtime.evaluate", {
-        contextId: context.id,
-        expression: "chrome.runtime.getManifest().name",
-      });
-      if (result.value?.includes("Better Lyrics")) worlds.push(context.id);
-    }
-    assert.equal(worlds.length, builtin ? 1 : 2);
-    for (const contextId of worlds) {
-      const reply = await cdp.send("Runtime.evaluate", {
-        contextId,
-        expression: `{
+    const reply = await cdp.send("Runtime.evaluate", {
+      contextId: world,
+      expression: `{
       const interval=window.setInterval.bind(window);
       window.polls={250:0,400:0};
       window.counters={palettes:0,readbacks:0};
@@ -126,9 +122,8 @@ try {
       window.setInterval=(fn,ms,...args)=>interval(ms===250||ms===400 ?
         (...values)=>{window.polls[ms]++;return fn(...values)}:fn,ms,...args);
     }`,
-      });
-      assert.ok(!reply.exceptionDetails);
-    }
+    });
+    assert.ok(!reply.exceptionDetails);
   }
   // Keep the player running on the default theme. This fixture has no lyric
   // surface, so even a single queue submission would indicate unexpected work.
@@ -157,13 +152,27 @@ try {
     assert.deepEqual(after, before);
     assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
   }
-  if (builtin && world) await checkDisabled("Default theme");
+  const coverContent = () => page.locator("#player-page").evaluate(host => getComputedStyle(host, "::before").content);
+  if (world) await checkDisabled("Default theme");
+  await page.waitForFunction(
+    () => getComputedStyle(document.getElementById("player-page"), "::before").content === '""'
+  );
   await worker.evaluate(() =>
     chrome.storage.sync.set({ isGpuBackgroundEnabled: true, isGpuBackgroundHdrEnabled: true })
   );
-  await page.waitForSelector(builtin ? "#blyrics-gpu-background" : "#better-lyrics-kawarp-player canvas", {
-    timeout: 12000,
+  await page.waitForSelector("#blyrics-gpu-background", { timeout: 12000 });
+  await page.waitForFunction(() => document.querySelector("#blyrics-gpu-background")?.style.opacity === "1");
+  assert.equal(await coverContent(), "none");
+  // A second background must suspend drawing until its canvas is gone.
+  await page.evaluate(() => {
+    const other = document.createElement("div");
+    other.id = "better-lyrics-kawarp-player";
+    document.body.append(other);
   });
+  await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
+  assert.equal(await coverContent(), '""');
+  await page.evaluate(() => document.getElementById("better-lyrics-kawarp-player").remove());
+  await page.waitForSelector("#blyrics-gpu-background");
   await page.evaluate(() => {
     window.received = 0;
     window.updates = 0;
@@ -179,40 +188,29 @@ try {
     readFileSync(resolve("benchmarks/media/video-palette.rics"), "utf8") +
     "\n#player-page { color: var(--blyrics-video-primary, var(--blyrics-album-primary, white)); }";
   await worker.evaluate(customCSS => chrome.storage.sync.set({ customCSS }), customCSS);
-  if (builtin) {
-    await page.waitForFunction(
-      () => document.querySelector("#blyrics-gpu-background")?.style.opacity === "0.73",
-      null,
-      { timeout: 7000 }
-    );
-  }
+  await page.waitForFunction(() => document.querySelector("#blyrics-gpu-background")?.style.opacity === "0.73", null, {
+    timeout: 7000,
+  });
+  assert.equal(await coverContent(), '""');
   await page.waitForTimeout(1400);
   const stats = async () => ({
-    ...(
-      await Promise.all(
-        worlds.map(
-          async contextId =>
-            (
-              await cdp.send("Runtime.evaluate", { contextId, expression: "window.counters", returnByValue: true })
-            ).result.value
-        )
-      )
-    ).reduce(
-      (sum, current) => ({
-        readbacks: sum.readbacks + current.readbacks,
-        palettes: sum.palettes + current.palettes,
-      }),
-      { readbacks: 0, palettes: 0 }
-    ),
+    ...(world
+      ? (
+          await cdp.send("Runtime.evaluate", {
+            contextId: world,
+            expression: "({...window.counters, submits:window.mediaWork.submit})",
+            returnByValue: true,
+          })
+        ).result.value
+      : { readbacks: 0, palettes: 0, submits: 0 }),
     ...(await page.evaluate(() => {
       const v = document.querySelector("video"),
-        c = document.querySelector("#blyrics-gpu-background, #better-lyrics-kawarp-player canvas");
+        c = document.querySelector("#blyrics-gpu-background");
       return {
         visible: !document.hidden,
         time: v.currentTime,
         buffer: [c?.width, c?.height],
         range: c?.dataset.range,
-        filter: c && getComputedStyle(c.parentNode).filter,
         requests,
         received,
         updates,
@@ -234,12 +232,8 @@ try {
   };
   assertPrivate(active);
   if (world) assert.ok(active.palettes > 12);
-  if (builtin) assert.ok(["sdr", "hdr"].includes(active.range));
-  else {
-    assert.equal(active.filter, "none");
-    assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
-  }
-  if (builtin && world) {
+  assert.ok(["sdr", "hdr"].includes(active.range));
+  if (world) {
     const polls = async () =>
       (await cdp.send("Runtime.evaluate", { contextId: world, expression: "window.polls", returnByValue: true })).result
         .value;
@@ -323,13 +317,7 @@ try {
     const events = [];
     cdp.on("Tracing.dataCollected", d => events.push(...d.value));
     await cdp.send("Tracing.start", { categories: "cc,viz,gpu,blink,devtools.timeline" });
-    await page.waitForTimeout(1200);
-    const style = await page.addStyleTag({
-      content: "#better-lyrics-kawarp-player{filter:none!important;transition:none!important}",
-    });
-    await page.waitForTimeout(1200);
-    await style.evaluate(s => s.remove());
-    await page.waitForTimeout(900);
+    await page.waitForTimeout(3300);
     const complete = new Promise(r => cdp.once("Tracing.tracingComplete", r));
     await cdp.send("Tracing.end");
     await complete;
@@ -349,6 +337,11 @@ try {
   });
   await page.waitForTimeout(400);
   const seek = await stats();
+  if (world) {
+    assert.equal(stop.submits, still.submits, "paused playback keeps submitting work");
+    await page.waitForTimeout(350);
+    assert.equal((await stats()).submits, seek.submits, "paused seek kept rendering");
+  }
   await page.evaluate(() => document.querySelector("#movie_player").classList.add("ad-showing"));
   await page.waitForTimeout(650);
   const ad = await stats();
@@ -360,21 +353,64 @@ try {
   }
   assert.ok(Math.abs(seek.time - 12) < 0.1);
   assert.equal(await page.locator("#blyrics-gpu-background").count(), 0);
-  if (builtin) {
-    await page.evaluate(() => document.querySelector("#movie_player").classList.remove("ad-showing"));
-    await page.waitForSelector("#blyrics-gpu-background");
-    await worker.evaluate(() => chrome.storage.sync.set({ isGpuBackgroundEnabled: false }));
-    await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
-    if (world) {
-      const detached = await stats();
-      await page.evaluate(() => document.querySelector("video").play());
-      await page.waitForTimeout(1000);
-      const live = await stats();
-      assert.ok(live.palettes > detached.palettes + 5);
-      assert.equal(live.readbacks, 0);
-      await worker.evaluate(() => chrome.storage.sync.set({ customCSS: "" }));
-      await checkDisabled("Restored default theme");
-    }
+  await page.evaluate(() => document.querySelector("#movie_player").classList.remove("ad-showing"));
+  await page.waitForSelector("#blyrics-gpu-background");
+  await worker.evaluate(() => chrome.storage.sync.set({ isGpuBackgroundEnabled: false }));
+  await page.waitForSelector("#blyrics-gpu-background", { state: "detached" });
+  if (world) {
+    const detached = await stats();
+    await page.evaluate(() => document.querySelector("video").play());
+    await page.waitForTimeout(1000);
+    const live = await stats();
+    assert.ok(live.palettes > detached.palettes + 5);
+    assert.equal(live.readbacks, 0);
+    await worker.evaluate(() => chrome.storage.sync.set({ customCSS: "" }));
+    await checkDisabled("Restored default theme");
+
+    // Song metadata may precede the thumbnail, which the player can replace
+    // without changing tracks. Reuse the cached lookup across both mounts.
+    assert.deepEqual(artworkCalls, []);
+    await page.evaluate(() => {
+      const host = document.getElementById("player-page");
+      host.removeAttribute("video-mode");
+      host.insertAdjacentHTML("beforeend", '<div id="art-wrapper"></div>');
+      const detail = {
+        videoId: "fixtureCover",
+        song: "Cover",
+        artist: "Sample",
+        duration: "225",
+        currentTime: 1,
+        browserTime: Date.now(),
+        playing: true,
+        isPlaying: true,
+        contentRect: { width: 512, height: 512 },
+      };
+      document.dispatchEvent(new CustomEvent("blyrics-send-player-time", { detail }));
+    });
+    await page.waitForTimeout(500);
+    assert.deepEqual(artworkCalls, []);
+    await page.evaluate(() => {
+      document.getElementById("art-wrapper").innerHTML = '<div id="thumbnail" style="width:200px;height:200px"></div>';
+    });
+    const playingCover = () =>
+      page.waitForFunction(
+        () => {
+          const cover = document.querySelector("#thumbnail #blyrics-animated-art");
+          return cover?.muted && cover.loop && !cover.paused && cover.currentTime > 0;
+        },
+        null,
+        { timeout: 7000 }
+      );
+    await playingCover();
+    await page.evaluate(() => {
+      const thumbnail = document.getElementById("thumbnail");
+      thumbnail.replaceWith(thumbnail.cloneNode(false));
+    });
+    await playingCover();
+    assert.deepEqual(artworkCalls, ["Cover"]);
+    await worker.evaluate(() => chrome.storage.sync.set({ isAnimatedAlbumArtEnabled: false }));
+    await page.waitForSelector("#blyrics-animated-art", { state: "detached" });
+    assert.equal(await page.locator("#movie_player video").getAttribute("src"), "/clip.mp4");
   }
   assert.deepEqual(errors, []);
 } finally {

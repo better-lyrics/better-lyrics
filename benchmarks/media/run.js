@@ -171,7 +171,10 @@ async function albumTrial() {
 }
 async function trial(name, run) {
   if (name.includes("before") && !previous) throw Error("Set PREVIOUS_CORE to the reference snapshot");
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+    deviceScaleFactor: name.includes("dpr2") ? 2 : 1,
+  });
   const page = await context.newPage();
   const hidden = name.includes("hidden");
   const paused = name.includes("paused");
@@ -213,6 +216,11 @@ async function trial(name, run) {
         background = q("#back"),
         art = q("#art");
       const core = name.includes("next") ? nextCore : bench;
+      if (name.includes("hdr")) {
+        const media = window.matchMedia.bind(window);
+        const high = Object.assign(new EventTarget(), { matches: true });
+        window.matchMedia = query => (query === "(dynamic-range: high)" ? high : media(query));
+      }
       window.devices = 0;
       const request = GPUAdapter.prototype.requestDevice;
       GPUAdapter.prototype.requestDevice = function (...args) {
@@ -260,6 +268,9 @@ async function trial(name, run) {
         mediaPasses: 0,
         videoImports: 0,
         joined: 0,
+        lyricPixels: 0,
+        lyricStrips: 0,
+        lyricBaseFrames: 0,
       };
       const state = (window.work = {
         counts,
@@ -312,9 +323,20 @@ async function trial(name, run) {
             ms,
             ...args
           );
+        const acquire = GPUCanvasContext.prototype.getCurrentTexture;
+        GPUCanvasContext.prototype.getCurrentTexture = function () {
+          const texture = acquire.call(this);
+          if (state.measuring && this.canvas !== background) {
+            counts.lyricPixels += texture.width * texture.height;
+            if (this.canvas.previousElementSibling?.classList.contains("brs-canvas")) counts.lyricStrips++;
+            else counts.lyricBaseFrames++;
+          }
+          return texture;
+        };
         const queue = GPUQueue.prototype;
         const { submit, writeBuffer, onSubmittedWorkDone } = queue;
         const split = name.includes("split");
+        state.split = split;
         queue.submit = function (buffers) {
           const start = performance.now();
           if (split && buffers.length > 1) for (const cmd of buffers) submit.call(this, [cmd]);
@@ -416,18 +438,39 @@ async function trial(name, run) {
         const { css, rules } = bench.defaultTheme;
         view.setTheme(css, {
           rules,
-          values: name.includes("live")
+          values: name.includes("kit")
             ? {
-                "--blyrics-lyric-active-color": "var(--blyrics-video-primary, white)",
-                "--blyrics-glow-color": "var(--blyrics-video-secondary, white)",
+                "--blyrics-animate-highlight-glow": "1",
+                "--blyrics-edge-color":
+                  "oklch(from var(--blyrics-video-primary, var(--blyrics-album-primary, white)) 1.15 .1 h)",
+                "--blyrics-edge-trail-half-life": "250ms",
+                "--blyrics-glow-color":
+                  "oklch(from var(--blyrics-video-secondary, var(--blyrics-album-secondary, white)) .85 clamp(.12, c, .24) h)",
+                "--blyrics-highlight-glow-opacity": "var(--blyrics-video-brightness, 1)",
+                "--blyrics-lyric-active-color":
+                  "oklch(from var(--blyrics-video-primary, var(--blyrics-album-primary, white)) max(l, .8) c h)",
+                "--blyrics-word-active-color":
+                  "color(from var(--blyrics-video-primary, var(--blyrics-album-primary, white)) srgb-linear calc(r * 1.5) calc(g * 1.5) calc(b * 1.5))",
               }
-            : {},
+            : name.includes("relative")
+              ? {
+                  "--blyrics-lyric-active-color":
+                    "color(from var(--blyrics-video-primary, white) srgb-linear calc(r * 2) calc(g * 2) calc(b * 2))",
+                  "--blyrics-glow-color": "oklch(from var(--blyrics-video-secondary, white) .85 c h)",
+                }
+              : name.includes("live")
+                ? {
+                    "--blyrics-lyric-active-color": "var(--blyrics-video-primary, white)",
+                    "--blyrics-glow-color": "var(--blyrics-video-secondary, white)",
+                  }
+                : {},
           sync: "richsync",
           playing: true,
           host: { mode: "scroll", root: 10, fullscreen: false, stage_scale: 1, stylized: true },
         });
         const lines = Array.from({ length: 100 }, (_, i) => {
-          const startTimeMs = i * 2000;
+          // Two-second lines at this spacing have up to three simultaneous sweeps.
+          const startTimeMs = i * (name.includes("overlap") ? 800 : 2000);
           const parts = ["Sample ", "row ", String(i + 1) + " ", "with ", "timed ", "words"].map((words, j) => ({
             words,
             startTimeMs: startTimeMs + 320 * j,
@@ -472,13 +515,30 @@ async function trial(name, run) {
       if (name.includes("gpuBack")) {
         const start = performance.now();
         if (!core.isLoaded()) core.loadSync(bytes(wasm));
-        const gpu = (state.gpu = await core.createBackground(core.load.acquireBackground, background, {
+        const acquire = core.load.acquireBackground;
+        // Withhold the lyric encoder in the split control to get two buffers
+        // even when a still cover could share the lyric command buffer.
+        const surface =
+          name.includes("split") && acquire.joinPresentation
+            ? Object.assign(canvas => acquire(canvas), {
+                joinPresentation: (device, prepare) => acquire.joinPresentation(device, () => prepare()),
+              })
+            : acquire;
+        const gpu = (state.gpu = await core.createBackground(surface, background, {
           batch: name.includes("batch") || name.includes("split"),
           profile: name.includes("profile"),
           fullMap: name.includes("fullMap"),
           render: !name.includes("onlyInk"),
           hdr: true,
           settings: {
+            ...(name.includes("kit") && {
+              backgroundBrightness: 0.55,
+              videoColorResponse: 0,
+              videoBrightnessInterval: 0,
+              videoBrightnessTransition: 0,
+              kawarpOpacity: 1,
+            }),
+            backgroundFrameRate: Number(name.match(/\+bg(\d+)/)?.[1] ?? 0),
             videoFrameRate: name.includes("cap15") ? 15 : 0,
             mediaFrameRate: name.includes("media10") ? 10 : 0,
             videoBrightnessSampleSize: name.includes("grid16") ? 16 : undefined,
@@ -619,10 +679,13 @@ async function trial(name, run) {
       dropped: after.droppedVideoFrames - baseline.droppedVideoFrames,
       drawn: stats ? stats.drawnFrames - before : undefined,
       backend: r?.backend,
+      hdr: stats?.hdr,
+      range: document.querySelector("#back")?.dataset.range,
       imports: s.gpu ? delta("imports") : s.imports,
       reads: s.reads,
-      backgroundFrames: s.gpu ? delta("frames") : s.outputs,
+      backgroundFrames: s.gpu ? delta("presentations" in initial ? "presentations" : "frames") : s.outputs,
       ...(s.gpu && {
+        joined: initial.joined === undefined || s.split ? s.counts.joined : delta("joined"),
         throttled: delta("throttled"),
         importMs: delta("importMs"),
         ingestMs: delta("ingestMs"),
@@ -702,6 +765,9 @@ async function trial(name, run) {
     unexpectedPlayback ||
     (name.includes("measure") && !/gpuBack|warp|probe/.test(name) && (sample.videoImports || sample.mediaPasses)) ||
     (name.includes("measure") && sample.fromMap !== undefined && sample.mediaPasses !== sample.samples) ||
+    (name.includes("hdr") &&
+      ((sample.backend && !sample.hdr) ||
+        (name.includes("gpuBack") && !name.includes("onlyInk") && sample.range !== "hdr"))) ||
     sample.hidden !== hidden ||
     start.pid !== end.pid ||
     end.render < start.render ||
@@ -710,7 +776,7 @@ async function trial(name, run) {
     (idle
       ? unexpectedWork
       : (name.includes("gpuBack") &&
-          (!sample.backgroundFrames ||
+          ((!name.includes("onlyInk") && !sample.backgroundFrames) ||
             (name.includes("measure") && name.includes("lyrics") && name.includes("batch") && !sample.joined) ||
             sample.devices !== 1 ||
             (name.includes("video") && (!sample.imports || !sample.samples)))) ||

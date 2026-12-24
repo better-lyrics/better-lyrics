@@ -64,7 +64,7 @@ try {
     window.core = await import("/core.js");
     await core.default({ module_or_path: "/core.wasm" });
     window.font = new Uint8Array(await (await fetch("/font")).arrayBuffer());
-    window.initView = async (gl, stage) => {
+    window.initView = async (gl, stage, relative = false) => {
       const api = gl ? await import("/gl.js") : core;
       if (gl) await api.default({ module_or_path: "/gl.wasm" });
       const r = (window.r = new api.Renderer(mount));
@@ -82,10 +82,21 @@ try {
           "--blyrics-glow-color": "var(--blyrics-video-secondary, white)",
           "--blyrics-highlight-glow-opacity": "var(--blyrics-video-brightness, 1)",
           "--blyrics-animate-highlight-glow": "1",
+          ...(relative && {
+            "--blyrics-lyric-active-color":
+              "color(from var(--blyrics-video-primary, var(--blyrics-album-primary, white)) srgb-linear b g calc(r * 1.5))",
+            "--blyrics-lyric-inactive-color":
+              "color(from var(--blyrics-video-primary, var(--blyrics-album-primary, white)) srgb b g r)",
+            "--blyrics-word-active-color":
+              "color(from var(--blyrics-video-primary, var(--blyrics-album-primary, white)) srgb-linear b g calc(r * 1.5))",
+            "--blyrics-edge-color": "oklch(from var(--blyrics-video-primary, white) l c h / 0)",
+            "--blyrics-glow-color": "oklch(from var(--blyrics-video-secondary, white) max(l, .8) c h / .1)",
+            "--blyrics-long-glow-color": "oklab(from var(--blyrics-video-secondary, white) l a b / .1)",
+          }),
         },
       });
       r.setLyrics(
-        Array.from({ length: 30 }, (_, i) => ({
+        Array.from({ length: relative ? 1 : 30 }, (_, i) => ({
           startTimeMs: i * 10000,
           durationMs: 10000,
           words: "Sustained word",
@@ -94,9 +105,14 @@ try {
         {}
       );
       r.setScrollElement(mount);
-      r.setTime(stage ? 5 : 65, false);
+      r.setTime(stage || relative ? 5 : 65, false);
     };
     const { createBackground, backgroundSettings } = await import("/background.js");
+    for (const video of [false, true]) {
+      const defaults = backgroundSettings(undefined, video);
+      if (defaults.opacity !== 1 || defaults.brightness !== 0.5)
+        throw Error("Expected fully opaque background at half brightness");
+    }
     const preset = backgroundSettings(
       { version: "2.0", settings: { videoBlurPasses: 90, videoWarpIntensity: 0.5, videoOpacity: "hidden" } },
       true
@@ -120,6 +136,7 @@ try {
         videoBrightnessTransition: 0,
         videoBrightnessInterval: 0,
         videoBrightnessSampleSize: 64,
+        backgroundFrameRate: 30,
         mediaFrameRate: 15,
         mediaColorResponse: 42,
         mediaColorStability: 0,
@@ -127,6 +144,7 @@ try {
       }
     );
     if (
+      controls.drawRate !== 30 ||
       controls.rate ||
       controls.response ||
       controls.dimMs ||
@@ -162,7 +180,7 @@ try {
     const acquire = Object.assign(canvas => core.acquireBackground(canvas), { joinPresentation });
     const start = createBackground(acquire, right, {
       batch: true,
-      settings: { kawarpOpacity: 1, kawarpAnimationSpeed: 0, autoDimBrightArtwork: false },
+      settings: { backgroundBrightness: 1, kawarpAnimationSpeed: 0, autoDimBrightArtwork: false },
       hdr: true,
       onError: e => (window.backgroundError = String(e)),
     });
@@ -218,11 +236,14 @@ try {
     const ctx = canvas.getContext("webgpu");
     const config = ctx.getConfiguration();
     const sdr = lease.configure(false);
+    const sdrAlpha = ctx.getConfiguration().alphaMode;
     ctx.unconfigure();
     lease.free();
     return {
       extended,
       format: config.format,
+      alpha: config.alphaMode,
+      sdrAlpha,
       colorSpace: config.colorSpace,
       mapping: config.toneMapping?.mode,
       sdr,
@@ -232,6 +253,8 @@ try {
   });
   console.log("Canvas negotiation", range);
   assert.equal(range.sdr, false);
+  assert.equal(range.alpha, "opaque");
+  assert.equal(range.sdrAlpha, "opaque");
   if (!range.display) assert.equal(range.background, "sdr");
   if (range.extended)
     assert.deepEqual([range.format, range.colorSpace, range.mapping], ["rgba16float", "srgb", "extended"]);
@@ -244,10 +267,15 @@ try {
       ctx.fillStyle = "#808080";
       ctx.fillRect(0, 0, source.width, source.height);
       const values = [];
-      for (const [hdr, dim] of [
+      for (const [hdr, dim, brightness] of [
+        [false, false, 1],
+        [true, false, 1],
+        [false, true, 1],
         [false, false],
         [true, false],
-        [false, true],
+        [false, false, 0.25],
+        [true, false, 0.25],
+        [true, false, 0],
       ]) {
         if (dim) {
           ctx.fillStyle = "#fff";
@@ -261,6 +289,7 @@ try {
           settings: {
             kawarpAnimationSpeed: 0,
             kawarpDithering: 0,
+            backgroundBrightness: brightness,
             autoDimBrightArtwork: dim,
             autoDimStrength: 0.5,
             videoBrightnessTransition: 0,
@@ -280,8 +309,8 @@ try {
       return values;
     });
     console.log("Mid-gray in SDR and HDR, dimmed white", gray);
-    assert.ok(Math.abs(gray.pop() - 153) <= 2);
-    assert.ok(gray.every(value => Math.abs(value - 128) <= 2));
+    const expected = [128, 128, 153, 188, 188, 137, 137, 0];
+    assert.ok(gray.every((value, i) => Math.abs(value - expected[i]) <= 2));
   }
   const paint = async () => {
     await page.waitForFunction(() => r.stats().quads);
@@ -342,7 +371,7 @@ try {
     assert.ok(Math.max(red, blue) > 100);
     return red > blue ? "R" : "B";
   }
-  async function sequence(overrides, frames, render = true) {
+  async function sequence(overrides, frames, render = true, checkRange = false) {
     await page.evaluate(
       async ({ overrides, render }) => {
         const source = document.createElement("canvas");
@@ -391,6 +420,55 @@ try {
       const count = await page.evaluate(frame => nextSwatch(frame), frame);
       await page.waitForFunction(count => testMetrics.palettes > count, count, { timeout: 4000 });
       winners.push(await renderedAccent());
+    }
+    if (checkRange && range.extended) {
+      // Read only the test glyph surface before SDR compositing. A solid red
+      // fixture lets us compare encoded, linear and perceptual transforms.
+      const peaks = await page.evaluate(async () => {
+        const capture = async channel => {
+          r.setTime(7.5, false);
+          r.snapshot();
+          const texture = outputCanvas.getCurrentTexture();
+          const { device } = outputCanvas.getConfiguration();
+          const { width, height } = texture;
+          const bytesPerRow = Math.ceil(width / 32) * 256;
+          const buffer = device.createBuffer({
+            size: bytesPerRow * height,
+            usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ,
+          });
+          const encoder = device.createCommandEncoder();
+          encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow }, [width, height]);
+          device.queue.submit([encoder.finish()]);
+          await buffer.mapAsync(GPUMapMode.READ);
+          const pixels = new Float16Array(buffer.getMappedRange());
+          let peak = 0;
+          for (let i = channel; i < pixels.length; i += 4) peak = Math.max(peak, pixels[i]);
+          buffer.unmap();
+          buffer.destroy();
+          return peak;
+        };
+        const result = [await capture(2)];
+        const base = "var(--blyrics-video-primary, black)";
+        // Scaling OKLab coordinates by the cube root of 1.5 scales
+        // linear RGB by 1.5. OKLCH retains the original hue.
+        for (const color of [
+          `color(from ${base} srgb calc(r * 1.194) g b)`,
+          `oklab(from ${base} calc(l * 1.144714) calc(a * 1.144714) calc(b * 1.144714))`,
+          `oklch(from ${base} calc(l * 1.144714) calc(c * 1.144714) h)`,
+        ]) {
+          r.setProgram("", {
+            rules: [],
+            playing: false,
+            sync: "richsync",
+            host: { mode: "scroll", root: 16, fullscreen: false, stylized: true },
+            values: { "--blyrics-word-active-color": color, "--blyrics-animate-highlight-glow": "0" },
+          });
+          result.push(await capture(0));
+        }
+        return result;
+      });
+      console.log("Extended sRGB peaks from linear, encoded, OKLab and OKLCH", peaks);
+      assert.ok(peaks.every(value => Math.abs(value - 1.194) < 0.02));
     }
     const maps = await page.evaluate(() => {
       stopColor();
@@ -472,13 +550,30 @@ try {
   await page.evaluate(async () => {
     gpu.destroy();
     warp.dispose();
-    window.gpu = await createBackground(core.acquireBackground, right, {
+    // A failed lyric pass discards the shared encoder. The cover must
+    // remain transparent until its retry reaches the queue.
+    let prepare;
+    const acquire = Object.assign(canvas => core.acquireBackground(canvas), {
+      joinPresentation: (_device, callback) => {
+        prepare = callback;
+      },
+    });
+    window.gpu = await createBackground(acquire, right, {
+      batch: true,
       settings: { kawarpAnimationSpeed: 0, autoDimBrightArtwork: false },
     });
     gpu.setSource(art);
+    const encoder = devices.at(-1).createCommandEncoder();
+    if (!prepare(encoder)) throw Error("Background did not join the abandoned frame");
+    encoder.finish();
+    await Promise.resolve();
+    if (gpu.metrics.frames || right.hasAttribute("data-opaque")) throw Error("Published an abandoned frame");
   });
   await page.waitForFunction(() => gpu.metrics.frames > 0);
   assert.equal(await page.evaluate(() => devices.length), 2);
+  assert.equal(await page.evaluate(() => right.hasAttribute("data-opaque")), true);
+  await page.evaluate(() => gpu.setSource(null));
+  assert.equal(await page.evaluate(() => right.hasAttribute("data-opaque")), false);
   await page.evaluate(async () => {
     gpu.destroy();
     window.gpu = await createBackground(core.acquireBackground, right, { settings: { autoDimBrightArtwork: false } });
@@ -553,10 +648,112 @@ try {
       });
     }
   }
-  await page.evaluate(() => gpu.destroy());
-  await page.evaluate(() => initView(true, true));
+  // Drive a second of 240 Hz callbacks, draining the queue between pairs
+  // of draws. This checks scheduling independently of physical refresh.
+  const draws = await page.evaluate(async () => {
+    gpu.destroy();
+    const bg = await createBackground(core.acquireBackground, right, {
+      settings: { backgroundFrameRate: 60, autoDimBrightArtwork: false },
+    });
+    const raf = window.requestAnimationFrame;
+    let next;
+    function dispatch(callback) {
+      window.requestAnimationFrame = fn => {
+        next = fn;
+        return 0;
+      };
+      try {
+        callback();
+      } finally {
+        window.requestAnimationFrame = raf;
+      }
+    }
+    try {
+      dispatch(() => bg.setSource(art));
+      for (let i = 0; i < 240; i++) {
+        const tick = next;
+        next = undefined;
+        dispatch(() => tick((i * 1000) / 240));
+        if (i % 8 === 7) await devices.at(-1).queue.onSubmittedWorkDone();
+      }
+      return bg.metrics.presentations;
+    } finally {
+      bg.destroy();
+    }
+  });
+  assert.equal(draws, 60);
+  // A slow background must leave video color updates independent.
+  await page.evaluate(async () => {
+    window.gpu = await createBackground(core.acquireBackground, right, {
+      palette: true,
+      settings: { backgroundFrameRate: 5, videoColorResponse: 0 },
+    });
+    window.clockVideo = document.createElement("video");
+    clockVideo.muted = true;
+    clockVideo.loop = true;
+    clockVideo.src = "/clip.mp4";
+    await clockVideo.play();
+    gpu.setSource(clockVideo);
+  });
+  await page.waitForFunction(() => gpu.metrics.presentations >= 3);
+  const cadence = await page.evaluate(() => ({ ...gpu.metrics }));
+  assert.ok(cadence.palettes > cadence.presentations, JSON.stringify(cadence));
+  assert.equal(cadence.imports, cadence.palettes);
+  // Song mode uses the video element only as its playback clock.
+  await page.evaluate(() => {
+    clockVideo.pause();
+    gpu.setSource(art, clockVideo);
+  });
+  await page.waitForTimeout(120);
+  const paused = await page.evaluate(() => gpu.metrics.frames);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => gpu.metrics.frames), paused);
+  await page.evaluate(() => {
+    right.width++;
+    gpu.resize();
+  });
+  await page.waitForFunction(n => gpu.metrics.frames > n, paused);
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => gpu.metrics.frames), paused + 1);
+  await page.evaluate(() => clockVideo.play());
+  await page.waitForFunction(n => gpu.metrics.frames > n + 2, paused + 1);
+  const stopped = await page.evaluate(() => {
+    clockVideo.pause();
+    return gpu.metrics.frames;
+  });
+  await page.waitForTimeout(300);
+  assert.equal(await page.evaluate(() => gpu.metrics.frames), stopped);
+  await page.evaluate(() => {
+    clockVideo.removeAttribute("src");
+    gpu.destroy();
+    const media = window.matchMedia.bind(window);
+    window.matchMedia = q =>
+      q === "(dynamic-range: high)" ? Object.assign(new EventTarget(), { matches: true }) : media(q);
+    const configure = GPUCanvasContext.prototype.configure;
+    GPUCanvasContext.prototype.configure = function (config) {
+      if (config.format === "rgba16float") {
+        window.outputCanvas = this;
+        return configure.call(this, { ...config, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+      }
+      return configure.call(this, config);
+    };
+    window.restoreDisplay = () => {
+      GPUCanvasContext.prototype.configure = configure;
+      window.matchMedia = media;
+    };
+    return initView(false, false, true);
+  });
+  await page.waitForFunction(() => r.stats().quads);
+  assert.equal(await sequence({ mediaColorResponse: 0 }, [["red"], ["blue"], ["cover"]], false), "BRB");
+  if (range.extended) assert.equal(await sequence({ mediaColorResponse: 0 }, [["red"]], false, true), "B");
+  await page.evaluate(() => {
+    r.destroy();
+    r.free();
+    restoreDisplay();
+    return initView(true, true, true);
+  });
   assert.equal((await paint()).before.backend, "webgl2");
-  assert.equal(await renderedAccent(), "R", "WebGL cover fallback");
+  assert.equal(await renderedAccent(), "B", "WebGL transformed cover fallback");
   await page.evaluate(() => {
     r.destroy();
     r.free();

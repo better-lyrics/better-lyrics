@@ -42,6 +42,9 @@ const compilerInputs = paths(compiler, [
 ]);
 const sharedInputs = [
   join(local, "scripts/shared.mjs"),
+  join(local, "js/background.js"),
+  join(local, "src/shaders/background.wgsl"),
+  join(local, "src/shaders/color.wgsl"),
   ...paths(repo, [
     "packages/core/src",
     "packages/core/package.json",
