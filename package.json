@@ -73,7 +73,7 @@
         "@fsegurai/codemirror-theme-material-dark": "^6.5.0",
         "@plasmohq/edge-addons-api": "^2.0.0",
         "codemirror-lang-rics": "^0.3.22",
-        "dompurify": "^3.5.1",
+        "dompurify": "^3.5.2",
         "fast-xml-parser": "^5.12.1",
         "fflate": "^0.8.4",
         "marked": "^18.4.2",
