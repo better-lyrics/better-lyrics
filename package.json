@@ -59,8 +59,8 @@
         "node": ">=22.12"
     },
     "dependencies": {
-        "@braccato/theme-compiler": "0.1.0-beta.0",
-        "@braccato/core": "2.0.0-beta.35",
+        "@braccato/theme-compiler": "0.1.0-beta.2",
+        "@braccato/core": "2.0.0-beta.36",
         "@braccato/highlight": "0.3.3-beta.0",
         "@braccato/parsers": "0.5.0-beta.0",
         "@codemirror/autocomplete": "^6.20.4",
