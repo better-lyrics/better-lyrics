@@ -117,9 +117,11 @@ try {
     document.addEventListener("blyrics:video-colors-changed", () => window.updates++);
     return v.play();
   });
-  await worker.evaluate(() =>
-    chrome.storage.sync.set({ customCSS: "@lyrics { line:active { color: video.primary; } }" })
-  );
+  // The Shaders bridge also works with the published compiler through page CSS.
+  const customCSS = builtin
+    ? "@lyrics { line:active { color: video.primary; } }"
+    : "#player-page { color: var(--blyrics-video-primary); }";
+  await worker.evaluate(customCSS => chrome.storage.sync.set({ customCSS }), customCSS);
   await page.waitForFunction(() => window.updates >= 4, null, { timeout: 7000 });
   await page.waitForTimeout(200);
   const stats = () =>
