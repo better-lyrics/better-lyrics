@@ -240,11 +240,24 @@ export default function initializePlayerBridge() {
     publishPlayerSnapshot();
   };
 
-  const stopPlayerBridge = () => {
-    if (snapshotInterval) {
+  // Keep native player/seek events connected. Only the periodic correction
+  // and metadata retry need a visible consumer.
+  const syncSnapshotTimer = () => {
+    if (document.hidden && !document.documentElement.hasAttribute("blyrics-pip-visible")) {
       clearInterval(snapshotInterval);
-      snapshotInterval = null;
+      snapshotInterval = undefined;
+    } else if (snapshotInterval === undefined) {
+      snapshotInterval = setInterval(checkPlayerAndPublish, PLAYER_SNAPSHOT_INTERVAL_MS);
+      checkPlayerAndPublish();
     }
+  };
+  const pip = new MutationObserver(syncSnapshotTimer);
+  pip.observe(document.documentElement, { attributeFilter: ["blyrics-pip-visible"] });
+  document.addEventListener("visibilitychange", syncSnapshotTimer);
+  const stopPlayerBridge = () => {
+    pip.disconnect();
+    document.removeEventListener("visibilitychange", syncSnapshotTimer);
+    clearInterval(snapshotInterval);
     detachPlayer();
   };
 
@@ -290,8 +303,8 @@ export default function initializePlayerBridge() {
   document.addEventListener("blyrics-player-control", handlePlayerControl);
   document.addEventListener("blyrics-set-volume", handleSetVolume);
 
-  checkPlayerAndPublish();
-  snapshotInterval = setInterval(checkPlayerAndPublish, PLAYER_SNAPSHOT_INTERVAL_MS);
+  syncSnapshotTimer();
+  if (snapshotInterval === undefined) checkPlayerAndPublish();
 
   return () => {
     stopPlayerBridge();
