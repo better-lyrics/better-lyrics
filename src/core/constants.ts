@@ -53,6 +53,9 @@ export const PROGRESS_JUMP_GLIDE_THRESHOLD_S = 0.75;
 export const PROGRESS_FRAME_CUTOFF_MS = 34;
 export const LYRICS_HOST_RECHECK_MS = 125;
 export const PLAYBACK_WAKE_LEAD_MS = 18;
+export const VIDEO_PALETTE_INTERVAL_MS = 400;
+export const VIDEO_PALETTE_MAX_AGE_S = VIDEO_PALETTE_INTERVAL_MS / 1000;
+export const VIDEO_PALETTE_REPLY_TIMEOUT_MS = 180;
 export const HIDDEN_CLASS = "blyrics-hidden" as const;
 export const REPORT_MODAL = "blyrics-report-lyrics" as const;
 

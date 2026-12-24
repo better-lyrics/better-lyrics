@@ -1,8 +1,8 @@
+import { VIDEO_PALETTE_INTERVAL_MS, VIDEO_PALETTE_MAX_AGE_S, VIDEO_PALETTE_REPLY_TIMEOUT_MS } from "@constants";
 import { logCore } from "@core/logger";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
 
 const SIZE = 32;
-const VIDEO_INTERVAL = 400;
 
 interface Swatch {
   r: number;
@@ -139,14 +139,14 @@ let resetVideo: (() => void) | undefined;
 
 function decodeColors(detail: unknown, id: string): Palette {
   if (typeof detail !== "string" || detail.length > 100) return;
-  let data: unknown;
+  let decodedPalette: unknown;
   try {
-    data = JSON.parse(detail);
+    decodedPalette = JSON.parse(detail);
   } catch {
     return;
   }
-  if (!Array.isArray(data) || data.length !== 5 || data[0] !== id) return;
-  const [, primary, secondary, dominant, brightness] = data;
+  if (!Array.isArray(decodedPalette) || decodedPalette.length !== 5 || decodedPalette[0] !== id) return;
+  const [, primary, secondary, dominant, brightness] = decodedPalette;
   if (![primary, secondary, dominant].every(value => Number.isInteger(value) && value >= 0 && value <= 0xffffff))
     return;
   if (!Number.isFinite(brightness) || brightness < 0 || brightness > 1) return;
@@ -208,7 +208,7 @@ function followVideo() {
     if (
       backgroundSample?.video === video &&
       backgroundSample.url === source &&
-      Math.abs(backgroundSample.time - video.currentTime) < 0.4
+      Math.abs(backgroundSample.time - video.currentTime) < VIDEO_PALETTE_MAX_AGE_S
     ) {
       blended = false;
       lastTime = video.currentTime;
@@ -265,7 +265,7 @@ function followVideo() {
     const unclaimed = video.dispatchEvent(new CustomEvent(REQUEST, { detail: id, cancelable: true }));
     if (cancel !== cleanup) return;
     if (unclaimed) finish();
-    else timeout = window.setTimeout(finish, 180);
+    else timeout = window.setTimeout(finish, VIDEO_PALETTE_REPLY_TIMEOUT_MS);
   }
   resetVideo = reset;
   let timer: number | undefined;
@@ -276,7 +276,7 @@ function followVideo() {
       cancel?.();
       backgroundSample = undefined;
     } else if (timer === undefined) {
-      timer = window.setInterval(sample, VIDEO_INTERVAL);
+      timer = window.setInterval(sample, VIDEO_PALETTE_INTERVAL_MS);
       sample();
     }
   }
