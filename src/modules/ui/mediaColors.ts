@@ -1,8 +1,11 @@
-import { VIDEO_PALETTE_INTERVAL_MS, VIDEO_PALETTE_MAX_AGE_S, VIDEO_PALETTE_REPLY_TIMEOUT_MS } from "@constants";
+import {
+  PALETTE_SIZE_PX,
+  VIDEO_PALETTE_INTERVAL_MS,
+  VIDEO_PALETTE_MAX_AGE_S,
+  VIDEO_PALETTE_REPLY_TIMEOUT_MS,
+} from "@constants";
 import { logCore } from "@core/logger";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
-
-const SIZE = 32;
 
 interface Swatch {
   r: number;
@@ -72,7 +75,7 @@ function publish(previous: Palette, next: Palette) {
 }
 
 function sampler() {
-  return new OffscreenCanvas(SIZE, SIZE).getContext("2d", { willReadFrequently: true });
+  return new OffscreenCanvas(PALETTE_SIZE_PX, PALETTE_SIZE_PX).getContext("2d", { willReadFrequently: true });
 }
 
 let artwork: string | undefined;
@@ -104,8 +107,8 @@ function sampleArtwork() {
     try {
       const context = sampler();
       if (!context) return;
-      context.drawImage(candidate, 0, 0, SIZE, SIZE);
-      album = publish(album, palette(context.getImageData(0, 0, SIZE, SIZE).data, "album"));
+      context.drawImage(candidate, 0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX);
+      album = publish(album, palette(context.getImageData(0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX).data, "album"));
     } catch (error) {
       logCore("Could not sample album art", error);
       return;
@@ -143,6 +146,7 @@ function decodeColors(detail: unknown, id: string): Palette {
   try {
     decodedPalette = JSON.parse(detail);
   } catch {
+    logCore("Ignoring invalid JSON in a shared video palette reply");
     return;
   }
   if (!Array.isArray(decodedPalette) || decodedPalette.length !== 5 || decodedPalette[0] !== id) return;
@@ -245,10 +249,10 @@ function followVideo() {
         context ??= sampler();
         if (!context) return;
         context.globalAlpha = blended ? 0.5 : 1;
-        context.drawImage(video, 0, 0, SIZE, SIZE);
+        context.drawImage(video, 0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX);
         lastTime = video.currentTime;
         blended = true;
-        update(palette(context.getImageData(0, 0, SIZE, SIZE).data, "video"));
+        update(palette(context.getImageData(0, 0, PALETTE_SIZE_PX, PALETTE_SIZE_PX).data, "video"));
       } catch (error) {
         logCore("Could not sample the player video", error);
         reset();

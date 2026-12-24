@@ -1,4 +1,5 @@
 import { isLoaded, load } from "@braccato/core";
+import { PLAYER_BACKGROUND_SYNC_INTERVAL_MS } from "@constants";
 import { logCore } from "@core/logger";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
@@ -55,7 +56,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       if (pending) release();
       return;
     }
-    timer = window.setInterval(sync, 250);
+    timer = window.setInterval(sync, PLAYER_BACKGROUND_SYNC_INTERVAL_MS);
     void sync();
   }
   function stop() {

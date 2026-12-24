@@ -111,23 +111,23 @@ const browser = await chromium.launch({
   ],
 });
 const cdp = await browser.newBrowserCDPSession();
-const report = data => console.log(JSON.stringify(data));
+const report = reportEntry => console.log(JSON.stringify(reportEntry));
 
 // Count each i915 client once even if several file descriptors refer to it.
 function graphics(pid) {
   const dir = "/proc/" + pid + "/fdinfo/";
   const times = new Map();
   for (const name of readdirSync(dir)) {
-    let info;
+    let drmCounters;
     try {
-      info = read(dir + name);
+      drmCounters = read(dir + name);
     } catch (error) {
       if (error.code === "ENOENT") continue;
       throw error;
     }
-    const key = info.match(/drm-client-id:\s*(\d+)/)?.[1];
-    if (!key || !info.includes("i915")) continue;
-    const render = info.match(/drm-engine-render:\s*(\d+) ns/)?.[1];
+    const key = drmCounters.match(/drm-client-id:\s*(\d+)/)?.[1];
+    if (!key || !drmCounters.includes("i915")) continue;
+    const render = drmCounters.match(/drm-engine-render:\s*(\d+) ns/)?.[1];
     if (render === undefined) throw Error("Missing i915 render time");
     times.set(key, Number(render));
   }
@@ -217,7 +217,7 @@ async function trial(name, run) {
   const renderer = name.includes("before") ? originalCore : prototype;
   if (useLocal) await page.addScriptTag({ content: renderer.script });
   if (provider) await page.addScriptTag({ content: provider });
-  const info = await page.evaluate(
+  const rendererDetails = await page.evaluate(
     async ({ name, font, wasm }) => {
       const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
       const q = s => document.querySelector(s);
@@ -244,7 +244,7 @@ async function trial(name, run) {
           // An unmuted audio track lets Chrome suspend video independently.
           player.removeAttribute("muted");
           player.muted = false;
-          const data = await (await fetch("/clip.mp4")).arrayBuffer();
+          const clipBytes = await (await fetch("/clip.mp4")).arrayBuffer();
           const media = new MediaSource();
           const opened = new Promise(resolve => media.addEventListener("sourceopen", resolve, { once: true }));
           player.src = URL.createObjectURL(media);
@@ -253,7 +253,7 @@ async function trial(name, run) {
           await new Promise((resolve, reject) => {
             buffer.addEventListener("error", () => reject(Error("Invalid fragmented MP4")), { once: true });
             buffer.addEventListener("updateend", resolve, { once: true });
-            buffer.appendBuffer(data);
+            buffer.appendBuffer(clipBytes);
           });
           media.endOfStream();
         } else player.src = "/clip.mp4";
@@ -784,7 +784,7 @@ async function trial(name, run) {
   const rates = Object.fromEntries(
     ["main", "render"].map(k => [k, Math.round((10000 * (end[k] - start[k])) / (end.time - start.time)) / 10])
   );
-  report({ name, run, cpu, ...rates, ...sample, ...info });
+  report({ name, run, cpu, ...rates, ...sample, ...rendererDetails });
 }
 try {
   report({

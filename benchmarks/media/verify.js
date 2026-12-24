@@ -292,12 +292,12 @@ try {
       );
     const pixels = async () => {
       await page.waitForTimeout(130);
-      const { data } = PNG.sync.read(await page.screenshot({ clip: { x: 0, y: 0, width: 540, height: 600 } }));
+      const { data: rgba } = PNG.sync.read(await page.screenshot({ clip: { x: 0, y: 0, width: 540, height: 600 } }));
       let red = 0,
         blue = 0;
-      for (let i = 0; i < data.length; i += 4) {
-        if (data[i] > data[i + 2] + 30) red++;
-        if (data[i + 2] > data[i] + 30) blue++;
+      for (let i = 0; i < rgba.length; i += 4) {
+        if (rgba[i] > rgba[i + 2] + 30) red++;
+        if (rgba[i + 2] > rgba[i] + 30) blue++;
       }
       return { red, blue };
     };
