@@ -4974,7 +4974,7 @@
     "description": "Value type for dithering in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_framerate": {
-    "message": "Follow decoded frames or cap captures per second. Zero means native.",
+    "message": "Limit background draws or video samples per second. Zero means native.",
     "description": "Explanation for framerate in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_framerate_type": {

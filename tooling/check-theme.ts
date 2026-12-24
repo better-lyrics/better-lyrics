@@ -311,6 +311,18 @@ assert.deepEqual(sunset.motionWarnings, []);
 assert.match(sunset.css, /--blyrics-letter-layers: [^;]+ -;/);
 assert.match(sunset.css, /formula\(\+glow-radius px/);
 
+const videoPalette = compileTheme(readFileSync("benchmarks/media/video-palette.rics", "utf8"));
+assert.deepEqual(videoPalette.errors, []);
+const paletteRule = videoPalette.rules?.[0];
+assert.ok(paletteRule);
+assert.equal(paletteRule.settings["blyrics-shader-videoColorResponse"], "0");
+assert.equal(paletteRule.settings["blyrics-shader-mediaColorResponse"], "100");
+assert.equal(
+  paletteRule.values["--blyrics-lyric-active-color"],
+  "var(--blyrics-video-primary, var(--blyrics-album-primary, white))"
+);
+assert.equal(paletteRule.values["--blyrics-highlight-glow-opacity"], "var(--blyrics-video-brightness, 1)");
+
 const reference = JSON.parse(
   readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/reference.json")), "utf8")
 );
