@@ -220,7 +220,7 @@ In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds sp
 
 ### HDR highlights
 
-Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. These settings apply to the main lyric row. Backing vocals and romanization keep their own colors. A line with no word timings has no moving edge.
+Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. In the local build with highlight decay, the instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. Untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
 
 ```css
 @lyrics {
@@ -233,7 +233,9 @@ Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. I
 }
 ```
 
-`edge-color` tints the fully lit side of the sweep and fades over one feather width on either side. Its alpha controls tint strength. The text keeps its opacity and the glow keeps its own color. Try `#ffe3ab` for a warm edge on SDR.
+`edge-color` tints the sweep. Its alpha controls tint strength. The text keeps its opacity and the glow keeps its own color. Try `#ffe3ab` for a warm edge on SDR.
+
+In the local build, the tint fades into the sung color as the sweep passes each point. Set `edge-trail-half-life: 200ms;` inside `word { highlight { … } }` to adjust the fade. At the default 200 ms, half the tint remains after 200 ms and a quarter after 400 ms. Increasing the half-life leaves a longer trail without changing word timing or the softness of the front. A line without word timings has no moving edge.
 
 To brighten an album color, multiply its linear channels. Relative colors accept `srgb` or `srgb-linear` with `r`, `g`, `b` and `alpha`. Omitting `/ alpha` preserves the source opacity.
 

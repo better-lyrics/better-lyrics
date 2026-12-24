@@ -81,7 +81,8 @@ npm run bl -- smoke --published         # Check the real site with the pinned re
 npm run bl -- smoke --video VIDEO_ID    # Also check playback and lyrics for an 11-character ID
 ```
 
-Local mode resolves the renderer, shared modules, CSS and Wasm from `packages/core-rs`.
+Local mode resolves the renderer, shared modules, CSS and Wasm from `packages/core-rs`
+and the theme compiler from `packages/theme-compiler` in the same checkout.
 Other packages stay pinned. There are no global links. Regular release builds use installed
 packages. The helper prints a build ID visible in Chrome's extension version and writes both
 revisions, the renderer source and asset hashes to `dist/chrome/build-info.json`. Live commands

@@ -11,6 +11,7 @@ const projectRoot = dirname(fileURLToPath(import.meta.url));
 const localCore = process.env.BL_LOCAL_CORE;
 const rendererRequire = localCore ? createRequire(join(localCore, "package.json")) : require;
 
+const compilerRequire = localCore ? createRequire(join(localCore, "../theme-compiler/package.json")) : require;
 const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => {
   const output = `css/blyrics/${name}`;
   if (existsSync(join(projectRoot, "public", output))) throw new Error(`Duplicate renderer style: ${output}`);
@@ -18,7 +19,7 @@ const rendererStyles = ["variables.css", "lyrics.css", "stage.css"].map(name => 
 });
 const rendererAssets = [
   ...rendererFiles(rendererRequire.resolve("@braccato/core/wasm")),
-  ["wasm/theme.wasm", require.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm")],
+  ["wasm/theme.wasm", compilerRequire.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm")],
 ];
 const fontLicenses = {
   "noto-sans": require.resolve("@fontsource-variable/noto-sans/LICENSE"),
@@ -234,6 +235,7 @@ const config = {
       const { name, exports } = rendererRequire("./package.json");
       if (name !== "@braccato/core") throw new Error("BL_LOCAL_CORE must point to packages/core-rs");
       const aliases = (rspackConfig.resolve.alias ??= {});
+      aliases["@braccato/theme-compiler/web$"] = compilerRequire.resolve("@braccato/theme-compiler/web");
       for (const [key, entry] of Object.entries(exports)) {
         if (entry.import) aliases[name + key.slice(1) + "$"] = join(localCore, entry.import);
       }

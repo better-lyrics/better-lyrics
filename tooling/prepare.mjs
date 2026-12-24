@@ -80,10 +80,11 @@ export function prepareTheme(core = join(root, "node_modules/@braccato/core")) {
   mkdirSync(pkg, { recursive: true });
   const source = "public/css/themes/Default.rics";
   const settings = join(core, "dist/themeSettings.js");
+  const compiler = join(core, "../theme-compiler/dist");
   prepare(
     "default-theme",
     [
-      join(root, "node_modules/@braccato/theme-compiler/dist"),
+      compiler,
       settings,
       ...[source, "tooling/compile-theme.ts", "src/core/lyricsTheme", "package-lock.json", "tsconfig.json"].map(file =>
         join(root, file)
@@ -96,9 +97,11 @@ export function prepareTheme(core = join(root, "node_modules/@braccato/core")) {
       const config = join(root, "node_modules/.cache/blyrics/theme-tsconfig.json");
       const paths = JSON.parse(readFileSync(join(root, "tsconfig.json"), "utf8")).compilerOptions.paths;
       paths["@braccato/core/themeSettings"] = [settings];
+      paths["@braccato/theme-compiler/web"] = [join(compiler, "lyrics_theme.js")];
       writeFileSync(config, JSON.stringify({ compilerOptions: { baseUrl: root, paths } }));
       run(root, process.execPath, ["--import", "tsx", "tooling/compile-theme.ts", source, "--bundle-default"], {
         TSX_TSCONFIG_PATH: config,
+        BL_THEME_WASM: join(compiler, "lyrics_theme_bg.wasm"),
       });
     }
   );

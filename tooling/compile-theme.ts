@@ -5,7 +5,11 @@ import { initSync } from "@braccato/theme-compiler/web";
 const file = process.argv[2];
 const source = readFileSync(file ?? 0, "utf8");
 if (source.includes("@lyrics"))
-  initSync({ module: readFileSync(new URL(import.meta.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm"))) });
+  initSync({
+    module: readFileSync(
+      process.env.BL_THEME_WASM ?? new URL(import.meta.resolve("@braccato/theme-compiler/lyrics_theme_bg.wasm"))
+    ),
+  });
 const { css, errors, warnings, rules = [] } = compileTheme(source);
 const lines = source.split("\n");
 for (const issue of [...errors, ...warnings]) {
