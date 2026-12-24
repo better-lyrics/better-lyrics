@@ -13,7 +13,6 @@
 
   letter {
     animation: lift, swell when(syllable.duration > 1500);
-    /* Peak when the letter finishes lighting. Allow at least 360ms to rise. */
     animation-timeline:
       (syllable.elapsed - min(highlight.start, highlight.end - 360 * (highlight.duration > 0)))
       / max(900, highlight.duration / 0.4);
