@@ -18,4 +18,15 @@
       (syllable.elapsed - min(highlight.start, highlight.end - 360 * (highlight.duration > 0)))
       / max(900, highlight.duration / 0.4);
   }
+
+  when hdr and synced {
+    word { active-color: color(srgb-linear 1.2 1.2 1.2); }
+  }
+
+  when hdr and richsync {
+    word {
+      active-color: color(srgb-linear 1.2 1.2 1.2);
+      highlight { edge-color: color(srgb-linear 1.5 1.5 1.5); }
+    }
+  }
 }

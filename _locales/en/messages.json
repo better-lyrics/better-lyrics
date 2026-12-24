@@ -4041,13 +4041,13 @@
     "message": "Angle · deg",
     "description": "Value type for hue-rotate in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_hdr_gain": {
-    "message": "Multiply text and glow brightness in linear light. The result caps at 4 on HDR and has no effect on SDR.",
-    "description": "Explanation for hdr-gain in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_edge_color": {
+    "message": "Tint the moving edge inside the sung text. Alpha controls the tint strength. The glow is independent.",
+    "description": "Explanation for edge-color in Rics editor help. Keep code identifiers unchanged."
   },
-  "options_editor_docs_property_hdr_gain_type": {
-    "message": "Multiplier · 1–4",
-    "description": "Value type for hdr-gain in Rics editor help. Keep code identifiers unchanged."
+  "options_editor_docs_property_edge_color_type": {
+    "message": "Sweep color",
+    "description": "Value type for edge-color in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_expression_strength": {
     "message": "Scale automatic responses to lyric-author cues.",
