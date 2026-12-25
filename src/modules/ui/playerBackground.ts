@@ -207,6 +207,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     element.setAttribute("aria-hidden", "true");
     element.toggleAttribute("data-animated-cover", overrides.videoEnabled !== false);
     element.toggleAttribute("data-palette", palette);
+    element.toggleAttribute("data-even", !Object.keys(overrides).some(name => /(BlurPasses|Dithering)$/.test(name)));
     element.style.cssText =
       "position:absolute;pointer-events:none;z-index:-1;top:calc(-1 * var(--ytmusic-nav-bar-height,64px));left:-240px;width:calc(100% + 240px);height:calc(100% + var(--ytmusic-nav-bar-height,64px) + var(--ytmusic-player-bar-height,72px))";
     try {

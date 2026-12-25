@@ -25,6 +25,7 @@ import {
 } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { onAutoSwitchEnabled, onFullScreenDisabled, wakeDockIdle } from "@modules/settings/settings";
 import { adjustLyricOffset, OFFSET_STEP, OFFSET_STEP_LARGE } from "@modules/ui/lyricsDock/offset";
+import { updateDockFrost } from "@modules/ui/lyricsDock/frost";
 import { currentPlayback, mainView, tickMainView } from "@modules/ui/mainLyricsView";
 import { preloadArtwork } from "@modules/ui/pictureInPicture/lyricsView";
 import { revealQueueAutoplaySection } from "@modules/ui/queueAutoplay";
@@ -68,6 +69,7 @@ let recheck: number | undefined;
 function syncPlayback(): void {
   window.clearTimeout(recheck);
   recheck = undefined;
+  updateDockFrost();
   const snapshot = AppState.playbackSnapshot;
   if (!snapshot || (document.visibilityState !== "visible" && !AppState.isPictureInPictureOpen)) return;
 
@@ -453,6 +455,7 @@ export function initializeLyrics(): void {
  * Manages autoscroll pause/resume functionality.
  */
 export function scrollEventHandler(): void {
+  updateDockFrost();
   const tabSelector = AppState.lyricData?.tabSelector;
   if (!tabSelector || tabSelector.getAttribute("aria-selected") !== "true" || !AppState.areLyricsTicking) {
     return;

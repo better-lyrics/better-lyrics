@@ -86,6 +86,8 @@ function hardwareAccelerationHint(): string {
 }
 
 type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
+/** The pinned renderer may not have this yet. */
+type Covering = View & { covers?(area: DOMRectReadOnly): boolean };
 function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
   function clear() {
@@ -166,9 +168,11 @@ interface ViewOptions extends LyricsRendererOptions {
   onUnavailable?: () => void;
 }
 
-export function createLyricsView(
-  options: ViewOptions
-): Omit<View, "setTheme"> & { applyProgram(theme: PlaybackTheme): boolean } {
+export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> & {
+  applyProgram(theme: PlaybackTheme): boolean;
+  /** Whether lyrics may show in `area` of the window, now or before a running scroll ends. */
+  covers(area: DOMRectReadOnly): boolean;
+} {
   let active: View | null = null;
   let theme: PlaybackTheme | undefined;
   /** The theme's rules with the panel's fade, where that is for the renderer to draw. */
@@ -394,6 +398,7 @@ export function createLyricsView(
       active?.destroy();
     },
     noteUserScroll: () => active?.noteUserScroll(),
+    covers: area => (active as Covering | null)?.covers?.(area) ?? true,
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
     retickFromPlaybackClock: buildOptions =>

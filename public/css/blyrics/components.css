@@ -886,11 +886,28 @@ ytmusic-player-page:not([is-mweb-modernization-enabled]) #side-panel.blyrics-has
 	gap: 4px;
 	transform: translateX(var(--dock-tx, 0)) scale(1);
 	opacity: 1;
-	filter: blur(0);
+	filter: none;
 	transition:
 		transform 320ms cubic-bezier(0.4, 0, 0.2, 1),
 		opacity 320ms cubic-bezier(0.4, 0, 0.2, 1),
 		filter 320ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Nothing behind the dock but the player's even background: see lyricsDock/frost.ts. Small windows
+   have the album art there. The frost goes late, in case the dock is on its way back over the
+   lyrics, and comes back at once. This is only as specific as the rule above, so that a theme's own
+   backdrop-filter still wins. */
+@media (min-width: 616px) {
+	.blyrics-dock__inner:where(
+			#layout:not([show-fullscreen-controls]) .blyrics-dock--clear > :not(:hover, :focus-within, .blyrics-dock__inner--expanded)
+		) {
+		backdrop-filter: none;
+		transition:
+			transform 320ms cubic-bezier(0.4, 0, 0.2, 1),
+			opacity 320ms cubic-bezier(0.4, 0, 0.2, 1),
+			filter 320ms cubic-bezier(0.4, 0, 0.2, 1),
+			backdrop-filter 0s 250ms;
+	}
 }
 
 .blyrics-dock__inner:not(:has(.blyrics-dock__controls > *)):not(:has(.blyrics-dock__voting)) {
