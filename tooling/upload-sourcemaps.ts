@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { constants as zlibConstants, gzipSync } from "node:zlib";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
 import { HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import {
   DEFAULT_SOURCEMAPS_BUCKET,
@@ -12,7 +13,8 @@ import {
   SOURCEMAPS_STAGING_ROOT,
 } from "./sourcemap-utils.js";
 
-const DEFAULT_UPLOAD_CONCURRENCY = 4;
+const compress = promisify(gzip);
+const DEFAULT_UPLOAD_CONCURRENCY = 8;
 const DEFAULT_MAX_ATTEMPTS = 5;
 const REQUEST_TIMEOUT_MS = 60_000;
 
@@ -28,7 +30,7 @@ interface UploadConfig {
 
 interface PreparedSourcemap {
   objectKey: string;
-  compressedBody: Buffer;
+  body: Buffer;
   uncompressedSha256: string;
 }
 
@@ -96,17 +98,18 @@ function prepareSourcemap(filePath: string, objectKey: string): PreparedSourcema
 
   return {
     objectKey,
-    compressedBody: gzipSync(body, { level: zlibConstants.Z_BEST_COMPRESSION }),
+    body,
     uncompressedSha256: createHash("sha256").update(body).digest("hex"),
   };
 }
 
 async function uploadSourcemap(s3: S3Client, config: UploadConfig, sourcemap: PreparedSourcemap): Promise<void> {
+  const compressedBody = await compress(sourcemap.body);
   await s3.send(
     new PutObjectCommand({
       Bucket: config.bucket,
       Key: sourcemap.objectKey,
-      Body: sourcemap.compressedBody,
+      Body: compressedBody,
       ContentType: "application/json",
       ContentEncoding: "gzip",
       CacheControl: "public, max-age=2592000, immutable",
@@ -121,7 +124,7 @@ async function uploadSourcemap(s3: S3Client, config: UploadConfig, sourcemap: Pr
     abortSignal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
   });
 
-  if (head.ContentLength !== sourcemap.compressedBody.byteLength) {
+  if (head.ContentLength !== compressedBody.byteLength) {
     throw new Error(`R2 verification failed for ${sourcemap.objectKey}: compressed size does not match.`);
   }
   if (head.ContentEncoding !== "gzip" || head.ContentType !== "application/json") {
@@ -131,7 +134,7 @@ async function uploadSourcemap(s3: S3Client, config: UploadConfig, sourcemap: Pr
     throw new Error(`R2 verification failed for ${sourcemap.objectKey}: source hash does not match.`);
   }
 
-  console.log(`Uploaded and verified ${sourcemap.objectKey} (${sourcemap.compressedBody.byteLength} bytes gzip).`);
+  console.log(`Uploaded and verified ${sourcemap.objectKey} (${compressedBody.byteLength} bytes gzip).`);
 }
 
 async function runWithConcurrency<T>(items: T[], concurrency: number, task: (item: T) => Promise<void>): Promise<void> {
@@ -156,18 +159,24 @@ async function runWithConcurrency<T>(items: T[], concurrency: number, task: (ite
   }
 }
 
-export async function uploadBrowserSourcemaps(browser: string, config = getUploadConfig()): Promise<number> {
+export async function uploadBrowserSourcemaps(
+  browsers: string | string[],
+  config = getUploadConfig()
+): Promise<number> {
   const identity = getSourcemapBuildIdentity();
-  const browserStagingDir = path.resolve(SOURCEMAPS_STAGING_ROOT, browser);
-  const sourcemapFiles = findFiles(browserStagingDir).filter(filePath => filePath.endsWith(".map"));
-  if (sourcemapFiles.length === 0) {
-    throw new Error(`No staged sourcemaps found for ${browser}.`);
-  }
+  const targets = typeof browsers === "string" ? [browsers] : browsers;
+  const prepared = targets.flatMap(browser => {
+    const browserStagingDir = path.resolve(SOURCEMAPS_STAGING_ROOT, browser);
+    const sourcemapFiles = findFiles(browserStagingDir).filter(filePath => filePath.endsWith(".map"));
+    if (sourcemapFiles.length === 0) {
+      throw new Error(`No staged sourcemaps found for ${browser}.`);
+    }
 
-  const prepared = sourcemapFiles.map(filePath => {
-    const relativeMapPath = path.relative(browserStagingDir, filePath).replaceAll(path.sep, "/");
-    const objectKey = getSourcemapObjectKey(browser, identity.versionWithHash, relativeMapPath, config.keyPrefix);
-    return prepareSourcemap(filePath, objectKey);
+    return sourcemapFiles.map(filePath => {
+      const relativeMapPath = path.relative(browserStagingDir, filePath).replaceAll(path.sep, "/");
+      const objectKey = getSourcemapObjectKey(browser, identity.versionWithHash, relativeMapPath, config.keyPrefix);
+      return prepareSourcemap(filePath, objectKey);
+    });
   });
 
   const s3 = createR2Client(config);
@@ -181,13 +190,13 @@ export async function uploadBrowserSourcemaps(browser: string, config = getUploa
 }
 
 async function main(): Promise<void> {
-  const browser = process.argv[2];
-  if (!browser) {
+  const browsers = process.argv.slice(2);
+  if (!browsers.length) {
     throw new Error("Browser argument is missing.");
   }
 
-  const count = await uploadBrowserSourcemaps(browser);
-  console.log(`Uploaded ${count} sourcemap(s) for ${browser}.`);
+  const count = await uploadBrowserSourcemaps(browsers);
+  console.log(`Uploaded ${count} sourcemap(s) for ${browsers.join(", ")}.`);
 }
 
 const isMainModule = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
