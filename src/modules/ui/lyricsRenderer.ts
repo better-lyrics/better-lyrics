@@ -132,6 +132,9 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   };
 }
 
+/** The renderer sets this on the container. */
+const WAITING_FOR_FONTS = "data-waiting-for-fonts";
+
 const webglViews = new Set<View>();
 const compatibilityListeners = new Set<(active: boolean) => void>();
 
@@ -226,8 +229,20 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
     return setThemeSettings(resolveSettings(theme.rules, state));
   }
 
+  /** Lyrics whose fonts are missing are plain text, which the renderer doesn't draw. */
+  let fontWait: MutationObserver | undefined;
+
   function markFade() {
-    if (options.panelFade && mount) markPanelFade(mount, !!fadingRules && canFadePanel(mount));
+    if (!options.panelFade || !mount) return;
+    const isDrawn = !!active?.renderer && !!active.container && !active.container.hasAttribute(WAITING_FOR_FONTS);
+    markPanelFade(mount, isDrawn && !!fadingRules && canFadePanel(mount));
+  }
+
+  function followFonts() {
+    fontWait?.disconnect();
+    if (!options.panelFade || !active?.container) return;
+    fontWait ??= new MutationObserver(markFade);
+    fontWait.observe(active.container, { attributeFilter: [WAITING_FOR_FONTS] });
   }
 
   function refreshViewport() {
@@ -329,6 +344,7 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
   }
 
   function detachRenderer() {
+    fontWait?.disconnect();
     mount?.removeEventListener("braccato:error", onRendererError);
     mount?.removeEventListener("braccato:backend", onBackend);
     mount?.removeEventListener("braccato:dynamic-range", onDynamicRange);
@@ -348,6 +364,7 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
       active.destroy();
       active = createUnavailableView(options.document, mount);
       if (attached) active.setLyrics([]);
+      markFade();
       options.onUnavailable?.();
     });
   }
@@ -372,6 +389,7 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
         mount?.addEventListener("braccato:dynamic-range", onDynamicRange);
       }
       updateAttributes();
+      followFonts();
       markFade();
     },
     applyProgram,

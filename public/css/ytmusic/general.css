@@ -90,13 +90,11 @@ ytmusic-app[blyrics-stylized] #player-bar-background {
 
 /* Where nothing but lyrics needs that mask, the renderer draws the fade itself, which costs the browser much less: see
    panelFade.ts. The loader still needs it: it comes in over the top edge, and moves the lyrics down with the fade they carry.
-   So do lyrics shown as plain text, for as long as their fonts are missing. */
+   Only direct children are asked for, so that no change inside the lyrics has to be checked against this. */
 @supports (animation-timeline: view()) and (mask-image: linear-gradient(#000, #000)) {
   @media (min-width: 616px) {
     #tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]:where(
-        :has(> #blyrics-wrapper[data-panel-fade] .brs-canvas):not(
-            :has(> #blyrics-loader[state]:not([state="hidden"]), > #blyrics-wrapper > [data-waiting-for-fonts])
-          )
+        :has(> #blyrics-wrapper[data-panel-fade]):not(:has(> #blyrics-loader[state]:not([state="hidden"])))
       ) {
       mask-image: none;
       -webkit-mask-image: none;
