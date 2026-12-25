@@ -148,10 +148,12 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       !host.hidden &&
       !!host.getClientRects().length &&
       !document.getElementById("better-lyrics-kawarp-player");
+    const player = document.getElementById("movie_player")?.classList;
     if (
       (!render && !palette) ||
       isAdPlaying(document) ||
-      document.querySelector("#movie_player.ad-showing,#movie_player.ad-interrupting")
+      player?.contains("ad-showing") ||
+      player?.contains("ad-interrupting")
     ) {
       if (canvas) release();
       return;
