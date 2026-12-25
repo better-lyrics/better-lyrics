@@ -28,6 +28,7 @@ export const mainView: Omit<ReturnType<typeof createLyricsView>, "destroy"> = cr
   window,
   creditsLabel: t("lyrics_writtenBy"),
   host: ytmHost,
+  panelFade: true,
   onUnavailable() {
     isUnavailable = true;
     unavailableListener?.();

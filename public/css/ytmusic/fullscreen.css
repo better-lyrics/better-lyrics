@@ -174,6 +174,11 @@ ytmusic-player-page[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[b
   animation: blyrics-no-lyrics-fade-out 0.3s ease var(--blyrics-no-lyrics-slide-delay) both;
 }
 
+/* The renderer's fade ends where its canvas does. Without this that would be right below the message. */
+ytmusic-player-page[player-fullscreened]:not([blyrics-dfs], [blyrics-karaoke])[blyrics-no-lyrics] #blyrics-wrapper > .blyrics-container {
+  flex: 1 0 auto;
+}
+
 /* A newly created wrapper has no previous opacity to transition from. */
 @keyframes blyrics-no-lyrics-fade-out {
   from { opacity: 1; }

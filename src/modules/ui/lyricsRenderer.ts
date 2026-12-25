@@ -1,4 +1,4 @@
-import type { PlaybackTheme } from "@core/lyricsTheme/program";
+import type { PlaybackTheme, Rule } from "@core/lyricsTheme/program";
 import {
   canvasFor,
   createLyricsRenderer,
@@ -34,6 +34,7 @@ import {
 } from "@constants";
 import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
+import { canFadePanel, markPanelFade, withPanelFade } from "@modules/ui/panelFade";
 import { requestPageFont } from "@modules/ui/pictureInPicture/bridge";
 import { decodeBase64 } from "@modules/ui/lyricFont";
 import { rendererFonts } from "@modules/ui/rendererWasm";
@@ -157,6 +158,8 @@ export function refreshThemeFullscreen() {
 // -- The view --------------------------
 
 interface ViewOptions extends LyricsRendererOptions {
+  /** Fades the lyrics out towards the edges of YouTube Music's side panel. */
+  panelFade?: boolean;
   pip?: boolean;
   stageScale?: () => number;
   creditsLabel?: string;
@@ -168,6 +171,8 @@ export function createLyricsView(
 ): Omit<View, "setTheme"> & { applyProgram(theme: PlaybackTheme): boolean } {
   let active: View | null = null;
   let theme: PlaybackTheme | undefined;
+  /** The theme's rules with the panel's fade, where that is for the renderer to draw. */
+  let fadingRules: Rule[] | null = null;
   let applied = "";
   let scoped = false;
   let scopesPlayback = false;
@@ -187,7 +192,9 @@ export function createLyricsView(
         ? "stage"
         : "scroll";
     const scale = options.stageScale?.() ?? 1;
+    const rules = (canFadePanel(mount) && fadingRules) || theme.rules;
     const key = [
+      rules === fadingRules,
       scopesSync && state.sync,
       scopesPlayback && state.playing,
       state.fullscreen,
@@ -197,7 +204,7 @@ export function createLyricsView(
     if (applied === key) return false;
     if (active) {
       const inputData = {
-        rules: theme.rules,
+        rules,
         viewport: state.viewport ?? [],
         values: {
           ...theme.albumColors,
@@ -210,8 +217,13 @@ export function createLyricsView(
       const apply: (css: string, input: typeof inputData) => boolean = active.setTheme.bind(active);
       apply(theme.css, inputData);
       applied = key;
+      markFade();
     }
     return setThemeSettings(resolveSettings(theme.rules, state));
+  }
+
+  function markFade() {
+    if (options.panelFade && mount) markPanelFade(mount, !!fadingRules && canFadePanel(mount));
   }
 
   function refreshViewport() {
@@ -227,7 +239,8 @@ export function createLyricsView(
 
   function applyProgram(next: PlaybackTheme) {
     clearQueries();
-    queries = viewportQueries(next.rules, options.window);
+    fadingRules = options.panelFade ? withPanelFade(next) : null;
+    queries = viewportQueries(fadingRules ?? next.rules, options.window);
     for (const query of queries.values()) query.addEventListener("change", refreshViewport);
     state.viewport = matchedViewport(queries);
     theme = next;
@@ -251,6 +264,7 @@ export function createLyricsView(
     delete mount.dataset.lyricsHdr;
     delete mount.dataset.lyricsStage;
     delete mount.dataset.lyricsViewport;
+    delete mount.dataset.panelFade;
   }
 
   function updateAttributes() {
@@ -268,11 +282,9 @@ export function createLyricsView(
   function playback(playing: boolean) {
     if (state.playing === playing) return;
     state.playing = playing;
+    if (scopesPlayback) updateAttributes();
     if (scoped) updateSettings();
-    if (scopesPlayback) {
-      updateAttributes();
-      active?.relayout();
-    }
+    if (scopesPlayback) active?.relayout();
   }
 
   function refreshFullscreen() {
@@ -302,6 +314,7 @@ export function createLyricsView(
   function onDynamicRange(event: Event) {
     state.hdr = (event as CustomEvent<{ hdr: boolean }>).detail.hdr;
     updateAttributes();
+    markFade();
     if (theme) setThemeSettings(resolveSettings(theme.rules, state));
   }
 
@@ -339,14 +352,15 @@ export function createLyricsView(
     setLyrics(lyrics, lyricsOptions) {
       state.sync = sourceSync(lyrics);
       if (scoped) state.fullscreen = fullscreen(options.document);
-      if (scoped) updateSettings();
-      const view = current();
       const next = lyricsOptions?.mount ?? mount;
       if (mount !== next) {
         clearAttributes();
         detachRenderer();
       }
       mount = next;
+      // Before the lines are built: a change afterwards would replace those handed out below.
+      updateSettings();
+      const view = current();
       view.setLyrics(lyrics, lyricsOptions);
       if (view.renderer) {
         mount?.addEventListener("braccato:error", onRendererError);
@@ -354,6 +368,7 @@ export function createLyricsView(
         mount?.addEventListener("braccato:dynamic-range", onDynamicRange);
       }
       updateAttributes();
+      markFade();
     },
     applyProgram,
     setLanguage: language => active?.setLanguage(language),
