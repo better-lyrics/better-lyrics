@@ -5,9 +5,12 @@ import {
   ANIMATED_ART_ORIGIN,
   ANIMATED_ART_TTL_MS,
   PLAYER_BAR_SELECTOR,
+  PLAYER_PAGE_ID,
+  PLAYER_UI_STATE_ATTRIBUTE,
 } from "@constants";
 import { logCore } from "@core/logger";
 import { getSyncStorage, getTransientStorage, setTransientStorage } from "@core/storage";
+import { isPlayerPageClosed } from "@modules/ui/lyricsHostState";
 import {
   getPlayerVideo,
   isAdPlaying,
@@ -71,17 +74,27 @@ export function watchAnimatedArtwork() {
   let enabled = false;
   let initialized = false;
 
-  function visible() {
+  function visible(playerPageClosed: boolean) {
     return (
       !document.hidden &&
-      (inView || !!document.getElementById("blyrics-gpu-background")?.hasAttribute("data-animated-cover"))
+      (inView ||
+        (!playerPageClosed && !!document.getElementById("blyrics-gpu-background")?.hasAttribute("data-animated-cover")))
+    );
+  }
+
+  /** The lyrics window takes its colors from this cover, so it counts as looking at the page. */
+  function unseen() {
+    return (
+      isPlayerPageClosed(document.getElementById(PLAYER_PAGE_ID)) &&
+      !document.documentElement.hasAttribute("blyrics-pip-visible")
     );
   }
 
   function playback() {
     if (!video) return;
+    // Behind a closed player page, load as far as the first frame, ready for when it opens.
     if (
-      !visible() ||
+      !visible(video.hasAttribute("data-ready") && unseen()) ||
       !player ||
       player.paused ||
       player.ended ||
@@ -148,7 +161,7 @@ export function watchAnimatedArtwork() {
       playback();
       return;
     }
-    if (next.paused || next.ended || (!visible() && !document.documentElement.hasAttribute("blyrics-pip-visible")))
+    if (next.paused || next.ended || (!visible(false) && !document.documentElement.hasAttribute("blyrics-pip-visible")))
       return;
 
     player = next;
@@ -167,7 +180,14 @@ export function watchAnimatedArtwork() {
         cover.setAttribute("aria-hidden", "true");
         cover.preload = "none";
         cover.crossOrigin = "anonymous";
-        cover.addEventListener("playing", () => cover.toggleAttribute("data-ready", true), { once: true });
+        cover.addEventListener(
+          "playing",
+          () => {
+            cover.toggleAttribute("data-ready", true);
+            if (cover === video) playback();
+          },
+          { once: true }
+        );
         cover.addEventListener(
           "error",
           () => {
@@ -197,7 +217,12 @@ export function watchAnimatedArtwork() {
     const movie = document.getElementById("movie_player");
     const host = document.getElementById("thumbnail");
     observedHost = host;
-    if (page) observer.observe(page, { childList: true, attributes: true, attributeFilter: [VIDEO_MODE_ATTR] });
+    if (page)
+      observer.observe(page, {
+        childList: true,
+        attributes: true,
+        attributeFilter: [VIDEO_MODE_ATTR, PLAYER_UI_STATE_ATTRIBUTE],
+      });
     if (bar) observer.observe(bar, { attributes: true, attributeFilter: [AD_PLAYING_ATTR] });
     if (movie) observer.observe(movie, { attributes: true, attributeFilter: ["class"] });
     if (host) {

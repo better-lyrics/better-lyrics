@@ -6,15 +6,20 @@ import {
   TAB_RENDERER_SELECTOR,
 } from "@constants";
 
+/** A closed player page keeps its size: YouTube Music hides it with `visibility`, below the window. */
+export function isPlayerPageClosed(playerPage: Element | null): boolean {
+  const playerState = playerPage?.getAttribute(PLAYER_UI_STATE_ATTRIBUTE);
+  return (
+    !!playerState &&
+    playerState !== "PLAYER_PAGE_OPEN" &&
+    playerState !== "FULLSCREEN" &&
+    playerState !== "MINIPLAYER_IN_PLAYER_PAGE"
+  );
+}
+
 export function isLyricsTabVisible(doc: Document): boolean {
   const playerPage = doc.getElementById(PLAYER_PAGE_ID);
-  const playerState = playerPage?.getAttribute(PLAYER_UI_STATE_ATTRIBUTE);
-  const stateAllowsLyrics =
-    !playerState ||
-    playerState === "PLAYER_PAGE_OPEN" ||
-    playerState === "FULLSCREEN" ||
-    playerState === "MINIPLAYER_IN_PLAYER_PAGE";
-  if (!stateAllowsLyrics) return false;
+  if (isPlayerPageClosed(playerPage)) return false;
 
   const tab =
     playerPage?.getElementsByClassName(TAB_HEADER_CLASS)[LYRICS_TAB_INDEX] ??

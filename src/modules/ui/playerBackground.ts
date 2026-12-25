@@ -1,9 +1,15 @@
 import { isLoaded, load } from "@braccato/core";
-import { ANIMATED_ART_ID, PLAYER_BACKGROUND_SYNC_INTERVAL_MS } from "@constants";
+import {
+  ANIMATED_ART_ID,
+  PLAYER_BACKGROUND_SYNC_INTERVAL_MS,
+  PLAYER_PAGE_ID,
+  PLAYER_UI_STATE_ATTRIBUTE,
+} from "@constants";
 import { logCore } from "@core/logger";
 import { getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
 import type { PlaybackTheme } from "@core/lyricsTheme/program";
+import { isPlayerPageClosed } from "@modules/ui/lyricsHostState";
 import { getThemeArtwork } from "@modules/ui/mediaColors";
 
 type Background = {
@@ -66,6 +72,10 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   let overrides: Record<string, number | boolean> = {};
   let previousTheme = "";
   const pip = new MutationObserver(visibility);
+  const page = new MutationObserver(() => void sync());
+  let watchedPage: HTMLElement | null = null;
+  /** Stands in for the player while nobody can see the background, which then holds its last frame. */
+  const halted = document.createElement("video");
   function visibleDocument() {
     if (!document.hidden) return document;
     if (!palette || !document.documentElement.hasAttribute("blyrics-pip-visible")) return;
@@ -95,6 +105,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   }
   function stop() {
     pip.disconnect();
+    page.disconnect();
+    watchedPage = null;
     document.removeEventListener("visibilitychange", visibility);
     window.clearInterval(timer);
     timer = undefined;
@@ -110,18 +122,26 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     const cover = document.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
     if (cover?.hasAttribute("data-ready") && cover.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return cover;
   }
+  function unseen() {
+    return (
+      isPlayerPageClosed(watchedPage) &&
+      !watchedPage?.checkVisibility({ visibilityProperty: true }) &&
+      !document.documentElement.hasAttribute("blyrics-pip-visible")
+    );
+  }
   function updateSource() {
     if (!backdrop) return;
     const player = getPlayerVideo(document);
     const video = isVideoModeShown(document) ? player : null;
+    const playback = unseen() ? halted : player;
 
     if (video) {
-      backdrop.setSource(video);
+      backdrop.setSource(video, playback);
       return;
     }
     const cover = animatedCover();
     if (cover) {
-      backdrop.setSource(cover, player);
+      backdrop.setSource(cover, playback);
       return;
     }
     const next = getThemeArtwork();
@@ -135,12 +155,17 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         image = candidate;
       }
     }
-    if (!image || image.complete) backdrop.setSource(image?.naturalWidth ? image : null, player);
+    if (!image || image.complete) backdrop.setSource(image?.naturalWidth ? image : null, playback);
   }
   async function sync() {
     const owner = visibleDocument();
     if (pending || disposed || !owner) return;
-    const host = document.getElementById("player-page");
+    const host = document.getElementById(PLAYER_PAGE_ID);
+    if (host !== watchedPage) {
+      page.disconnect();
+      watchedPage = host;
+      if (host) page.observe(host, { attributes: true, attributeFilter: [PLAYER_UI_STATE_ATTRIBUTE] });
+    }
     const render =
       enabled &&
       owner === document &&
