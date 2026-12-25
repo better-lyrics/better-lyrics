@@ -55,6 +55,10 @@ function fakeDoc(map: Record<string, FakeEl | null>): Document {
     querySelector(sel: string): FakeEl | null {
       return sel in map ? map[sel] : null;
     },
+    getElementsByTagName(name: string): FakeEl[] {
+      const found = map[name];
+      return found ? [found] : [];
+    },
     dispatchEvent(event: { type: string; detail?: unknown }): boolean {
       events.push({ type: event.type, detail: (event as { detail?: unknown }).detail });
       return true;
@@ -97,8 +101,8 @@ const withDislike = fakeDoc({ "ytmusic-player-bar #button-shape-dislike button":
 toggleDislike(withDislike);
 assert.equal(dislikeBtn.clicks, 1, "toggleDislike clicks the inner dislike button");
 
-assert.equal(isAdPlaying(fakeDoc({ "ytmusic-player-bar[is-advertisement]": el({}) })), true, "detects ad state");
-assert.equal(isAdPlaying(fakeDoc({})), false, "no ad state when the attribute is absent");
+assert.equal(isAdPlaying(fakeDoc({ "ytmusic-player-bar": el({ "is-advertisement": "" }) })), true, "detects ad state");
+assert.equal(isAdPlaying(fakeDoc({ "ytmusic-player-bar": el({}) })), false, "no ad state when the attribute is absent");
 
 const AV_TOGGLE = "#av-id > ytmusic-av-toggle";
 

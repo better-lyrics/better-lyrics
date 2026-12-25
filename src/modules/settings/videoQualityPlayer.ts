@@ -7,6 +7,7 @@ import {
   VIDEO_QUALITY_SETTINGS_EVENT,
   type VideoQualitySettings,
 } from "@modules/settings/videoQuality";
+import { isAdPlaying } from "@modules/ui/playerControls/playerBarControls";
 
 type PlayerVars = Record<string, unknown>;
 type PlayerMethod = (vars: PlayerVars, ...args: unknown[]) => unknown;
@@ -87,7 +88,7 @@ export function startVideoQualityPlayer(doc: Document = document, win: Window = 
   const applyQuality = (): void => {
     if (!api || !settings) return;
     try {
-      if (doc.querySelector(".ad-showing, ytmusic-player-bar[is-advertisement]") || api.getAdState?.() === 1) return;
+      if (doc.getElementsByClassName("ad-showing").length || isAdPlaying(doc) || api.getAdState?.() === 1) return;
       const data = api.getVideoData?.();
       if (!data?.video_id || data.isLive || api.getPlayerState?.() === -1) return;
       const available = api.getAvailableQualityLevels?.() ?? [];

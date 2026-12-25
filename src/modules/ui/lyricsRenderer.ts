@@ -1,4 +1,4 @@
-import type { PlaybackTheme } from "@core/lyricsTheme/program";
+import type { PlaybackTheme, Rule } from "@core/lyricsTheme/program";
 import {
   canvasFor,
   createLyricsRenderer,
@@ -34,6 +34,7 @@ import {
 } from "@constants";
 import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
+import { canFadePanel, markPanelFade, withPanelFade } from "@modules/ui/panelFade";
 import { requestPageFont } from "@modules/ui/pictureInPicture/bridge";
 import { decodeBase64 } from "@modules/ui/lyricFont";
 import { rendererFonts } from "@modules/ui/rendererWasm";
@@ -85,6 +86,8 @@ function hardwareAccelerationHint(): string {
 }
 
 type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
+/** The pinned renderer may not have this yet. */
+type Covering = View & { covers?(area: DOMRectReadOnly): boolean };
 function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
   function clear() {
@@ -129,6 +132,9 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   };
 }
 
+/** The renderer sets this on the container. */
+const WAITING_FOR_FONTS = "data-waiting-for-fonts";
+
 const webglViews = new Set<View>();
 const compatibilityListeners = new Set<(active: boolean) => void>();
 
@@ -157,17 +163,23 @@ export function refreshThemeFullscreen() {
 // -- The view --------------------------
 
 interface ViewOptions extends LyricsRendererOptions {
+  /** Fades the lyrics out towards the edges of YouTube Music's side panel. */
+  panelFade?: boolean;
   pip?: boolean;
   stageScale?: () => number;
   creditsLabel?: string;
   onUnavailable?: () => void;
 }
 
-export function createLyricsView(
-  options: ViewOptions
-): Omit<View, "setTheme"> & { applyProgram(theme: PlaybackTheme): boolean } {
+export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> & {
+  applyProgram(theme: PlaybackTheme): boolean;
+  /** Whether lyrics may show in `area` of the window, now or before a running scroll ends. */
+  covers(area: DOMRectReadOnly): boolean;
+} {
   let active: View | null = null;
   let theme: PlaybackTheme | undefined;
+  /** The theme's rules with the panel's fade, where that is for the renderer to draw. */
+  let fadingRules: Rule[] | null = null;
   let applied = "";
   let scoped = false;
   let scopesPlayback = false;
@@ -187,7 +199,9 @@ export function createLyricsView(
         ? "stage"
         : "scroll";
     const scale = options.stageScale?.() ?? 1;
+    const rules = (canFadePanel(mount) && fadingRules) || theme.rules;
     const key = [
+      rules === fadingRules,
       scopesSync && state.sync,
       scopesPlayback && state.playing,
       state.fullscreen,
@@ -197,7 +211,7 @@ export function createLyricsView(
     if (applied === key) return false;
     if (active) {
       const inputData = {
-        rules: theme.rules,
+        rules,
         viewport: state.viewport ?? [],
         values: {
           ...theme.albumColors,
@@ -210,8 +224,25 @@ export function createLyricsView(
       const apply: (css: string, input: typeof inputData) => boolean = active.setTheme.bind(active);
       apply(theme.css, inputData);
       applied = key;
+      markFade();
     }
     return setThemeSettings(resolveSettings(theme.rules, state));
+  }
+
+  /** Lyrics whose fonts are missing are plain text, which the renderer doesn't draw. */
+  let fontWait: MutationObserver | undefined;
+
+  function markFade() {
+    if (!options.panelFade || !mount) return;
+    const isDrawn = !!active?.renderer && !!active.container && !active.container.hasAttribute(WAITING_FOR_FONTS);
+    markPanelFade(mount, isDrawn && !!fadingRules && canFadePanel(mount));
+  }
+
+  function followFonts() {
+    fontWait?.disconnect();
+    if (!options.panelFade || !active?.container) return;
+    fontWait ??= new MutationObserver(markFade);
+    fontWait.observe(active.container, { attributeFilter: [WAITING_FOR_FONTS] });
   }
 
   function refreshViewport() {
@@ -227,7 +258,8 @@ export function createLyricsView(
 
   function applyProgram(next: PlaybackTheme) {
     clearQueries();
-    queries = viewportQueries(next.rules, options.window);
+    fadingRules = options.panelFade ? withPanelFade(next) : null;
+    queries = viewportQueries(fadingRules ?? next.rules, options.window);
     for (const query of queries.values()) query.addEventListener("change", refreshViewport);
     state.viewport = matchedViewport(queries);
     theme = next;
@@ -251,6 +283,7 @@ export function createLyricsView(
     delete mount.dataset.lyricsHdr;
     delete mount.dataset.lyricsStage;
     delete mount.dataset.lyricsViewport;
+    delete mount.dataset.panelFade;
   }
 
   function updateAttributes() {
@@ -268,11 +301,9 @@ export function createLyricsView(
   function playback(playing: boolean) {
     if (state.playing === playing) return;
     state.playing = playing;
+    if (scopesPlayback) updateAttributes();
     if (scoped) updateSettings();
-    if (scopesPlayback) {
-      updateAttributes();
-      active?.relayout();
-    }
+    if (scopesPlayback) active?.relayout();
   }
 
   function refreshFullscreen() {
@@ -302,6 +333,7 @@ export function createLyricsView(
   function onDynamicRange(event: Event) {
     state.hdr = (event as CustomEvent<{ hdr: boolean }>).detail.hdr;
     updateAttributes();
+    markFade();
     if (theme) setThemeSettings(resolveSettings(theme.rules, state));
   }
 
@@ -312,6 +344,7 @@ export function createLyricsView(
   }
 
   function detachRenderer() {
+    fontWait?.disconnect();
     mount?.removeEventListener("braccato:error", onRendererError);
     mount?.removeEventListener("braccato:backend", onBackend);
     mount?.removeEventListener("braccato:dynamic-range", onDynamicRange);
@@ -331,6 +364,7 @@ export function createLyricsView(
       active.destroy();
       active = createUnavailableView(options.document, mount);
       if (attached) active.setLyrics([]);
+      markFade();
       options.onUnavailable?.();
     });
   }
@@ -339,14 +373,15 @@ export function createLyricsView(
     setLyrics(lyrics, lyricsOptions) {
       state.sync = sourceSync(lyrics);
       if (scoped) state.fullscreen = fullscreen(options.document);
-      if (scoped) updateSettings();
-      const view = current();
       const next = lyricsOptions?.mount ?? mount;
       if (mount !== next) {
         clearAttributes();
         detachRenderer();
       }
       mount = next;
+      // Before the lines are built: a change afterwards would replace those handed out below.
+      updateSettings();
+      const view = current();
       view.setLyrics(lyrics, lyricsOptions);
       if (view.renderer) {
         mount?.addEventListener("braccato:error", onRendererError);
@@ -354,6 +389,8 @@ export function createLyricsView(
         mount?.addEventListener("braccato:dynamic-range", onDynamicRange);
       }
       updateAttributes();
+      followFonts();
+      markFade();
     },
     applyProgram,
     setLanguage: language => active?.setLanguage(language),
@@ -379,6 +416,7 @@ export function createLyricsView(
       active?.destroy();
     },
     noteUserScroll: () => active?.noteUserScroll(),
+    covers: area => (active as Covering | null)?.covers?.(area) ?? true,
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
     retickFromPlaybackClock: buildOptions =>

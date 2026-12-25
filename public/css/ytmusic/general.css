@@ -88,6 +88,37 @@ ytmusic-app[blyrics-stylized] #player-bar-background {
   scrollbar-color: transparent transparent;
 }
 
+/* Where nothing but lyrics needs that mask, the renderer draws the fade itself, which costs the browser much less: see
+   panelFade.ts. The loader still needs it: it comes in over the top edge, and moves the lyrics down with the fade they carry.
+   Only direct children are asked for, so that no change inside the lyrics has to be checked against this. */
+@supports (animation-timeline: view()) and (mask-image: linear-gradient(#000, #000)) {
+  @media (min-width: 616px) {
+    #tab-renderer[page-type="MUSIC_PAGE_TYPE_TRACK_LYRICS"]:where(
+        :has(> #blyrics-wrapper[data-panel-fade]):not(:has(> #blyrics-loader[state]:not([state="hidden"])))
+      ) {
+      mask-image: none;
+      -webkit-mask-image: none;
+    }
+
+    /* What follows the lyrics gets the same fade as it scrolls in over the bottom edge. Themes that switch off the footer's
+       own animations don't mean this one. */
+    #blyrics-wrapper[data-panel-fade] > .blyrics-container > :is(.blyrics-footer, .blyrics-no-lyrics-button-container) > * {
+      animation: blyrics-scroll-in linear !important;
+      animation-timeline: view() !important;
+      animation-range: entry 0% entry calc(100% + 50px) !important;
+    }
+  }
+}
+
+@keyframes blyrics-scroll-in {
+  from {
+    mask: linear-gradient(#000 calc(100% - 50px), transparent) 0 0 / 100% 0 no-repeat;
+  }
+  to {
+    mask: linear-gradient(#000 calc(100% - 50px), transparent) 0 0 / 100% calc(100% + 50px) no-repeat;
+  }
+}
+
 yt-formatted-string.text.style-scope.ytmusic-message-renderer {
   margin-top: 34px !important;
 }

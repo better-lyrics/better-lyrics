@@ -1,10 +1,4 @@
-import {
-  AD_PLAYER_BAR_SELECTOR,
-  PLAYER_BAR_SELECTOR,
-  PLAYER_CONTROL_EVENT,
-  SEEK_EVENT,
-  SET_VOLUME_EVENT,
-} from "@constants";
+import { AD_PLAYING_ATTR, PLAYER_BAR_SELECTOR, PLAYER_CONTROL_EVENT, SEEK_EVENT, SET_VOLUME_EVENT } from "@constants";
 import { observeResize } from "@modules/ui/layout/layoutWidth";
 import { clampVolume } from "@modules/ui/playerControls/volumeLevel";
 
@@ -140,12 +134,11 @@ export function getPlayerBar(doc: Document): HTMLElement | null {
 }
 
 export function isPrimaryPlayerAdPlaying(doc: Document): boolean {
-  const bar = doc.querySelector(AD_PLAYER_BAR_SELECTOR);
-  return bar !== null && bar === doc.getElementsByTagName(bar.localName)[0];
+  return doc.getElementsByTagName(PLAYER_BAR_SELECTOR)[0]?.hasAttribute(AD_PLAYING_ATTR) ?? false;
 }
 
 export function isAdPlaying(doc: Document): boolean {
-  return doc.querySelector(AD_PLAYER_BAR_SELECTOR) !== null;
+  return Array.from(doc.getElementsByTagName(PLAYER_BAR_SELECTOR)).some(bar => bar.hasAttribute(AD_PLAYING_ATTR));
 }
 
 // -- Volume --------------------------
@@ -213,7 +206,7 @@ export function observeVolume(doc: Document, onChange: (labelsChanged: boolean) 
 // -- Song and video toggle --------------------------
 
 export function getPlayerPage(doc: Document): Element | null {
-  return doc.querySelector(PLAYER_PAGE);
+  return doc.getElementsByTagName(PLAYER_PAGE)[0] ?? null;
 }
 
 export function getPlayerVideo<TVideo extends HTMLVideoElement = HTMLVideoElement>(doc: Document): TVideo | null {

@@ -268,7 +268,6 @@ export const PROVIDER_PIN_STORAGE_PREFIX = "blyricsProviderPin_";
 
 export const PLAYER_BAR_SELECTOR = "ytmusic-player-bar" as const;
 export const AD_PLAYING_ATTR = "is-advertisement" as const;
-export const AD_PLAYER_BAR_SELECTOR = `${PLAYER_BAR_SELECTOR}[${AD_PLAYING_ATTR}]` as const;
 export const LYRICS_AD_OVERLAY_ID = "blyrics-ad-overlay" as const;
 
 export type SyncType = "syllable" | "word" | "line" | "unsynced";
