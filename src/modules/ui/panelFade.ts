@@ -21,13 +21,18 @@ const PANEL_FADE_ATTRIBUTE = "data-panel-fade";
 /** What follows the lyrics fades through these, so they are what general.css asks for too. */
 const FADES_FOOTER = "(animation-timeline: view()) and (mask-image: linear-gradient(#000, #000))";
 
-/** A theme's own styles for the panel's mask, whatever they are and whenever they apply. Rules may be nested one deep. */
-const MASKS_PANEL = /(tab-renderer|page-type)[^{}]*\{(?:[^{}]|\{[^{}]*\})*(?:\{[^{}]*)?mask/;
+/** A theme's own styles, whatever they are and whenever they apply. Rules may be nested one deep. */
+const styles = (selector: string, property: string) =>
+  new RegExp(`(${selector})[^{}]*\\{(?:[^{}]|\\{[^{}]*\\})*(?:\\{[^{}]*)?${property}`);
+const MASKS_PANEL = styles("tab-renderer|page-type", "mask");
+/** The footer's fade is an animation too, and would take the place of the theme's. */
+const ANIMATES_FOOTER = styles("blyrics-footer|blyrics-no-lyrics", "animation(?!(-name)?\\s*:\\s*none)");
 
 /** The theme's rules with the fade in front, or null if the panel's edges are left to the stylesheet, or to the theme's own. */
 export function withPanelFade({ css, rules }: PlaybackTheme): Rule[] | null {
   if (!CSS.supports(FADES_FOOTER)) return null;
-  if (MASKS_PANEL.test(css) || rules.some(rule => "--blyrics-mask" in rule.values)) return null;
+  if (MASKS_PANEL.test(css) || ANIMATES_FOOTER.test(css) || rules.some(rule => "--blyrics-mask" in rule.values))
+    return null;
   return [PANEL_FADE, ...rules];
 }
 
@@ -50,11 +55,18 @@ function isPainted(element: Element): boolean {
   });
 }
 
+/** Whether the lyrics' canvas, which the renderer's fade is measured from, starts or ends short of the panel's edges. */
+function isInset(element: Element): boolean {
+  const { paddingTop, paddingBottom, borderTopWidth, borderBottomWidth } = getComputedStyle(element);
+  return [paddingTop, paddingBottom, borderTopWidth, borderBottomWidth].some(width => Number.parseFloat(width) > 0);
+}
+
 export function markPanelFade(mount: Element, isDrawn: boolean): void {
   const panel = mount.closest(TAB_RENDERER_SELECTOR);
   const inside = [mount, ...mount.querySelectorAll(":scope > *")];
   const needsMask = () =>
-    (panel && isPainted(panel)) ||
+    (panel && (isPainted(panel) || isInset(panel))) ||
+    isInset(mount) ||
     // The footer's fade follows the nearest box that could scroll, which has to be the panel.
     inside.some(element => isPainted(element) || !/^(visible|clip)$/.test(getComputedStyle(element).overflowY));
   mount.toggleAttribute(PANEL_FADE_ATTRIBUTE, isDrawn && !needsMask());

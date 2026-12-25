@@ -72,6 +72,8 @@ async function lookup({ title, artist, album, duration }: Track, signal: AbortSi
     }
   } catch (error) {
     if (!signal.aborted) logCore("Animated cover sizes unavailable", error);
+    // Asked for again the next time, instead of keeping to the largest for as long as a real answer is kept.
+    return sizes;
   }
   if (!signal.aborted) void setTransientStorage(key, sizes, ANIMATED_ART_TTL_MS);
   return sizes;
@@ -177,6 +179,38 @@ export function watchAnimatedArtwork() {
     return cover;
   }
 
+  function show(host: HTMLElement) {
+    const url = rendition(host)?.url;
+    if (!url) return;
+    const cover = createCover(url);
+    // It has its own size, and shouldn't start over when the cover here moves on to another file.
+    cover.dataset.lyricsWindowSrc = pickRendition(renditions, LYRICS_WINDOW_COVER_PX * devicePixelRatio)?.url;
+    video = cover;
+    cover.addEventListener(
+      "playing",
+      () => {
+        cover.toggleAttribute("data-ready", true);
+        if (cover === video) playback();
+      },
+      { once: true }
+    );
+    cover.addEventListener(
+      "error",
+      () => {
+        if (cover !== video) return;
+        removeVideo();
+        // The largest is the one file the lookup itself named.
+        const largest = renditions.at(-1);
+        if (!largest || largest.url === url) return;
+        renditions = [largest];
+        show(host);
+      },
+      { once: true }
+    );
+    host.append(cover);
+    playback();
+  }
+
   /** Moves on to a larger rendition, at the same moment, once the cover is shown too large for its video. */
   function grow() {
     if (!video?.videoWidth || larger || !observedHost || !visible(unseen())) return;
@@ -272,29 +306,7 @@ export function watchAnimatedArtwork() {
       .then(sizes => {
         if (signal.aborted || !host.isConnected) return;
         renditions = sizes;
-        const url = rendition(host)?.url;
-        if (!url) return;
-        const cover = createCover(url);
-        // It has its own size, and shouldn't start over when the cover here moves on to another file.
-        cover.dataset.lyricsWindowSrc = pickRendition(sizes, LYRICS_WINDOW_COVER_PX * devicePixelRatio)?.url;
-        video = cover;
-        cover.addEventListener(
-          "playing",
-          () => {
-            cover.toggleAttribute("data-ready", true);
-            if (cover === video) playback();
-          },
-          { once: true }
-        );
-        cover.addEventListener(
-          "error",
-          () => {
-            if (cover === video) removeVideo();
-          },
-          { once: true }
-        );
-        host.append(cover);
-        playback();
+        show(host);
         // In screen pixels, so that moving to a sharper display counts too.
         resize = observeResize([host], grow, { box: "device-pixel-content-box" });
       })

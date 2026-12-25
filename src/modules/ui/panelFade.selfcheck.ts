@@ -26,6 +26,10 @@ const cases: [string, boolean][] = [
   [`#tab-renderer { &::before { color: red; } ${mask}; }`, false],
   [`#tab-renderer { &:hover { ${mask} } }`, false],
   [`#tab-renderer { color: red; }\n#song-image { ${mask} }`, true],
+  [".blyrics-footer__container { opacity: 0; animation: card-in 600ms forwards; }", false],
+  ["@media (hover) {\n.blyrics-footer > * { &:hover { animation-name: shake; } }\n}", false],
+  [".blyrics-no-lyrics-button-container button { animation: glow 2s infinite; }", false],
+  [".blyrics-footer { animation: none !important; transition: opacity 1s; }\nimg { animation: glow 2s; }", true],
 ];
 for (const [css, drawn] of cases) assert.equal(!!withPanelFade({ css, rules: [] }), drawn, css);
 assert.equal(
