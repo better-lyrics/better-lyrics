@@ -6,23 +6,25 @@ on:
       - master
   pull_request:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 env:
   HAS_R2_SECRETS: ${{ secrets.R2_SOURCEMAPS_ACCESS_KEY_ID != '' && secrets.R2_SOURCEMAPS_SECRET_ACCESS_KEY != '' && vars.R2_SOURCEMAPS_ENDPOINT != '' && vars.R2_SOURCEMAPS_BUCKET != '' && vars.SOURCEMAPS_API_URL != '' }}
-  
+
 jobs:
   build:
     runs-on: ubuntu-latest
-      
+
     steps:
-      - uses: actions/checkout@v3
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v4
 
       - name: Use Node.js
-        uses: actions/setup-node@v3
+        uses: actions/setup-node@v4
         with:
           node-version: "22.x"
-          cache: 'npm'
+          cache: npm
 
       - name: Get version and hash
         id: version
@@ -32,9 +34,7 @@ jobs:
           echo "NIGHTLY_VERSION=$VERSION-dev ($HASH) ${{ github.run_number }}" >> $GITHUB_ENV
 
       - name: Install dependencies
-        run: |
-          npm install
-          npm install --no-save @biomejs/cli-linux-x64@2.0.4 @rspack/binding-linux-x64-gnu@1.5.8
+        run: npm ci --prefer-offline --no-audit --no-fund
 
       - name: Run Typescript
         run: npm run typecheck
@@ -43,6 +43,8 @@ jobs:
         run: npm run theme:test
 
       - name: Run self-checks
+        env:
+          NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
         run: npm run selfcheck
 
       - name: Update version in files
