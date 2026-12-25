@@ -76,6 +76,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   let watchedPage: HTMLElement | null = null;
   /** Stands in for the player while nobody can see the background, which then holds its last frame. */
   const halted = document.createElement("video");
+  let held = false;
   function visibleDocument() {
     if (!document.hidden) return document;
     if (!palette || !document.documentElement.hasAttribute("blyrics-pip-visible")) return;
@@ -126,16 +127,21 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     return (
       isPlayerPageClosed(watchedPage) &&
       !watchedPage?.checkVisibility({ visibilityProperty: true }) &&
-      !document.documentElement.hasAttribute("blyrics-pip-visible")
+      !(palette && document.documentElement.hasAttribute("blyrics-pip-visible"))
     );
   }
   function updateSource() {
     if (!backdrop) return;
     const player = getPlayerVideo(document);
     const video = isVideoModeShown(document) ? player : null;
-    const playback = unseen() ? halted : player;
+    const resumed = held;
+    held = unseen();
+    const playback = held ? halted : player;
 
     if (video) {
+      // The video played on while the background held still. If it's paused by now, no new frame
+      // will say so, and only a new source is captured regardless.
+      if (resumed && !held && video.paused) backdrop.setSource(null);
       backdrop.setSource(video, playback);
       return;
     }
@@ -200,6 +206,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     element.id = "blyrics-gpu-background";
     element.setAttribute("aria-hidden", "true");
     element.toggleAttribute("data-animated-cover", overrides.videoEnabled !== false);
+    element.toggleAttribute("data-palette", palette);
     element.style.cssText =
       "position:absolute;pointer-events:none;z-index:-1;top:calc(-1 * var(--ytmusic-nav-bar-height,64px));left:-240px;width:calc(100% + 240px);height:calc(100% + var(--ytmusic-nav-bar-height,64px) + var(--ytmusic-player-bar-height,72px))";
     try {

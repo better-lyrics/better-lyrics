@@ -82,11 +82,14 @@ export function watchAnimatedArtwork() {
     );
   }
 
-  /** The lyrics window takes its colors from this cover, so it counts as looking at the page. */
+  /** The lyrics window plays a copy of its own, but may take its colors from this one. */
   function unseen() {
     return (
       isPlayerPageClosed(document.getElementById(PLAYER_PAGE_ID)) &&
-      !document.documentElement.hasAttribute("blyrics-pip-visible")
+      !(
+        document.documentElement.hasAttribute("blyrics-pip-visible") &&
+        document.getElementById("blyrics-gpu-background")?.hasAttribute("data-palette")
+      )
     );
   }
 
