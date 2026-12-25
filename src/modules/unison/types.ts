@@ -19,7 +19,7 @@ export interface UnisonSubmitter {
 
 export type UnisonActor = Omit<UnisonSubmitter, "reputation">;
 
-export interface UnisonFulfillment {
+interface UnisonFulfillment {
   demand: number;
   requestCount: number;
   fulfilledAt: number;
@@ -150,9 +150,9 @@ export type UnisonConfidence = "low" | "medium" | "high";
 
 // -- Feed Filters --------------------------
 
-export type FeedSort = "default" | "newest" | "top-rated" | "most-voted";
-export type FeedSortDir = "desc" | "asc";
-export type FeedTierFilter = "all" | "trusted-plus" | "top-rated";
+type FeedSort = "default" | "newest" | "top-rated" | "most-voted";
+type FeedSortDir = "desc" | "asc";
+type FeedTierFilter = "all" | "trusted-plus" | "top-rated";
 
 export interface FeedFilters {
   sort: FeedSort;
@@ -182,8 +182,7 @@ export interface UnisonLyricsRequest {
 }
 
 export type UnisonRequestSuccess =
-  | { status: "created" | "already_requested"; requestCount: number; demand?: number }
-  | { status: "already_available" };
+  { status: "created" | "already_requested"; requestCount: number; demand?: number } | { status: "already_available" };
 
 // -- Revision Types --------------------------
 

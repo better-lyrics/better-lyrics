@@ -1,7 +1,7 @@
 import { prefersReducedMotion, quickDurationMs } from "@/ui/motion";
 import { attachScrollFade } from "@/ui/scrollFade";
 
-export type ModalCloseReason = "escape" | "backdrop" | "dismiss" | "api";
+type ModalCloseReason = "escape" | "backdrop" | "dismiss" | "api";
 
 export interface CreateModalOptions {
   onClose?: (reason: ModalCloseReason) => void;

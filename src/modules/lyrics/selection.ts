@@ -10,7 +10,7 @@
 
 import { LYRICS_SELECTION_QUIET_MS } from "@constants";
 
-export type Verdict<R> = { kind: "pending" } | { kind: "rejected" } | { kind: "displayable"; result: R };
+type Verdict<R> = { kind: "pending" } | { kind: "rejected" } | { kind: "displayable"; result: R };
 
 interface SelectionOptions<K, R> {
   /** Providers best first. */
