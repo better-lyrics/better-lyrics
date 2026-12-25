@@ -90,13 +90,17 @@ export function observeLayoutWidth(
   };
 }
 
-export function observeResize(targets: Element[], onResize: () => void): ObserverHandle {
+export function observeResize(
+  targets: Element[],
+  onResize: () => void,
+  options?: ResizeObserverOptions
+): ObserverHandle {
   const first = targets[0];
   const observer = first ? observerFor(first, () => onResize()) : null;
   if (!observer) {
     if (first) console.warn(`${LOG_PREFIX} resize observation skipped, target has no view`);
     return { destroy: () => {} };
   }
-  for (const target of targets) observer.observe(target);
+  for (const target of targets) observer.observe(target, options);
   return { destroy: () => observer.disconnect() };
 }

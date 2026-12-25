@@ -1055,7 +1055,7 @@ export class PictureInPictureLyricsView {
 
   private refreshAnimatedArtwork(isPlaying: boolean): void {
     const cover = this.sourceDocument.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
-    const src = cover?.src;
+    const src = cover?.dataset.lyricsWindowSrc;
     if (!src) {
       this.clearAnimatedArtwork();
       return;

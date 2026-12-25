@@ -4,12 +4,15 @@ import {
   ANIMATED_ART_ID,
   ANIMATED_ART_ORIGIN,
   ANIMATED_ART_TTL_MS,
+  PLAYER_BACKGROUND_SYNC_INTERVAL_MS,
   PLAYER_BAR_SELECTOR,
   PLAYER_PAGE_ID,
   PLAYER_UI_STATE_ATTRIBUTE,
 } from "@constants";
 import { logCore } from "@core/logger";
 import { getSyncStorage, getTransientStorage, setTransientStorage } from "@core/storage";
+import { coverRenditions, pickRendition, type Rendition } from "@modules/ui/coverRenditions";
+import { type ObserverHandle, observeResize } from "@modules/ui/layout/layoutWidth";
 import { isPlayerPageClosed } from "@modules/ui/lyricsHostState";
 import {
   getPlayerVideo,
@@ -17,6 +20,9 @@ import {
   isVideoModeShown,
   VIDEO_MODE_ATTR,
 } from "@modules/ui/playerControls/playerBarControls";
+
+/** As large as the cover gets in the lyrics window, but for a tall and wide one. */
+const LYRICS_WINDOW_COVER_PX = 400;
 
 type Track = { title: string; artist: string; album: string; duration: number };
 let track: Track | undefined;
@@ -34,24 +40,41 @@ function trustedUrl(value: unknown): string | undefined {
     return url.href;
 }
 
-async function lookup({ title, artist, album, duration }: Track, signal: AbortSignal) {
+async function fetchArtwork(url: string, signal: AbortSignal) {
+  const reply = await fetch(url, { signal, credentials: "omit", referrerPolicy: "no-referrer", redirect: "error" });
+  if (!reply.ok) throw Error("Artwork lookup failed (" + reply.status + ")");
+  return reply;
+}
+
+/** The cover in every size there is, smallest first. */
+async function lookup({ title, artist, album, duration }: Track, signal: AbortSignal): Promise<Rendition[]> {
   const key = "blyrics_animated-art:" + JSON.stringify([artist, album, album ? "" : title]);
   const cached: unknown = await getTransientStorage(key);
-  if (signal.aborted || cached === false) return;
-  const hit = trustedUrl(cached);
-  if (hit) return hit;
+  if (signal.aborted || cached === false) return [];
+  if (Array.isArray(cached) && cached.length && cached.every(({ url }) => trustedUrl(url))) return cached;
   const params = new URLSearchParams({ s: title, a: artist, al: album, d: String(duration || 0) });
-  const reply = await fetch(ANIMATED_ART_API + "?" + params, {
-    signal,
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    redirect: "error",
-  });
-  if (!reply.ok) throw Error("Artwork lookup failed (" + reply.status + ")");
-  const { videoUrl } = (await reply.json()) as { videoUrl?: unknown };
-  const url = trustedUrl(videoUrl);
-  if (!signal.aborted && (url || videoUrl === null)) void setTransientStorage(key, url ?? false, ANIMATED_ART_TTL_MS);
-  return url;
+  const reply = await fetchArtwork(ANIMATED_ART_API + "?" + params, signal);
+  const { videoUrl, animated } = (await reply.json()) as { videoUrl?: unknown; animated?: unknown };
+  const largest = trustedUrl(videoUrl);
+  if (!largest) {
+    if (!signal.aborted && videoUrl === null) void setTransientStorage(key, false, ANIMATED_ART_TTL_MS);
+    return [];
+  }
+  let sizes = [{ url: largest, size: 0 }];
+  try {
+    const playlist = trustedUrl(animated);
+    if (playlist) {
+      const reply = await fetchArtwork(playlist, signal);
+      const player = document.createElement("video");
+      const canPlay = (codecs: string) => !!player.canPlayType(`video/mp4; codecs="${codecs}"`);
+      const found = coverRenditions(await reply.text(), playlist, largest, canPlay);
+      if (found.length && found.every(({ url }) => trustedUrl(url))) sizes = found;
+    }
+  } catch (error) {
+    if (!signal.aborted) logCore("Animated cover sizes unavailable", error);
+  }
+  if (!signal.aborted) void setTransientStorage(key, sizes, ANIMATED_ART_TTL_MS);
+  return sizes;
 }
 
 export function watchAnimatedArtwork() {
@@ -70,6 +93,12 @@ export function watchAnimatedArtwork() {
   });
   let request: AbortController | undefined;
   let video: HTMLVideoElement | undefined;
+  let renditions: Rendition[] = [];
+  /** A larger cover on its way in, for one that has outgrown its video. */
+  let larger: HTMLVideoElement | undefined;
+  /** All there are, with those still loading or fading out. */
+  const covers = new Set<HTMLVideoElement>();
+  let resize: ObserverHandle | undefined;
   let player: HTMLVideoElement | null = null;
   let enabled = false;
   let initialized = false;
@@ -114,20 +143,87 @@ export function watchAnimatedArtwork() {
         removeVideo();
       });
     }
+    grow();
+  }
+
+  function discard(cover: HTMLVideoElement) {
+    covers.delete(cover);
+    cover.remove();
+    cover.pause();
+    cover.removeAttribute("src");
+    cover.load();
   }
 
   function removeVideo() {
-    if (!video) return;
-    video.remove();
-    video.pause();
-    video.removeAttribute("src");
-    video.load();
-    video = undefined;
+    video = larger = undefined;
+    covers.forEach(discard);
+  }
+
+  function rendition(host: HTMLElement) {
+    // It fills the box, so the longer side decides.
+    return pickRendition(renditions, Math.max(host.offsetWidth, host.offsetHeight) * devicePixelRatio);
+  }
+
+  function createCover(url: string) {
+    const cover = document.createElement("video");
+    cover.id = ANIMATED_ART_ID;
+    cover.muted = cover.defaultMuted = cover.loop = cover.playsInline = true;
+    cover.disablePictureInPicture = cover.disableRemotePlayback = true;
+    cover.setAttribute("aria-hidden", "true");
+    cover.preload = "none";
+    cover.crossOrigin = "anonymous";
+    cover.src = url;
+    covers.add(cover);
+    return cover;
+  }
+
+  /** Moves on to a larger rendition, at the same moment, once the cover is shown too large for its video. */
+  function grow() {
+    if (!video?.videoWidth || larger || !observedHost || !visible(unseen())) return;
+    const next = rendition(observedHost);
+    if (!next || next.size <= video.videoWidth) return;
+    const old = video;
+    const cover = createCover(next.url);
+    cover.dataset.lyricsWindowSrc = old.dataset.lyricsWindowSrc;
+    larger = cover;
+    cover.addEventListener(
+      "error",
+      () => {
+        if (cover === video) removeVideo();
+        if (cover !== larger) return;
+        // Keep the one there is, and don't try again for this song.
+        larger = undefined;
+        renditions = [];
+        discard(cover);
+      },
+      { once: true }
+    );
+    // The old one played on while this one loaded, so catch up with it first.
+    cover.addEventListener("canplay", () => (cover.currentTime = old.currentTime), { once: true });
+    cover.addEventListener(
+      "seeked",
+      () => {
+        if (cover !== larger) return;
+        larger = undefined;
+        video = cover;
+        cover.toggleAttribute("data-ready", true);
+        // The old one fades out on top. The background takes the first it finds, and needs a moment to notice.
+        old.before(cover);
+        old.toggleAttribute("data-ready", false);
+        window.setTimeout(() => discard(old), 2 * PLAYER_BACKGROUND_SYNC_INTERVAL_MS);
+        playback();
+      },
+      { once: true }
+    );
+    cover.preload = "auto";
   }
 
   function clear() {
     request?.abort();
     request = undefined;
+    resize?.destroy();
+    resize = undefined;
+    renditions = [];
     removeVideo();
     player = null;
   }
@@ -173,16 +269,15 @@ export function watchAnimatedArtwork() {
     for (const event of ["pause", "ended", "seeking", "seeked", "waiting"])
       player.addEventListener(event, playback, { signal });
     void lookup(track, signal)
-      .then(url => {
-        if (!url || signal.aborted || !host.isConnected) return;
-        const cover = document.createElement("video");
+      .then(sizes => {
+        if (signal.aborted || !host.isConnected) return;
+        renditions = sizes;
+        const url = rendition(host)?.url;
+        if (!url) return;
+        const cover = createCover(url);
+        // It has its own size, and shouldn't start over when the cover here moves on to another file.
+        cover.dataset.lyricsWindowSrc = pickRendition(sizes, LYRICS_WINDOW_COVER_PX * devicePixelRatio)?.url;
         video = cover;
-        cover.id = ANIMATED_ART_ID;
-        cover.muted = cover.defaultMuted = cover.loop = cover.playsInline = true;
-        cover.disablePictureInPicture = cover.disableRemotePlayback = true;
-        cover.setAttribute("aria-hidden", "true");
-        cover.preload = "none";
-        cover.crossOrigin = "anonymous";
         cover.addEventListener(
           "playing",
           () => {
@@ -198,9 +293,10 @@ export function watchAnimatedArtwork() {
           },
           { once: true }
         );
-        cover.src = url;
         host.append(cover);
         playback();
+        // In screen pixels, so that moving to a sharper display counts too.
+        resize = observeResize([host], grow, { box: "device-pixel-content-box" });
       })
       .catch(error => {
         if (!signal.aborted) logCore("Animated album art unavailable", error);
