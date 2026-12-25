@@ -154,6 +154,7 @@ const rangeRules = compileTheme(`@lyrics {
   when sdr { panel { hide-instrumental-only: false; } }
 }`);
 assert.deepEqual(rangeRules.errors, []);
+assert.ok(rangeRules.rules);
 assert.deepEqual(instrumentalFilter(rangeRules.rules, true, false), new Set());
 assert.deepEqual(instrumentalFilter(rangeRules.rules, true, false, [], true), new Set(["richsync", "synced", "none"]));
 assert.deepEqual(instrumentalFilter(rangeRules.rules, false, false, [], true), new Set());

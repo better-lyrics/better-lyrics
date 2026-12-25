@@ -4878,7 +4878,7 @@
     "description": "Value type for background in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_keyword_media": {
-    "message": "Set the lyric palette independently of background animation.",
+    "message": "Set how the lyric palette follows the video.",
     "description": "Explanation for media in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_keyword_media_type": {
@@ -4974,7 +4974,7 @@
     "description": "Value type for dithering in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_framerate": {
-    "message": "Limit background draws or video samples per second. Zero means native.",
+    "message": "Limit background draws (30 by default, native with less blur or faster motion) or video samples per second. Zero sets no limit of its own, but video samples never outpace the background.",
     "description": "Explanation for framerate in Rics editor help. Keep code identifiers unchanged."
   },
   "options_editor_docs_property_framerate_type": {

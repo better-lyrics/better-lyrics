@@ -86,8 +86,6 @@ function hardwareAccelerationHint(): string {
 }
 
 type View = Omit<LyricsRenderer, "noteVisibilityChange" | "resumeAutoscroll">;
-/** The pinned renderer may not have this yet. */
-type Covering = View & { covers?(area: DOMRectReadOnly): boolean };
 function createUnavailableView(doc: Document, mount?: HTMLElement): View {
   let container: HTMLElement | null = null;
   function clear() {
@@ -120,6 +118,7 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
     clear,
     destroy: clear,
     noteUserScroll() {},
+    covers: () => true,
     clearOnScreenLyrics: () => false,
     scheduleLyricPositionUpdate() {},
     retickFromPlaybackClock: () => "ok",
@@ -416,7 +415,7 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
       active?.destroy();
     },
     noteUserScroll: () => active?.noteUserScroll(),
-    covers: area => (active as Covering | null)?.covers?.(area) ?? true,
+    covers: area => active?.covers(area) ?? true,
     clearOnScreenLyrics: () => active?.clearOnScreenLyrics() ?? false,
     scheduleLyricPositionUpdate: (isTicking, retick) => active?.scheduleLyricPositionUpdate(isTicking, retick),
     retickFromPlaybackClock: buildOptions =>

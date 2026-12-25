@@ -1,9 +1,8 @@
 {
-  "$schema": "https://unpkg.com/knip@5/schema.json",
+  "$schema": "https://unpkg.com/knip@6/schema.json",
   "entry": [
     "extension.config.js",
     "src/index.ts",
-    "src/styles.d.ts",
     "src/pageWorld.ts",
     "src/videoQualityPage.ts",
     "src/options/background.ts",
@@ -19,8 +18,8 @@
     "tooling/**/*.ts"
   ],
   "project": ["src/**/*.ts", "public/**/*.js", "tooling/**/*.ts", "tooling/**/*.mjs"],
+  "ignoreBinaries": ["chrome-webstore-upload", "rustc"],
   "ignoreDependencies": [
-    "@codemirror/language",
     "@typescript/lib-dom"
   ],
   "ignoreIssues": {

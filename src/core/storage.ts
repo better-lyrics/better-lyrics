@@ -17,12 +17,7 @@ import { errorCore, logCore, logError } from "@core/logger";
  * Keys that should NEVER be deleted by any bulk delete operation.
  * These keys contain critical user data that must persist across cache clears.
  */
-export const PROTECTED_STORAGE_KEYS = [
-  "userIdentity",
-  "identityRegistered",
-  "userThemeRatings",
-  "keyCertificate",
-] as const;
+const PROTECTED_STORAGE_KEYS = ["userIdentity", "identityRegistered", "userThemeRatings", "keyCertificate"] as const;
 
 /**
  * Typed wrapper for chrome.storage.local.get that casts results to expected type.
