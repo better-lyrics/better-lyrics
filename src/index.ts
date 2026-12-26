@@ -1,5 +1,6 @@
 import { INITIALIZE_LOG } from "@constants";
 import { AppState } from "@core/appState";
+import { guardContentScriptGpu } from "@core/browser";
 import { injectI18nCssVars, loadLocaleOverride, subscribeToLocaleChanges } from "@core/i18n";
 import { purgeExpiredKeys, saveCacheInfo } from "@core/storage";
 import { prewarmAuthenticationToken } from "@modules/lyrics/providers/unified";
@@ -120,6 +121,7 @@ async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): 
  * Entry point for the BetterLyrics extension.
  */
 function init(): () => void {
+  guardContentScriptGpu(window);
   const rendererReady = loadLyricsRenderer();
   const stopArtwork = watchAnimatedArtwork();
   const stopBackground = watchPlayerBackground(rendererReady);
