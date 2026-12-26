@@ -212,6 +212,7 @@ export const GENERAL_ERROR_LOG = "[BetterLyrics] Error:" as const;
 
 // Lyrics renderer
 export const RENDERER_WASM_LOAD_FAILED_LOG = "[BetterLyrics] The lyrics renderer could not load:" as const;
+export const RENDERER_WEBGPU_FALLBACK_LOG = "[BetterLyrics] Cannot iterate WebGPU features, trying WebGL2:" as const;
 export const RENDERER_PORT = "lyrics-renderer";
 export const RENDERER_UNAVAILABLE_LOG = "[BetterLyrics] The lyrics renderer is unavailable" as const;
 export const ERROR_CLASS = "blyrics--error" as const;

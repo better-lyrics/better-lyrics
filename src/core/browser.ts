@@ -1,3 +1,6 @@
+import { RENDERER_WEBGPU_FALLBACK_LOG } from "@constants";
+import { logCore } from "@core/logger";
+
 type BrowserVendor = "firefox" | "edge" | "chromium";
 
 export function getBrowserVendor(): BrowserVendor {
@@ -5,4 +8,18 @@ export function getBrowserVendor(): BrowserVendor {
   if (ua.includes("Firefox")) return "firefox";
   if (ua.includes("Edg")) return "edge";
   return "chromium";
+}
+
+export function guardContentScriptGpu(win: Pick<Window, "navigator">): void {
+  if (!("wrappedJSObject" in win) || !win.navigator.gpu) return;
+
+  // Firefox Xrays can expose WebGPU but throw on adapter.features.values() before
+  // Braccato can fall back. Probe the same WebIDL iterator without requesting an adapter.
+  try {
+    win.navigator.gpu.wgslLanguageFeatures.values();
+  } catch (error) {
+    // Shadow only our isolated world's Xray, leaving the page's WebGPU intact.
+    Object.defineProperty(win.navigator, "gpu", { value: undefined, configurable: true });
+    logCore(RENDERER_WEBGPU_FALLBACK_LOG, error);
+  }
 }
