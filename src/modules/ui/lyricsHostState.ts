@@ -29,3 +29,10 @@ export function isLyricsTabVisible(doc: Document): boolean {
   const tabRenderer = doc.querySelector(TAB_RENDERER_SELECTOR);
   return !tabRenderer || tabRenderer.checkVisibility({ visibilityProperty: true });
 }
+
+/** YouTube Music resets the panel to the top before the new song's player snapshot arrives. */
+export function isSongChangeReset(scrollTop: number, search: string, playingVideoId: string | null): boolean {
+  if (scrollTop !== 0) return false;
+  const urlVideoId = new URLSearchParams(search).get("v");
+  return urlVideoId !== null && urlVideoId !== playingVideoId;
+}

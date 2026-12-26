@@ -1,8 +1,11 @@
 import { strict as assert } from "node:assert";
 import { JSDOM } from "jsdom";
 import { AD_PLAYING_ATTR, PLAYER_BAR_SELECTOR, TAB_HEADER_CLASS } from "@constants";
-import { isLyricsTabVisible } from "@modules/ui/lyricsHostState";
+import { isLyricsTabVisible, isSongChangeReset } from "@modules/ui/lyricsHostState";
 import { isPrimaryPlayerAdPlaying } from "@modules/ui/playerControls/playerBarControls";
+
+assert.equal(isSongChangeReset(0, "?v=next", "playing"), true);
+assert.equal(isSongChangeReset(120, "?v=next", "playing"), false, "a stale watch URL must not block manual scrolling");
 
 const { window } = new JSDOM();
 const doc = window.document;
