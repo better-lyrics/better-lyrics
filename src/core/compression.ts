@@ -13,8 +13,8 @@ export async function compressPayload(data: string, utf8: Uint8Array<ArrayBuffer
     try {
       const stream = new Response(utf8).body!.pipeThrough(new CompressionStream("gzip"));
       return encodePayload(new Uint8Array(await new Response(stream).arrayBuffer()));
-    } catch {
-      // Fall back to the same encoder used for older browsers and small cache records.
+    } catch (error) {
+      warnCore("Native gzip compression failed, falling back to fflate:", error);
     }
   }
   return compressString(data, utf8);
@@ -48,8 +48,8 @@ async function decompressStream(data: string): Promise<string> {
     const gzip = new Response(compressedBytes(data));
     const stream = gzip.body!.pipeThrough(new DecompressionStream("gzip"));
     return await new Response(stream).text();
-  } catch {
-    // The existing decoder also accepts older payloads rejected by native gzip.
+  } catch (error) {
+    warnCore("Native gzip decompression failed, falling back to fflate:", error);
     return decompressString(data);
   }
 }

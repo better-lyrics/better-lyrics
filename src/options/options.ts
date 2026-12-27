@@ -839,7 +839,7 @@ function setupLazyCodeEditor(initialContentReady: Promise<void>): void {
   button.addEventListener(
     "pointerdown",
     event => {
-      if (event.button === 0) void loadEditor().catch(() => {});
+      if (event.button === 0) void loadEditor().catch(err => warnCore("Failed to preload the CSS editor:", err));
     },
     { once: true }
   );
