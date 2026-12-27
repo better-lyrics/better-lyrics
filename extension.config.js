@@ -258,18 +258,19 @@ const config = {
         isCanaryRelease ? "canary release" : "standard release"
       );
 
-      // Minify locale JSON files for production builds.
+      // Keep translator notes and examples in the source catalogs only. The browser
+      // and our locale override both read the message and placeholder content.
       rspackConfig.plugins.push({
         apply: compiler => {
           compiler.hooks.emit.tap("MinifyLocales", compilation => {
-            for (const [name, asset] of Object.entries(compilation.assets)) {
-              if (name.startsWith("_locales/") && name.endsWith(".json")) {
-                const minified = JSON.stringify(JSON.parse(asset.source()));
-                compilation.assets[name] = {
-                  source: () => minified,
-                  size: () => minified.length,
-                };
+            for (const { name, source } of compilation.getAssets()) {
+              if (!name.startsWith("_locales/") || !name.endsWith("/messages.json")) continue;
+              const messages = JSON.parse(source.source());
+              for (const entry of Object.values(messages)) {
+                delete entry.description;
+                for (const placeholder of Object.values(entry.placeholders ?? {})) delete placeholder.example;
               }
+              compilation.updateAsset(name, new compiler.webpack.sources.RawSource(JSON.stringify(messages)));
             }
           });
         },
