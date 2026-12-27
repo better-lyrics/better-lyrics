@@ -19,6 +19,11 @@ ytmusic-player-page[blyrics-background-opaque]::before {
   content: none;
 }
 
+/* Keep the negative background layer above the page gradient and below its contents. */
+:is(#search-page, .background-gradient.ytmusic-browse-response):has(> #blyrics-gpu-background[data-browse]) {
+  isolation: isolate;
+}
+
 /* Player bar styles */
 /* Blur lives on #player-bar-background, never ytmusic-player-bar: a backdrop-filter on the
    bar makes it a backdrop root and breaks the native volume slider's first hover hit-test. */

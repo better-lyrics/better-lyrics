@@ -653,12 +653,31 @@ Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the
 
 ### GPU background and lyric color settings
 
-Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default when WebGPU is available. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default. If WebGPU is unavailable, WebGL2 draws the background in SDR with the same motion and beat settings. Lyrics then use album colors for `video.*`. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+
+Open **Display → Background → Background settings** to adjust the defaults. A setting in a theme takes priority and locks that control until you switch themes or remove the declaration. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import settings JSON** to bring over a Shaders settings file. Only supported, unlocked options in the file change. Your active theme stays in place.
+
+```css
+@lyrics {
+  line:active { color: album.primary; }
+  background {
+    show-on-browse-pages: true;
+    audio-reactive: true;
+    beat-threshold: 0.75;
+    artwork { beat-speed: 4; beat-zoom: 2; }
+    video { audio-reactive: true; beat-speed: 3; beat-zoom: 2; zoom-attack: 0.5; zoom-release: 0.12; }
+  }
+}
+```
+
+- Beat response is off by default. It uses bass peaks in the playing track on browsers that support audio capture from the player. Lower `beat-threshold` (0.01–1.5) for more sensitivity. A beat multiplies motion speed by `beat-speed` (1–8) and zooms by `beat-zoom` (0–10, in percent). Higher `zoom-attack` and `zoom-release` (0.01–1) make the video zoom respond and settle faster.
+- The video switch for beats also requires the main beat switch. Animated covers use video controls. Set `video { enabled: false; }` to animate the still cover instead, even during music videos.
+- `show-on-browse-pages` extends the effect to browsing and search. It defaults to false.
 
 In the [test theme](benchmarks/media/video-palette.rics), the background responds immediately while lyric colors blend over time. The lyric defaults inside `@lyrics` are `media { video { framerate: native; color-smoothing: 100ms; color-stability: 15%; scene-cut: true; } }`.
 
 - Artwork and video default to `opacity: 1` and `brightness: 50%`. The renderer halves linear light output and keeps the background opaque. Use `background { brightness: 100%; }` for full brightness or `0` for black. Override brightness or opacity in `video` or `artwork`. Automatic dimming still applies unless you set `auto-dim: false`. Background motion pauses with playback in both modes.
-- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native. Animation can continue between captures. To limit both background animation and captures on high-refresh displays, set `background { framerate: 60; }` inside `@lyrics`. This applies to artwork and video. It defaults to `native` and leaves lyric animation and `media video` updates independent.
+- `framerate: native` (also `0`) follows new frames, subject to display refresh and GPU load. Use a positive number such as `10` to limit updates per second. The independent `background video` rate also defaults to native. Animation can continue between captures. To limit both background animation and captures on high-refresh displays, set `background { framerate: 60; }` inside `@lyrics`. This applies to artwork and video. By default the renderer paints at 30 FPS with at least eight blur passes and speed at or below 1, and follows the display otherwise. Lyric animation and `media video` updates remain independent.
 - `color-smoothing` accepts 0–2000 ms. It sets the time to move about 63% toward a new color. Lyrics blend in OKLab. The background has its own blend, defaulting to 250 ms. Set `background { video { color-smoothing: 0ms; brightness-transition: 0ms; } }` for immediate background colors and dimming.
 - `color-stability` (0–100%) gives colors near the last selected primary and secondary a score bonus. Increase it if similarly strong colors trade places too often. For immediate lyric selection set both `color-smoothing: 0ms` and `color-stability: 0%`.
 - `scene-cut: true` skips the lyric blend and stability bonus when the image changes sharply. Set it to `false` to keep blending through cuts.
@@ -1132,9 +1151,9 @@ Hover a name or select a completion for its type, range and example. Hover an an
 | `credits:hover` | `color`, `opacity` |
 | `singer` | `color`, `active-color`, `glow-color`, `align`, `plate-origin`, `icon-origin`, `icon-margin-right` |
 | `stop` | `translate-x`, `translate-y`, `scale`, `scale-x`, `scale-y`, `width`, `letter-spacing`, `glow-radius`, `blur`, `saturate`, `brightness`, `hue-rotate`, `font-weight`, `opacity`, `glow`, `transform`, `easing`, `rotate`, `skew-x`, `skew-y`, `transform-origin`, `sepia`, `glow-opacity`, `radius-to`, `feather`, `direction`, `text-shadow`, `shadow-x`, `shadow-y`, `shadow-blur`, `border-radius`, `border-width`, `plate-scale`, `plate-scale-y`, `plate-origin`, `plate-clip`, `plate-bands`, `plate-keyframe`, `axis-wdth`, `axis-ROND`, `axis-opsz`, `axis-slnt`, `color`, `unsung-color`, `past-color`, `upcoming-color`, `active-color`, `backing-color`, `glow-color`, `long-color`, `background`, `border-color`, `backdrop`, `plate-accent-color`, `plate-tail-color`, `shadow-color` |
-| `background` | `video`, `artwork`, `brightness`, `framerate`, `highlight-gain`, `auto-dim` |
-| `background video` | `enabled`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `brightness`, `opacity`, `dim-strength` |
-| `background artwork` | `transition`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `brightness`, `opacity`, `dim-strength` |
+| `background` | `video`, `artwork`, `brightness`, `framerate`, `highlight-gain`, `auto-dim`, `audio-reactive`, `beat-threshold`, `show-on-browse-pages` |
+| `background video` | `enabled`, `audio-reactive`, `beat-speed`, `beat-zoom`, `zoom-attack`, `zoom-release`, `brightness-sample-size`, `framerate`, `color-smoothing`, `brightness-transition`, `brightness-interval`, `blur-passes`, `sample-width`, `sample-height`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `hdr-dithering`, `brightness`, `opacity`, `dim-strength` |
+| `background artwork` | `transition`, `beat-speed`, `beat-zoom`, `blur-passes`, `saturation`, `warp-intensity`, `animation-speed`, `dithering`, `brightness`, `opacity`, `dim-strength` |
 | `media` | `video` |
 | `media video` | `framerate`, `color-smoothing`, `color-stability`, `scene-cut` |
 

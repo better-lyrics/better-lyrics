@@ -58,6 +58,7 @@
         "wasm/*.wasm",
         "wasm/braccato_gl.js",
         "wasm/background.js",
+        "wasm/background-gl.js",
         "*.js.map",
         "pages/standalone-editor.html",
         "pages/marketplace.html",
