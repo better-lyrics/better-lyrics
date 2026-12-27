@@ -179,6 +179,10 @@ assert.deepEqual(
   "Read the selected occurrence early, then detect its removed successor just once in the last five seconds"
 );
 
+const fallback = Promise.withResolvers<void>();
+const lateArtwork = firstSniffer.getArtworkMetadata("inserted", 0, new AbortController().signal, fallback.resolve);
+await Promise.race([fallback.promise, lateArtwork]);
+
 const insert = (artist: string) => ({
   queueDatas: ["inserted", VIDEO_ID].map(videoId => ({
     content: {
@@ -200,6 +204,11 @@ document.dispatchEvent(
       localizedResponseJson: insert("아티스트"),
     },
   })
+);
+assert.equal(
+  (await lateArtwork)?.smallThumbnail.url,
+  "https://example.com/song.jpg",
+  "The current song can still get its cover after the thumbnail fallback runs"
 );
 assert.equal(
   await firstSniffer.getSongAlbum(VIDEO_ID),

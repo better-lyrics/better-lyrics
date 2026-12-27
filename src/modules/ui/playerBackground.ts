@@ -51,6 +51,7 @@ export function applyBackgroundTheme(theme: PlaybackTheme) {
 function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
   const syncOpacity = () => host.toggleAttribute("blyrics-background-opaque", canvas.hasAttribute("data-opaque"));
   const observer = new MutationObserver(syncOpacity);
+  host.toggleAttribute("blyrics-browse-background", canvas.hasAttribute("data-browse"));
   host.prepend(canvas);
   if (canvas.hasAttribute("data-browse")) updateArtworkVisibility();
   observer.observe(canvas, { attributes: true, attributeFilter: ["data-opaque"] });
@@ -58,16 +59,10 @@ function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
   return () => {
     observer.disconnect();
     host.removeAttribute("blyrics-background-opaque");
+    host.removeAttribute("blyrics-browse-background");
     canvas.remove();
     if (canvas.hasAttribute("data-browse")) updateArtworkVisibility();
   };
-}
-
-function browseHost() {
-  if (location.pathname === "/search") return document.getElementById("search-page");
-  return Array.from(document.querySelectorAll<HTMLElement>(".background-gradient.ytmusic-browse-response")).find(
-    element => element.getClientRects().length
-  );
 }
 
 const preferences = ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled", "backgroundSettings"];
@@ -210,7 +205,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         image = candidate;
       }
     }
-    if (!image || image.complete) backdrop.setSource(image?.naturalWidth ? image : null, playback);
+    if (image?.complete && image.naturalWidth) backdrop.setSource(image, playback);
   }
   async function sync() {
     const owner = visibleDocument();
@@ -221,8 +216,9 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       watchedPage = playerPage;
       if (playerPage) page.observe(playerPage, { attributes: true, attributeFilter: [PLAYER_UI_STATE_ATTRIBUTE] });
     }
-    const browsing = overrides.showOnBrowsePages && isPlayerPageClosed(playerPage);
-    const host = browsing ? browseHost() : playerPage;
+    // The player slides in and out. Its background must stay on the shared layout during the slide.
+    const shared = overrides.showOnBrowsePages;
+    const host = shared ? document.getElementById("layout") : playerPage;
     const render =
       enabled &&
       owner === document &&
@@ -231,7 +227,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       !!host.getClientRects().length &&
       !document.getElementById("better-lyrics-kawarp-player") &&
       !(
-        browsing &&
+        shared &&
+        isPlayerPageClosed(playerPage) &&
         (document.getElementById("better-lyrics-kawarp-search") ||
           document.getElementById("better-lyrics-kawarp-homepage"))
       );
@@ -272,8 +269,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     element.toggleAttribute("data-animated-cover", overrides.videoEnabled !== false);
     element.toggleAttribute("data-palette", palette);
     element.toggleAttribute("data-even", !Object.keys(overrides).some(name => /(BlurPasses|Dithering)$/.test(name)));
-    element.toggleAttribute("data-browse", render && !!browsing);
-    element.style.cssText = browsing
+    element.toggleAttribute("data-browse", render && !!shared);
+    element.style.cssText = shared
       ? "position:fixed;pointer-events:none;z-index:-1;inset:0;width:100vw;height:100vh"
       : "position:absolute;pointer-events:none;z-index:-1;top:calc(-1 * var(--ytmusic-nav-bar-height,64px));left:-240px;width:calc(100% + 240px);height:calc(100% + var(--ytmusic-nav-bar-height,64px) + var(--ytmusic-player-bar-height,72px))";
     try {

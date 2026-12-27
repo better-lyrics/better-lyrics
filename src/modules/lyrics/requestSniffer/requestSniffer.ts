@@ -125,7 +125,12 @@ export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): V
 
 // Preserve the previous 20 ms retry budgets, but only recheck after a response
 // or fallback has populated all its rows, counterpart links and album overrides.
-function waitFor<T>(read: () => T | undefined, maxRetries: number, signal?: AbortSignal): Promise<T | undefined> {
+function waitFor<T>(
+  read: () => T | undefined,
+  maxRetries: number,
+  signal?: AbortSignal,
+  onSlow?: () => void
+): Promise<T | undefined> {
   if (signal?.aborted) return Promise.resolve(undefined);
   const current = read();
   if (current !== undefined) return Promise.resolve(current);
@@ -140,7 +145,8 @@ function waitFor<T>(read: () => T | undefined, maxRetries: number, signal?: Abor
       resolve(value);
     };
     const abort = () => check(true);
-    const timer = setTimeout(abort, (maxRetries + 2) * 20);
+    // The active song can show a fallback and keep waiting until the next song aborts the read.
+    const timer = setTimeout(onSlow ?? abort, (maxRetries + 2) * 20);
     readers.add(check);
     signal?.addEventListener("abort", abort, { once: true });
   });
@@ -174,11 +180,12 @@ export async function getSongMetadata(
 export async function getArtworkMetadata(
   videoId: string,
   maxCheckCount = 250,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  onSlow?: () => void
 ): Promise<VideoMetadata | null> {
-  const song = await getSongMetadata(videoId, maxCheckCount, signal);
+  const song = await waitFor(() => tracks.get(videoId)?.metadata, maxCheckCount, signal, onSlow);
   if (song?.isVideo && song.counterpartVideoId) return tracks.get(song.counterpartVideoId)?.metadata ?? song;
-  return song;
+  return song ?? null;
 }
 
 export function getSongAlbum(videoId: string, signal?: AbortSignal): Promise<string | null | undefined> {
