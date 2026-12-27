@@ -28,7 +28,7 @@ import {
   PictureInPictureHeaderMarquee,
 } from "@modules/ui/pictureInPicture/headerMarquee";
 import { createIntermission, type Intermission } from "@modules/ui/pictureInPicture/intermission";
-import { copyRendererCanvases, rendererCanvas } from "@modules/ui/lyricsRenderer";
+import { copyRendererCanvases, rendererCanvas, rootFontPx } from "@modules/ui/lyricsRenderer";
 import { AD_UP_NEXT_SLOT } from "@modules/ui/pictureInPicture/intermissionText";
 import {
   canFlipStartModeSwitch,
@@ -140,6 +140,8 @@ const LYRICS_MOTION_DEFAULTS = {
 
 const LYRICS_LOADER_ENTER_DELAY = 100;
 const REDUCED_MOTION_LYRICS_DURATION = 150;
+/** The renderer's default lyric size. It does not read a theme's `:root` variables, so neither does the scale. */
+const LYRIC_FONT_REM = 3;
 const LYRICS_EXIT_CLASS = "blyrics-pip-lyrics__exit";
 const LYRICS_HELD_ATTRIBUTE = "data-held";
 const LYRICS_REVEALING_ATTRIBUTE = "data-revealing";
@@ -1423,13 +1425,14 @@ export class PictureInPictureLyricsView {
   readonly syncStageTextScale = (): void => {
     const win = this.pipWindow;
     const sourceWindow = this.sourceDocument.defaultView ?? win;
+    const remPx = rootFontPx(win);
     const scale = stageTextScale({
       viewport: { width: win.innerWidth, height: win.innerHeight },
       screen: { width: sourceWindow.screen.width, height: sourceWindow.screen.height },
       videoAspect: this.videoSize ? this.videoSize.width / this.videoSize.height : null,
-      sourceRemPx: 10,
-      remPx: 10,
-      baseFontPx: 30,
+      sourceRemPx: rootFontPx(sourceWindow),
+      remPx,
+      baseFontPx: LYRIC_FONT_REM * remPx,
     });
     if (this.stageScale === scale) return;
     this.stageScale = scale;
