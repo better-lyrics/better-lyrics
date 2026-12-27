@@ -1264,3 +1264,72 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
   .about__body a, .about__coffee { transition: none; }
   .about__glow { animation: none; }
 }
+
+/* -- Animated background -------------------------------------------------- */
+#background-modal-overlay {
+    --modal-width: 500px;
+
+    .ui-card__tabs {
+        flex: none;
+        padding-inline: var(--text-inset);
+        border-bottom: 1px solid var(--divider-strong);
+        gap: var(--text-inset);
+        overflow-x: auto;
+    }
+
+    .ui-card__tab[aria-selected="true"] {
+        box-shadow: inset 0 -2px var(--text-strong);
+    }
+
+    .ui-modal__body {
+        height: 374px;
+        padding: var(--card-pad);
+        scrollbar-gutter: stable;
+    }
+
+    .background-note {
+        margin: var(--row-pad);
+        color: var(--text-muted);
+        line-height: 1.45;
+        font-size: var(--font-size-sm);
+    }
+
+    .background-actions {
+        display: flex;
+        gap: var(--card-pad);
+        flex-wrap: wrap;
+        padding: var(--row-pad);
+    }
+
+    .background-control {
+        gap: var(--card-pad);
+        padding-inline-end: 4px;
+    }
+
+    .background-control > label:first-child {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .ui-badge { margin-inline-start: 6px; }
+    .ui-badge[hidden] { display: none; }
+
+    input[type="range"] {
+        width: 30%;
+        margin: 0;
+        cursor: pointer;
+        accent-color: var(--switch-on);
+    }
+
+    input:disabled { cursor: default; }
+
+    output {
+        width: 5em;
+        text-align: end;
+        font-size: var(--font-size-sm);
+        font-variant-numeric: tabular-nums;
+    }
+    .background-control button { font-size: var(--font-size-lg); }
+    .background-control button:disabled { opacity: 0.22; }
+}

@@ -164,6 +164,10 @@
 								<span class="ui-row__label" id="isGpuBackgroundHdrEnabled-label">__MSG_options_display_gpuBackgroundHdr__</span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isGpuBackgroundHdrEnabled" aria-labelledby="isGpuBackgroundHdrEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
+							<button class="ui-row" id="background-settings-btn" type="button">
+								<span class="ui-row__label">__MSG_background_title__</span>
+								<span data-icon="chevron"></span>
+							</button>
 						</div>
 						<div class="ui-panel" data-panel="fullscreen">
 							<div class="ui-row">
@@ -597,6 +601,24 @@
 				</div>
 				<div class="ui-modal__foot">
 					<button id="dock-settings-reset" type="button" class="ui-button ui-button--header">__MSG_options_reset__</button>
+				</div>
+			</div>
+		</div>
+
+		<div id="background-modal-overlay" class="ui-modal" hidden="">
+			<div class="ui-modal__surface">
+				<div class="ui-modal__head">
+					<h3 class="ui-modal__title">__MSG_background_title__</h3>
+					<button id="background-modal-close" type="button" class="ui-button ui-button--header ui-button--icon ui-modal__close" data-modal-close="" aria-label="__MSG_ui_close__">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+							<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"></path>
+						</svg>
+					</button>
+				</div>
+				<div class="ui-card__tabs"></div>
+				<div class="ui-modal__body" data-scroll-fade=""></div>
+				<div class="ui-modal__foot">
+					<button type="button" class="ui-button ui-button--compact ui-button--ghost" id="background-reset">__MSG_background_resetAll__</button>
 				</div>
 			</div>
 		</div>

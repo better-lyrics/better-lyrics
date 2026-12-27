@@ -5036,5 +5036,318 @@
   "options_editor_docs_property_brightness_sample_size_type": {
     "message": "Integer · 8–64",
     "description": "Value type for brightness-sample-size in Rics editor help. Keep code identifiers unchanged."
+  },
+
+  "options_editor_docs_property_audio_reactive": {
+    "message": "Respond to beats in the playing track. In video, this also requires the main background switch for beats.",
+    "description": "Explanation for audio-reactive in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_audio_reactive_type": {
+    "message": "Boolean",
+    "description": "Value type for audio-reactive in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_beat_speed": {
+    "message": "Multiply animation speed at the peak of a beat.",
+    "description": "Explanation for beat-speed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_beat_speed_type": {
+    "message": "Number · 1–8",
+    "description": "Value type for beat-speed in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_beat_threshold": {
+    "message": "Raise the threshold to respond only to stronger bass onsets.",
+    "description": "Explanation for beat-threshold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_beat_threshold_type": {
+    "message": "Number · 0.01–1.5",
+    "description": "Value type for beat-threshold in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_beat_zoom": {
+    "message": "Zoom in by this percentage on each beat.",
+    "description": "Explanation for beat-zoom in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_beat_zoom_type": {
+    "message": "Number · 0–10",
+    "description": "Value type for beat-zoom in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_show_on_browse_pages": {
+    "message": "Extend the player background to browse and search pages.",
+    "description": "Explanation for show-on-browse-pages in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_show_on_browse_pages_type": {
+    "message": "Boolean",
+    "description": "Value type for show-on-browse-pages in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_zoom_attack": {
+    "message": "Control how quickly video zoom rises or settles. Higher values respond faster.",
+    "description": "Explanation for zoom-attack zoom-release in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_property_zoom_attack_type": {
+    "message": "Number · 0.01–1",
+    "description": "Value type for zoom-attack zoom-release in Rics editor help. Keep code identifiers unchanged."
+  },
+  "background_title": {
+    "message": "Background settings",
+    "description": "Animated player background settings. title"
+  },
+  "background_general": {
+    "message": "General",
+    "description": "Animated player background settings. general"
+  },
+  "background_artwork": {
+    "message": "Artwork",
+    "description": "Animated player background settings. artwork"
+  },
+  "background_video": {
+    "message": "Video",
+    "description": "Animated player background settings. video"
+  },
+  "background_audio": {
+    "message": "Audio",
+    "description": "Animated player background settings. audio"
+  },
+  "background_cache": {
+    "message": "Cache",
+    "description": "Animated player background settings. cache"
+  },
+  "background_generalHint": {
+    "message": "Settings marked Theme follow your active theme. Your own values return when you switch to a theme that leaves them open.",
+    "description": "Animated player background settings. generalHint"
+  },
+  "background_artworkHint": {
+    "message": "These settings apply to still covers. Animated covers use the video settings.",
+    "description": "Animated player background settings. artworkHint"
+  },
+  "background_videoHint": {
+    "message": "Turn off video colors to use the album cover during music videos.",
+    "description": "Animated player background settings. videoHint"
+  },
+  "background_audioHint": {
+    "message": "React to bass hits in the playing track. Audio stays on this device. Lower the threshold to pick up quieter beats.",
+    "description": "Animated player background settings. audioHint"
+  },
+  "background_cacheFailed": {
+    "message": "Couldn’t access the animated artwork cache.",
+    "description": "Shown when reading or clearing cached artwork fails"
+  },
+  "background_cacheHint": {
+    "message": "The animated artwork cache stores cover links and lookup results. Exported files include artist and album names.",
+    "description": "Animated player background settings. cacheHint"
+  },
+  "background_flashes": {
+    "message": "Fast color changes can cause flashing. Keep color smoothing at 250 ms or higher if you are sensitive to flashes.",
+    "description": "Animated player background settings. flashes"
+  },
+  "background_theme": {
+    "message": "Theme",
+    "description": "Animated player background settings. theme"
+  },
+  "background_native": {
+    "message": "Native",
+    "description": "Animated player background settings. native"
+  },
+  "background_auto": {
+    "message": "Auto",
+    "description": "Animated player background settings. auto"
+  },
+  "background_resetAll": {
+    "message": "Reset all",
+    "description": "Animated player background settings. resetAll"
+  },
+  "background_resetAllHint": {
+    "message": "Reset the background, HDR and animated artwork settings? Values controlled by your theme will stay as they are.",
+    "description": "Animated player background settings. resetAllHint"
+  },
+  "background_reset": {
+    "message": "Reset",
+    "description": "Animated player background settings. reset"
+  },
+  "background_resetOne": {
+    "message": "Reset $setting$",
+    "description": "Animated player background settings. resetOne",
+    "placeholders": {
+      "setting": {
+        "content": "$1",
+        "example": "Brightness"
+      }
+    }
+  },
+  "background_showOnBrowsePages": {
+    "message": "Show on browse pages",
+    "description": "Animated player background settings. showOnBrowsePages"
+  },
+  "background_backgroundBrightness": {
+    "message": "Default brightness",
+    "description": "Animated player background settings. backgroundBrightness"
+  },
+  "background_autoDimBrightArtwork": {
+    "message": "Dim bright images",
+    "description": "Animated player background settings. autoDimBrightArtwork"
+  },
+  "background_highlightGain": {
+    "message": "HDR highlight gain",
+    "description": "Animated player background settings. highlightGain"
+  },
+  "background_backgroundFrameRate": {
+    "message": "Animation frame rate",
+    "description": "Animated player background settings. backgroundFrameRate"
+  },
+  "background_Brightness": {
+    "message": "Brightness",
+    "description": "Animated player background settings. Brightness"
+  },
+  "background_Opacity": {
+    "message": "Opacity",
+    "description": "Animated player background settings. Opacity"
+  },
+  "background_Saturation": {
+    "message": "Saturation",
+    "description": "Animated player background settings. Saturation"
+  },
+  "background_WarpIntensity": {
+    "message": "Warp intensity",
+    "description": "Animated player background settings. WarpIntensity"
+  },
+  "background_AnimationSpeed": {
+    "message": "Animation speed",
+    "description": "Animated player background settings. AnimationSpeed"
+  },
+  "background_BlurPasses": {
+    "message": "Blur passes",
+    "description": "Animated player background settings. BlurPasses"
+  },
+  "background_Dithering": {
+    "message": "Dithering",
+    "description": "Animated player background settings. Dithering"
+  },
+  "background_autoDimStrength": {
+    "message": "Dim strength",
+    "description": "Animated player background settings. autoDimStrength"
+  },
+  "background_kawarpTransitionDuration": {
+    "message": "Cover transition",
+    "description": "Animated player background settings. kawarpTransitionDuration"
+  },
+  "background_videoEnabled": {
+    "message": "Video colors",
+    "description": "Animated player background settings. videoEnabled"
+  },
+  "background_videoColorResponse": {
+    "message": "Color smoothing",
+    "description": "Animated player background settings. videoColorResponse"
+  },
+  "background_videoHdrDitheringScale": {
+    "message": "HDR dithering",
+    "description": "Animated player background settings. videoHdrDitheringScale"
+  },
+  "background_videoDimStrength": {
+    "message": "Dim strength",
+    "description": "Animated player background settings. videoDimStrength"
+  },
+  "background_videoBrightnessTransition": {
+    "message": "Brightness transition",
+    "description": "Animated player background settings. videoBrightnessTransition"
+  },
+  "background_videoBrightnessSampleSize": {
+    "message": "Brightness grid size",
+    "description": "Animated player background settings. videoBrightnessSampleSize"
+  },
+  "background_videoBrightnessInterval": {
+    "message": "Brightness interval",
+    "description": "Animated player background settings. videoBrightnessInterval"
+  },
+  "background_videoSampleWidth": {
+    "message": "Sample width",
+    "description": "Animated player background settings. videoSampleWidth"
+  },
+  "background_videoSampleHeight": {
+    "message": "Sample height",
+    "description": "Animated player background settings. videoSampleHeight"
+  },
+  "background_videoFrameRate": {
+    "message": "Capture frame rate",
+    "description": "Animated player background settings. videoFrameRate"
+  },
+  "background_audioResponsive": {
+    "message": "React to beats",
+    "description": "Animated player background settings. audioResponsive"
+  },
+  "background_audioBeatThreshold": {
+    "message": "Beat threshold",
+    "description": "Animated player background settings. audioBeatThreshold"
+  },
+  "background_audioSpeedMultiplier": {
+    "message": "Artwork beat speed",
+    "description": "Animated player background settings. audioSpeedMultiplier"
+  },
+  "background_kawarpAudioScaleBoost": {
+    "message": "Artwork beat zoom",
+    "description": "Animated player background settings. kawarpAudioScaleBoost"
+  },
+  "background_videoAudioResponsive": {
+    "message": "React to beats in video",
+    "description": "Animated player background settings. videoAudioResponsive"
+  },
+  "background_videoBeatSpeedMultiplier": {
+    "message": "Video beat speed",
+    "description": "Animated player background settings. videoBeatSpeedMultiplier"
+  },
+  "background_videoBeatZoom": {
+    "message": "Video beat zoom",
+    "description": "Animated player background settings. videoBeatZoom"
+  },
+  "background_videoZoomAttack": {
+    "message": "Zoom attack",
+    "description": "Animated player background settings. videoZoomAttack"
+  },
+  "background_videoZoomRelease": {
+    "message": "Zoom release",
+    "description": "Animated player background settings. videoZoomRelease"
+  },
+  "background_importCache": {
+    "message": "Import cache",
+    "description": "Animated player background settings. importCache"
+  },
+  "background_exportCache": {
+    "message": "Export cache",
+    "description": "Animated player background settings. exportCache"
+  },
+  "background_clearCache": {
+    "message": "Clear cache",
+    "description": "Animated player background settings. clearCache"
+  },
+  "background_clearCacheHint": {
+    "message": "Remove all cached cover links and lookup results? Covers will be fetched again as songs play.",
+    "description": "Animated player background settings. clearCacheHint"
+  },
+  "background_cacheStats": {
+    "message": "$count$ entries · $size$ KB",
+    "description": "Animated player background settings. cacheStats",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "5"
+      },
+      "size": {
+        "content": "$2",
+        "example": "7.3"
+      }
+    }
+  },
+  "background_imported": {
+    "message": "Import complete",
+    "description": "Animated player background settings. imported"
+  },
+  "background_importFailed": {
+    "message": "Couldn’t import this file. Check the file type and contents.",
+    "description": "Animated player background settings. importFailed"
+  },
+  "background_saveFailed": {
+    "message": "Couldn’t save the background settings.",
+    "description": "Animated player background settings. saveFailed"
+  },
+  "background_loadFailed": {
+    "message": "Couldn’t read the active theme. Reopen background settings to try again.",
+    "description": "Animated player background settings. loadFailed"
   }
 }

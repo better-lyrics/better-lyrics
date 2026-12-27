@@ -27,6 +27,12 @@ const LYRICS_WINDOW_COVER_PX = 400;
 type Track = { title: string; artist: string; album: string; duration: number };
 let track: Track | undefined;
 let changed: (() => void) | undefined;
+let syncBackground: (() => void) | undefined;
+
+// A browse canvas mounts outside the player subtree observed below.
+export function updateArtworkVisibility() {
+  syncBackground?.();
+}
 
 export function setArtworkTrack(next?: Track) {
   track = next;
@@ -117,6 +123,7 @@ export function watchAnimatedArtwork() {
   function unseen() {
     return (
       isPlayerPageClosed(document.getElementById(PLAYER_PAGE_ID)) &&
+      !document.getElementById("blyrics-gpu-background")?.hasAttribute("data-browse") &&
       !(
         document.documentElement.hasAttribute("blyrics-pip-visible") &&
         document.getElementById("blyrics-gpu-background")?.hasAttribute("data-palette")
@@ -367,6 +374,7 @@ export function watchAnimatedArtwork() {
     configure(changes.isAnimatedAlbumArtEnabled.newValue !== false);
   }
   changed = observe;
+  syncBackground = sync;
   chrome.storage.onChanged.addListener(settings);
   void getSyncStorage<{ isAnimatedAlbumArtEnabled?: boolean }>("isAnimatedAlbumArtEnabled")
     .then(prefs => {
@@ -376,6 +384,7 @@ export function watchAnimatedArtwork() {
   return () => {
     initialized = true;
     changed = undefined;
+    syncBackground = undefined;
     track = undefined;
     chrome.storage.onChanged.removeListener(settings);
     configure(false);

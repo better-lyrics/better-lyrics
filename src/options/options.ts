@@ -85,6 +85,7 @@ import {
 } from "@/options/identityBackup";
 import { attachDeclaredScrollFades, attachScrollFade } from "@/ui/scrollFade";
 import { createSyncIcon, createSyncTag, syncTypeLabel } from "@/ui/syncTag";
+import { initBackgroundSettings } from "@/options/backgroundSettings";
 import { initTooltips } from "@/ui/tooltip";
 
 interface Options extends VideoQualitySettings {
@@ -459,6 +460,7 @@ const restoreOptions = (): void => {
   document.getElementById("clear-cache")!.addEventListener("click", () => clearTransientLyrics());
   setupUnisonActionsModal();
   initPictureInPictureModal();
+  initBackgroundSettings();
   initOffsetModal();
 };
 
