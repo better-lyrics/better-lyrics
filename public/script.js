@@ -234,9 +234,6 @@ export default function initializePlayerBridge() {
     else if (observedPlayer) detachPlayer();
     updateVideoAspectRatioVar(observedVideoElement);
 
-    // Intentionally unconditional. If the initial document_end snapshot races
-    // isolated-world initialization, the next 1 Hz snapshot still initializes
-    // lyrics instead of being suppressed as a duplicate.
     publishPlayerSnapshot();
   };
 
@@ -252,9 +249,12 @@ export default function initializePlayerBridge() {
   };
   const pip = new MutationObserver(syncSnapshotTimer);
   pip.observe(document.documentElement, { attributeFilter: ["blyrics-pip-visible"] });
+  // The isolated world may finish loading after our first player snapshot.
+  document.addEventListener("blyrics-request-player-time", checkPlayerAndPublish, { once: true });
   document.addEventListener("visibilitychange", syncSnapshotTimer);
   const stopPlayerBridge = () => {
     pip.disconnect();
+    document.removeEventListener("blyrics-request-player-time", checkPlayerAndPublish);
     document.removeEventListener("visibilitychange", syncSnapshotTimer);
     clearInterval(snapshotInterval);
     detachPlayer();

@@ -1,228 +1,162 @@
-import type {
-  LongBylineText,
-  NextResponse,
-  QueueItem,
-  ThumbnailElement,
-} from "@modules/lyrics/requestSniffer/NextResponse";
-import { parseTime } from "./utils";
+import type { QueueItem, VideoMetadata } from "./NextResponse";
+import {
+  BROWSE_URL,
+  NEXT_URL,
+  parseQueue,
+  parseShelf,
+  QUEUE_URL,
+  readQueueItem,
+  REQUEST_REPLAY_EVENT,
+  RESPONSE_EVENT,
+} from "./utils";
 
-interface Segment {
-  primaryVideoStartTimeMilliseconds: number;
-  counterpartVideoStartTimeMilliseconds: number;
-  durationMilliseconds: number;
-}
+export type { SegmentMap, VideoMetadata } from "./NextResponse";
+export { getQueueVideoId } from "./utils";
 
-export interface SegmentMap {
-  segment: Segment[];
-  reversed?: boolean;
-}
+type LyricsInfo = ReturnType<typeof parseShelf>;
+const unavailable: LyricsInfo = { hasLyrics: false, lyrics: "", sourceText: "" };
 
-interface LyricsInfo {
-  hasLyrics: boolean;
-  lyrics: string | null;
-  sourceText: string | null;
-}
-
-export interface VideoMetadata {
+interface Shelf {
   id: string;
-  title: string;
-  artist: string;
-  displayTitle: string;
-  displayByline: string;
-  album: string;
-  isVideo: boolean;
-  durationMs: number;
-  thumbnail: ThumbnailElement;
-  smallThumbnail: ThumbnailElement;
-  counterpartVideoId: string | null;
-  segmentMap: SegmentMap | null;
+  users: number;
+  result?: LyricsInfo;
 }
 
-const browseIdToVideoIdMap = new Map<string, string>();
-const videoIdToLyricsMap = new Map<string, LyricsInfo>();
-const videoMetadata = new Map<string, VideoMetadata>();
-const videoIdToAlbumMap = new Map<string, string | null>();
-const REQUEST_REPLAY_EVENT = "blyrics-request-sniff-replay";
-const RESPONSE_EVENT = "blyrics-send-response";
-const REPLAY_RETRY_DELAY_MS = 100;
-const SNIFFER_POLL_MS = 20;
-
-function getPlaylistPanelContents(response: NextResponse): QueueItem[] {
-  return (
-    response.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer
-      ?.tabs?.[0]?.tabRenderer.content?.musicQueueRenderer?.content?.playlistPanelRenderer?.contents ??
-    response.continuationContents?.playlistPanelContinuation?.contents ??
-    response.onResponseReceivedEndpoints?.[0]?.queueUpdateCommand?.inlineContents?.playlistPanelRenderer?.contents ??
-    []
-  );
+interface Track {
+  metadata?: VideoMetadata;
+  sequence: number;
+  overlay?: { album: string; sequence: number } | null;
+  shelf?: Shelf | null;
+  tabSequence?: number;
 }
 
-function getQueueInserts(response: { queueDatas?: { content?: QueueItem }[] }): QueueItem[] {
-  return response.queueDatas?.flatMap(entry => entry.content ?? []) ?? [];
-}
+const tracks = new Map<string, Track>();
+const shelves = new Map<string, Shelf>();
+const readers = new Set<(cancel?: boolean) => void>();
 
-function primaryVideo(item: QueueItem) {
-  return (
-    item.playlistPanelVideoRenderer ??
-    item.playlistPanelVideoWrapperRenderer?.primaryRenderer?.playlistPanelVideoRenderer
-  );
-}
-
-function counterpartVideo(item: QueueItem) {
-  return item.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.counterpartRenderer?.playlistPanelVideoRenderer;
-}
-
-type QueueVideo = NonNullable<ReturnType<typeof primaryVideo> | ReturnType<typeof counterpartVideo>>;
-
-function extractByLineInfo(longByLineText: LongBylineText): [string, string] {
-  const artists: string[] = [];
-  let album = "";
-  const runs = longByLineText?.runs;
-  if (!runs) {
-    return ["", album];
+function trackFor(videoId: string): Track {
+  let track = tracks.get(videoId);
+  if (!track) {
+    track = { sequence: 0 };
+    tracks.set(videoId, track);
   }
-  for (const run of runs) {
-    const browse = run.navigationEndpoint?.browseEndpoint;
-    const pageType = browse?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType;
-    if (pageType === "MUSIC_PAGE_TYPE_ALBUM") {
-      album = run.text;
-    } else if (browse) {
-      artists.push(run.text);
+  return track;
+}
+
+// Paired audio and video tabs can share a shelf. Release old lyrics once
+// the last track using that browse id gets a replacement.
+function selectShelf(track: Track, id: string | null) {
+  const prior = track.shelf;
+  if (prior?.id === id) return prior;
+  if (prior && --prior.users === 0) shelves.delete(prior.id);
+  if (!id) {
+    track.shelf = null;
+    return;
+  }
+  let shelf = shelves.get(id);
+  if (!shelf) {
+    shelf = { id, users: 0 };
+    shelves.set(id, shelf);
+  }
+  shelf.users++;
+  track.shelf = shelf;
+  return shelf;
+}
+
+function saveOverlay(track: Track, overlay: NonNullable<Track["overlay"]>): void {
+  if (track.sequence <= overlay.sequence && (track.overlay?.sequence ?? 0) <= overlay.sequence) {
+    track.overlay = overlay;
+  }
+}
+
+// A continuation can supply rows without a tab, and a tab refresh can arrive
+// before an older queue's English retry. Keep their response order independently.
+function saveQueue(
+  { videos, videoId, album, browseId, tabOnly }: ReturnType<typeof parseQueue> & { tabOnly?: boolean },
+  sequence: number
+): void {
+  for (const video of videos) {
+    const track = trackFor(video.id);
+    if (track.sequence > sequence) continue;
+    track.metadata = video;
+    track.sequence = sequence;
+    if (track.overlay) {
+      if (track.overlay.sequence <= sequence) track.overlay = undefined;
+      else if (video.counterpartVideoId) saveOverlay(trackFor(video.counterpartVideoId), track.overlay);
     }
   }
-
-  if (artists.length === 0) {
-    const bulletIndex = runs.findIndex(run => run.text.trim() === "•");
-    const namedRuns = bulletIndex === -1 ? runs : runs.slice(0, bulletIndex);
-    return [
-      namedRuns
-        .map(run => run.text)
-        .join("")
-        .trim(),
-      album,
-    ];
+  if (!videoId) return;
+  const track = trackFor(videoId);
+  if (album) {
+    const overlay = { album, sequence };
+    saveOverlay(track, overlay);
+    const counterpart = track.metadata?.counterpartVideoId;
+    if (counterpart) saveOverlay(trackFor(counterpart), overlay);
+  } else if (!tabOnly && !track.metadata && !track.overlay) {
+    track.overlay = null;
   }
-
-  return [artists.join(", "), album];
-}
-
-function readVideo(video: QueueVideo, localized?: QueueVideo): VideoMetadata | null {
-  const title = video.title?.runs?.[0]?.text;
-  const thumbnails = video.thumbnail?.thumbnails;
-  const thumbnail = thumbnails?.at(-1);
-  if (!video.videoId || !title || !thumbnail || !thumbnails) return null;
-
-  const byline = video.longBylineText ?? video.shortBylineText;
-  const displayByline = localized?.longBylineText ?? localized?.shortBylineText ?? byline;
-  const [artist, album] = extractByLineInfo(byline);
-  return {
-    id: video.videoId,
-    title,
-    artist,
-    album,
-    displayTitle: localized?.title?.runs?.[0]?.text ?? title,
-    displayByline:
-      (displayByline?.runs ?? [])
-        .map(run => run.text)
-        .join("")
-        .trim() || artist,
-    isVideo: thumbnail.height !== thumbnail.width,
-    durationMs: parseTime(video.lengthText?.runs?.[0]?.text) || 0,
-    thumbnail,
-    smallThumbnail: thumbnails[0],
-    counterpartVideoId: null,
-    segmentMap: null,
-  };
-}
-
-function cacheQueueItems(items: QueueItem[], localizedItems?: QueueItem[]): void {
-  const localized = new Map<string, QueueVideo>();
-  for (const item of localizedItems ?? []) {
-    for (const video of [primaryVideo(item), counterpartVideo(item)]) {
-      if (video) localized.set(video.videoId, video);
-    }
-  }
-
-  for (const item of items) {
-    const primary = primaryVideo(item);
-    const counterpart = counterpartVideo(item);
-    const segments = item.playlistPanelVideoWrapperRenderer?.counterpart?.[0]?.segmentMap?.segment;
-    for (const video of [primary, counterpart]) {
-      if (!video) continue;
-      if (!localizedItems && videoMetadata.get(video.videoId)?.artist) continue;
-      const reversed = video === counterpart;
-      const other = reversed ? primary : counterpart;
-      const song = readVideo(video, localized.get(video.videoId));
-      if (!song) continue;
-      song.counterpartVideoId = other?.videoId ?? null;
-      if (other && segments) {
-        song.segmentMap = {
-          reversed,
-          segment: segments.map(segment => ({
-            primaryVideoStartTimeMilliseconds: Number(
-              reversed ? segment.counterpartVideoStartTimeMilliseconds : segment.primaryVideoStartTimeMilliseconds
-            ),
-            counterpartVideoStartTimeMilliseconds: Number(
-              reversed ? segment.primaryVideoStartTimeMilliseconds : segment.counterpartVideoStartTimeMilliseconds
-            ),
-            durationMilliseconds: Number(segment.durationMilliseconds),
-          })),
-        };
-      }
-      videoMetadata.set(song.id, song);
-      videoIdToAlbumMap.set(song.id, song.album);
-    }
+  if (browseId !== undefined && sequence >= (track.tabSequence ?? 0)) {
+    track.tabSequence = sequence;
+    selectShelf(track, browseId);
   }
 }
 
-export function getQueueVideoId(item?: QueueItem | null): string | undefined {
-  if (!item) return undefined;
-  const primary = primaryVideo(item);
-  if (!primary) return undefined;
-  const thumbnail = primary.thumbnail?.thumbnails?.at(-1);
-  return thumbnail && thumbnail.width !== thumbnail.height
-    ? (counterpartVideo(item)?.videoId ?? primary.videoId)
-    : primary.videoId;
+function wakeReaders(): void {
+  for (const read of readers) read();
 }
 
 export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): VideoMetadata | undefined {
-  if (fallback && !videoMetadata.get(videoId)?.artist) cacheQueueItems([fallback]);
-  return videoMetadata.get(videoId);
+  const song = tracks.get(videoId)?.metadata;
+  if (!fallback || song?.artist) return song;
+  const videos: VideoMetadata[] = [];
+  readQueueItem(fallback, videos);
+  for (const video of videos) {
+    const track = trackFor(video.id);
+    if (track.metadata?.artist) continue;
+    track.metadata = video;
+  }
+  wakeReaders();
+  return tracks.get(videoId)?.metadata;
 }
 
-let firstRequestMissedVideoId: string | null = null;
-
-async function waitFor<T>(read: () => T | undefined, maxRetries: number, signal?: AbortSignal): Promise<T | undefined> {
-  if (signal?.aborted) return undefined;
-  const cached = read();
-  if (cached !== undefined) return cached;
+// Preserve the previous 20 ms retry budgets, but only recheck after a response
+// or fallback has populated all its rows, counterpart links and album overrides.
+function waitFor<T>(read: () => T | undefined, maxRetries: number, signal?: AbortSignal): Promise<T | undefined> {
+  if (signal?.aborted) return Promise.resolve(undefined);
+  const current = read();
+  if (current !== undefined) return Promise.resolve(current);
 
   return new Promise(resolve => {
-    const finish = (result?: T) => {
-      clearInterval(timer);
+    const check = (cancel = false) => {
+      const value = cancel ? undefined : read();
+      if (value === undefined && !cancel) return;
+      readers.delete(check);
+      clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
-      resolve(result);
+      resolve(value);
     };
-    const abort = () => finish();
-    let retries = 0;
-    const timer = setInterval(() => {
-      const result = read();
-      if (result !== undefined || retries++ > maxRetries) finish(result);
-    }, SNIFFER_POLL_MS);
+    const abort = () => check(true);
+    const timer = setTimeout(abort, (maxRetries + 2) * 20);
+    readers.add(check);
     signal?.addEventListener("abort", abort, { once: true });
   });
+}
+
+function lyricsFor(track?: Track): LyricsInfo | undefined {
+  return track?.shelf === null ? unavailable : track?.shelf?.result;
 }
 
 export async function getLyrics(videoId: string, maxRetries = 250, signal?: AbortSignal): Promise<LyricsInfo> {
   const result = await waitFor(
     () => {
-      const other = videoMetadata.get(videoId)?.counterpartVideoId;
-      return videoIdToLyricsMap.get(videoId) ?? (other ? videoIdToLyricsMap.get(other) : undefined);
+      const track = tracks.get(videoId);
+      const other = track?.metadata?.counterpartVideoId;
+      return lyricsFor(track) ?? (other ? lyricsFor(tracks.get(other)) : undefined);
     },
     maxRetries,
     signal
   );
-  return result ?? { hasLyrics: false, lyrics: "", sourceText: "" };
+  return result ?? unavailable;
 }
 
 export async function getSongMetadata(
@@ -230,7 +164,7 @@ export async function getSongMetadata(
   maxCheckCount = 250,
   signal?: AbortSignal
 ): Promise<VideoMetadata | null> {
-  return (await waitFor(() => videoMetadata.get(videoId), maxCheckCount, signal)) ?? null;
+  return (await waitFor(() => tracks.get(videoId)?.metadata, maxCheckCount, signal)) ?? null;
 }
 
 export async function getArtworkMetadata(
@@ -239,108 +173,60 @@ export async function getArtworkMetadata(
   signal?: AbortSignal
 ): Promise<VideoMetadata | null> {
   const song = await getSongMetadata(videoId, maxCheckCount, signal);
-  if (song?.isVideo && song.counterpartVideoId) return videoMetadata.get(song.counterpartVideoId) ?? song;
+  if (song?.isVideo && song.counterpartVideoId) return tracks.get(song.counterpartVideoId)?.metadata ?? song;
   return song;
 }
 
 export function getSongAlbum(videoId: string, signal?: AbortSignal): Promise<string | null | undefined> {
-  return waitFor(() => videoIdToAlbumMap.get(videoId), 250, signal);
+  return waitFor(
+    () => {
+      const track = tracks.get(videoId);
+      if (track?.overlay) return track.overlay.album;
+      return track?.metadata?.album ?? (track?.overlay === null ? null : undefined);
+    },
+    250,
+    signal
+  );
 }
 
 export function setupRequestSniffer(): () => void {
-  let url = new URL(window.location.href);
-  if (url.searchParams.has("v")) {
-    firstRequestMissedVideoId = url.searchParams.get("v");
-  }
-
-  const handleSniffResponse = (event: Event): void => {
+  let initialVideoId = new URL(window.location.href).searchParams.get("v");
+  const handleResponse = (event: Event): void => {
     if (!(event instanceof CustomEvent)) return;
-    let { /** @type string */ url, requestJson, responseJson, localizedResponseJson } = event.detail;
-    if (matchesPath(url, "/youtubei/v1/music/get_queue")) {
-      cacheQueueItems(getQueueInserts(responseJson), getQueueInserts(localizedResponseJson ?? responseJson));
-      return;
-    }
-    if (matchesPath(url, "/youtubei/v1/next")) {
-      cacheQueueItems(
-        getPlaylistPanelContents(responseJson),
-        getPlaylistPanelContents(localizedResponseJson ?? responseJson)
-      );
-
-      const videoId = requestJson.videoId ?? responseJson.currentVideoEndpoint?.watchEndpoint?.videoId;
-      if (!videoId) return;
-
-      const album =
-        responseJson?.playerOverlays?.playerOverlayRenderer?.browserMediaSession?.browserMediaSessionRenderer?.album
-          ?.runs[0]?.text;
-      if (album) {
-        videoIdToAlbumMap.set(videoId, album);
-        const counterpart = videoMetadata.get(videoId)?.counterpartVideoId;
-        if (counterpart) videoIdToAlbumMap.set(counterpart, album);
-      } else if (!videoIdToAlbumMap.has(videoId)) {
-        videoIdToAlbumMap.set(videoId, null);
+    const { url, requestJson, responseJson, queue, shelf } = event.detail ?? {};
+    if (typeof url !== "string") return;
+    // A previous MAIN script can still send raw responses during hot reload.
+    if (url.startsWith(NEXT_URL) || url.startsWith(QUEUE_URL)) {
+      if (!queue && !responseJson) return;
+      const result = queue ?? parseQueue(requestJson?.videoId, responseJson, event.detail.localizedResponseJson);
+      if (!Array.isArray(result.videos)) return;
+      // A partial /next can arrive before this video's first lyrics tab.
+      if (result.videoId && (result.videoId !== initialVideoId || result.browseId !== undefined)) initialVideoId = null;
+      saveQueue(result, event.detail.sequence ?? 0);
+      if (readers.size) queueMicrotask(wakeReaders);
+    } else if (url.startsWith(BROWSE_URL)) {
+      const browseId = event.detail.browseId ?? requestJson?.browseId;
+      if (typeof browseId !== "string" || !browseId || (!shelf && !responseJson)) return;
+      const result = shelf ?? parseShelf(responseJson);
+      let tab = shelves.get(browseId);
+      if (!tab && initialVideoId && !event.detail.awaitingQueue && result.hasLyrics) {
+        tab = selectShelf(trackFor(initialVideoId), browseId);
+        initialVideoId = null;
       }
-
-      let lyricsTab =
-        responseJson.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer
-          ?.tabs[1]?.tabRenderer;
-      if (lyricsTab && lyricsTab.unselectable) {
-        videoIdToLyricsMap.set(videoId, { hasLyrics: false, lyrics: "", sourceText: "" });
-      } else if (lyricsTab) {
-        let browseId = lyricsTab.endpoint?.browseEndpoint?.browseId;
-        if (browseId) {
-          browseIdToVideoIdMap.set(browseId, videoId);
-        }
-      }
-    } else if (matchesPath(url, "/youtubei/v1/browse")) {
-      let browseId = requestJson.browseId;
-      let videoId = browseIdToVideoIdMap.get(browseId);
-
-      if (browseId !== undefined && videoId === undefined && firstRequestMissedVideoId !== null) {
-        // it is possible that we missed the first request, so let's just try it with this id
-        videoId = firstRequestMissedVideoId;
-      }
-
-      if (videoId !== undefined) {
-        let lyrics =
-          responseJson.contents?.sectionListRenderer?.contents?.[0]?.musicDescriptionShelfRenderer?.description
-            ?.runs?.[0]?.text;
-        let sourceText =
-          responseJson.contents?.sectionListRenderer?.contents?.[0]?.musicDescriptionShelfRenderer?.footer?.runs?.[0]
-            ?.text;
-        if (lyrics && sourceText) {
-          videoIdToLyricsMap.set(videoId, { hasLyrics: true, lyrics, sourceText });
-          if (videoId === firstRequestMissedVideoId) {
-            browseIdToVideoIdMap.set(browseId, videoId);
-            firstRequestMissedVideoId = null;
-          }
-        } else {
-          videoIdToLyricsMap.set(videoId, { hasLyrics: false, lyrics: null, sourceText: null });
-        }
-      }
+      if (!tab) return;
+      tab.result = result;
+      wakeReaders();
     }
   };
 
-  document.addEventListener(RESPONSE_EVENT, handleSniffResponse);
-
-  const requestReplay = (): void => {
-    document.dispatchEvent(new Event(REQUEST_REPLAY_EVENT));
-  };
-  requestReplay();
-  // Extension.js injects the MAIN and ISOLATED entries independently. The immediate request is
-  // normally handled by the old or new interceptor; one retry covers the brief handoff between them.
-  const replayRetry = window.setTimeout(requestReplay, REPLAY_RETRY_DELAY_MS);
+  document.addEventListener(RESPONSE_EVENT, handleResponse);
+  const requestReplay = () => document.dispatchEvent(new Event(REQUEST_REPLAY_EVENT, { cancelable: true }));
+  // Retry only if MAIN didn't acknowledge the request during an extension.js handoff.
+  const retry = requestReplay() ? window.setTimeout(requestReplay, 100) : undefined;
 
   return () => {
-    window.clearTimeout(replayRetry);
-    document.removeEventListener(RESPONSE_EVENT, handleSniffResponse);
+    window.clearTimeout(retry);
+    document.removeEventListener(RESPONSE_EVENT, handleResponse);
+    for (const read of readers) read(true);
   };
-}
-
-function matchesPath(urlString: string, path: string) {
-  try {
-    let url = new URL(urlString);
-    return url && url.pathname.startsWith(path) && url.origin === "https://music.youtube.com";
-  } catch (_e) {
-    return false;
-  }
 }

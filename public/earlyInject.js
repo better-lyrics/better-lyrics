@@ -1,262 +1,234 @@
-/**
- * @fileoverview Early injection script for request interception.
- * Intercepts YouTube Music API requests to extract song metadata and timing information.
- */
+import {
+  BROWSE_URL,
+  NEXT_URL,
+  parseQueue,
+  parseShelf,
+  queueTab,
+  QUEUE_URL,
+  REQUEST_REPLAY_EVENT,
+  RESPONSE_EVENT,
+} from "@modules/lyrics/requestSniffer/utils";
 
 /**
- * Extension.js content-script entrypoint. The framework mounts this function and
- * calls the returned cleanup before reinjecting an updated build.
+ * Keep the page's localized titles for display. Only the request for canonical
+ * artist and album names changes locale, using the same credentials as the page.
  */
+async function englishQueue(fetch, url, request, headers) {
+  request.context.client.hl = "en";
+  const englishHeaders = new Headers(headers);
+  englishHeaders.delete("content-encoding");
+  englishHeaders.delete("content-length");
+  const response = await fetch(url.replace(/([?&]hl=)[^&]+/i, "$1en"), {
+    method: "POST",
+    headers: englishHeaders,
+    body: JSON.stringify(request),
+    credentials: "include",
+    signal: AbortSignal.timeout(3000),
+  });
+  if (!response.ok) throw new Error(`Queue request failed (${response.status})`);
+  const data = await response.json();
+  if (!data || data.error) throw new Error("Invalid English queue");
+  return data;
+}
+
+async function readRequest(request) {
+  if (request.method !== "POST" || !request.body) return {};
+  const encoding = request.headers.get("content-encoding")?.toLowerCase();
+  if ((encoding === "gzip" || encoding === "deflate") && typeof DecompressionStream !== "undefined") {
+    return new Response(request.body.pipeThrough(new DecompressionStream(encoding))).json();
+  }
+  return request.json();
+}
+
+async function readResponse(response, browse) {
+  try {
+    if (!browse) return (await response.json()) ?? {};
+    const body = await response.text();
+    // Most /browse payloads are home or artist pages. A shelf key may use a JSON escape.
+    if (!body.includes("musicDescriptionShelfRenderer") && !/\\u00[4-7]/.test(body)) return {};
+    return JSON.parse(body) ?? {};
+  } catch (error) {
+    console.error("Better Lyrics: Error reading response JSON:", error);
+    return {};
+  }
+}
+
+function emit(detail) {
+  if (detail) document.dispatchEvent(new CustomEvent(RESPONSE_EVENT, { detail }));
+}
+
+/** Extension.js cleans up the interceptor before reinjecting an updated build. */
 export default function initializeRequestInterceptor() {
-  const REQUEST_REPLAY_EVENT = "blyrics-request-sniff-replay";
-  const RESPONSE_EVENT = "blyrics-send-response";
-  const REPLAY_CACHE_KEY = Symbol.for("better-lyrics.request-sniffer-replay-cache");
-  const REPLAY_CACHE_VERSION = 1;
-  const MAX_BROWSE_REPLAY_ENTRIES = 32;
+  const key = Symbol.for("better-lyrics.request-sniffer-replay-cache");
+  const previous = window[key];
+  const cache =
+    previous?.version === 2 && previous.browseResponses instanceof Map
+      ? previous
+      : { version: 2, sequence: 0, pending: 0, browseResponses: new Map() };
+  window[key] = cache;
 
-  /** Store reference to original fetch function */
-  const originalFetch = window.fetch;
-
-  function getLyricsBrowseId(responseJson) {
-    return (
-      responseJson?.contents?.singleColumnMusicWatchNextResultsRenderer?.tabbedRenderer?.watchNextTabbedResultsRenderer
-        ?.tabs?.[1]?.tabRenderer?.endpoint?.browseEndpoint?.browseId ?? null
-    );
-  }
-
-  // The isolated-world content script is replaced during hot reload, including all of its
-  // module-scoped Maps. Keep the raw responses in the page world, whose `window` survives that
-  // reinjection, so the next content-script generation can rebuild its parsed caches.
-  const existingReplayCache = window[REPLAY_CACHE_KEY];
-  const replayCache =
-    existingReplayCache?.version === REPLAY_CACHE_VERSION && existingReplayCache.browseResponses instanceof Map
-      ? existingReplayCache
-      : {
-          version: REPLAY_CACHE_VERSION,
-          lastNextResponse: null,
-          lyricsBrowseId: null,
-          browseResponses: new Map(),
-        };
-  replayCache.lyricsBrowseId = getLyricsBrowseId(replayCache.lastNextResponse?.responseJson);
-  if (replayCache.lastNextResponse) {
-    for (const browseId of replayCache.browseResponses.keys()) {
-      if (browseId !== replayCache.lyricsBrowseId) replayCache.browseResponses.delete(browseId);
+  // A continuation, tab refresh or song change can replace just part of /next.
+  // These slots normally reference the same projection, never the raw responses.
+  function rememberQueue(detail) {
+    const { videoId, videos, browseId } = detail.queue;
+    const newer = prior => !prior || prior.sequence <= detail.sequence;
+    if (videoId && newer(cache.current)) {
+      if (videoId !== cache.current?.queue.videoId) cache.tab = undefined;
+      cache.current = detail;
     }
-  }
-  window[REPLAY_CACHE_KEY] = replayCache;
-
-  function emitSniffResponse(detail) {
-    document.dispatchEvent(new CustomEvent(RESPONSE_EVENT, { detail }));
-  }
-
-  function rememberSniffResponse(detail) {
-    let path;
-    try {
-      path = new URL(detail.url).pathname;
-    } catch (_error) {
-      return;
-    }
-
-    if (path.startsWith("/youtubei/v1/next")) {
-      replayCache.lastNextResponse = detail;
-      replayCache.lyricsBrowseId = getLyricsBrowseId(detail.responseJson);
-      for (const browseId of replayCache.browseResponses.keys()) {
-        if (browseId !== replayCache.lyricsBrowseId) replayCache.browseResponses.delete(browseId);
+    if (browseId !== undefined && videoId === cache.current?.queue.videoId && newer(cache.tab)) cache.tab = detail;
+    if (videos.length) {
+      if (newer(cache.page)) cache.page = detail;
+      if (videoId && newer(cache.playlist) && (browseId !== undefined || videos.some(song => song.id === videoId))) {
+        cache.playlist = detail;
       }
+    }
+  }
+
+  function rememberBrowse(detail) {
+    const { browseId } = detail;
+    if (!cache.pending && cache.tab && browseId !== cache.tab.queue.browseId) return;
+    const responses = cache.browseResponses;
+    responses.delete(browseId);
+    responses.set(browseId, detail);
+    if (responses.size > 32) responses.delete(responses.keys().next().value);
+  }
+
+  // An interceptor from before this update may still hold the startup responses.
+  if (previous?.version === 1 && previous.browseResponses instanceof Map) {
+    const last = previous.lastNextResponse;
+    if (last?.responseJson) {
+      const queue = parseQueue(last.requestJson?.videoId, last.responseJson, last.localizedResponseJson);
+      rememberQueue({ url: NEXT_URL, sequence: 0, queue });
+    }
+    for (const [browseId, detail] of previous.browseResponses) {
+      rememberBrowse({ url: BROWSE_URL, browseId, shelf: parseShelf(detail.responseJson ?? {}) });
+    }
+  }
+
+  function replay(event) {
+    if (cache.interceptor !== interceptedFetch) return;
+    event?.preventDefault();
+    // Establish the tab and counterpart associations before replaying their lyrics.
+    const records = new Set([cache.playlist, cache.tab, cache.page, cache.current]);
+    for (const detail of [...records].filter(Boolean).sort((a, b) => a.sequence - b.sequence)) emit(detail);
+    if (cache.tab) emit(cache.browseResponses.get(cache.tab.queue.browseId));
+    else if (!cache.pending) {
+      for (const detail of cache.browseResponses.values()) emit(detail);
+    }
+  }
+
+  async function inspect(response, url, body, headers, sequence) {
+    const request = await body;
+    const browse = url.startsWith(BROWSE_URL);
+    const browseId = request?.browseId;
+    if (browse && (typeof browseId !== "string" || !browseId)) return response.body?.cancel();
+    const local = await readResponse(response, browse);
+    if (browse) {
+      const detail = { url: BROWSE_URL, browseId, shelf: parseShelf(local) };
+      rememberBrowse(detail);
+      emit(cache.pending ? { ...detail, awaitingQueue: true } : detail);
       return;
     }
 
-    if (!path.startsWith("/youtubei/v1/browse")) return;
-    const browseId = detail.requestJson?.browseId;
-    if (typeof browseId !== "string" || browseId.length === 0) return;
-    // Once `/next` identifies the lyrics endpoint, unrelated browse payloads (home, artist,
-    // album, etc.) are intentionally not retained. Some of those responses are very large.
-    if (replayCache.lastNextResponse && browseId !== replayCache.lyricsBrowseId) return;
-
-    // Refresh insertion order so the bounded cache retains the most recently used responses.
-    replayCache.browseResponses.delete(browseId);
-    replayCache.browseResponses.set(browseId, detail);
-    while (replayCache.browseResponses.size > MAX_BROWSE_REPLAY_ENTRIES) {
-      const oldestBrowseId = replayCache.browseResponses.keys().next().value;
-      replayCache.browseResponses.delete(oldestBrowseId);
-    }
-  }
-
-  function replaySniffResponses() {
-    // `/next` establishes browseId -> videoId associations, so it must be replayed before the
-    // corresponding `/browse` responses that contain the lyrics.
-    if (replayCache.lastNextResponse) emitSniffResponse(replayCache.lastNextResponse);
-    for (const detail of replayCache.browseResponses.values()) emitSniffResponse(detail);
-  }
-
-  const handleReplayRequest = () => replaySniffResponses();
-  document.addEventListener(REQUEST_REPLAY_EVENT, handleReplayRequest);
-
-  // -- English byline override --------------------------
-  function dispatchSniffResponse(url, requestJson, responseJson, status, localizedResponseJson) {
-    const detail = { url, requestJson, responseJson, localizedResponseJson, status, timestamp: Date.now() };
-    rememberSniffResponse(detail);
-    emitSniffResponse(detail);
-  }
-
-  /**
-   * Re-fetches a queue metadata request forcing the English locale so the request sniffer reads
-   * canonical (non-localized) artist and album names. Reuses the page's auth via originalFetch.
-   *
-   * @param {string} url - Original request URL
-   * @param {string} requestBodyText - Original request body (JSON string)
-   * @param {Headers} headers - Original request headers
-   * @returns {Promise<object>} Parsed English response
-   */
-  async function fetchEnglishQueue(url, requestBodyText, headers) {
-    const body = JSON.parse(requestBodyText);
-    if (!body?.context?.client) {
-      throw new Error("Missing client context");
-    }
-    body.context.client.hl = "en";
-
-    const englishUrl = url.replace(/([?&]hl=)[^&]+/i, "$1en");
-    const englishHeaders = new Headers(headers);
-    englishHeaders.delete("content-encoding");
-    englishHeaders.delete("content-length");
-
-    const response = await originalFetch(englishUrl, {
-      method: "POST",
-      headers: englishHeaders,
-      body: JSON.stringify(body),
-      credentials: "include",
-    });
-    if (!response.ok) throw new Error(`Queue request failed (${response.status})`);
-    return response.json();
-  }
-
-  /**
-   * Overrides the global fetch function to intercept YouTube Music API requests.
-   * Extracts and dispatches song data for lyrics synchronization.
-   *
-   * @param {string|Request} request - Fetch request URL or Request object
-   * @param {RequestInit} [init] - Optional fetch configuration
-   * @returns {Promise<Response>} The original fetch response
-   */
-  const interceptedFetch = async function (request, init) {
-    const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
-    const urlString = url.startsWith("/youtubei/") ? window.location.origin + url : url;
-    const isQueueMetadata =
-      urlString.startsWith("https://music.youtube.com/youtubei/v1/next") ||
-      urlString.startsWith("https://music.youtube.com/youtubei/v1/music/get_queue");
-
-    if (isQueueMetadata || urlString.startsWith("https://music.youtube.com/youtubei/v1/browse")) {
+    const next = url.startsWith(NEXT_URL);
+    const locale = request?.context?.client?.hl;
+    let english;
+    if (locale && locale !== "en") {
+      const tab = next && queueTab(request.videoId, local);
+      if (tab) {
+        const detail = { url: NEXT_URL, sequence, queue: tab };
+        rememberQueue(detail);
+        emit(detail);
+        if (tab.browseId) emit(cache.browseResponses.get(tab.browseId));
+      }
       try {
-        const requestToFetch = request instanceof Request ? request.clone() : request;
-        const originalRequestForJson = request instanceof Request ? request.clone() : new Request(urlString, init);
-
-        // Determine the request method to avoid reading body of GET requests
-        const method = originalRequestForJson.method || (init && init.method) || "GET";
-
-        const response = await originalFetch(requestToFetch, init);
-        const clonedResponseForJson = response.clone();
-
-        // Only read the request body if it's a POST request
-        let requestBodyPromise;
-        if (method.toUpperCase() === "POST") {
-          const contentEncoding = originalRequestForJson.headers.get("content-encoding")?.toLowerCase();
-          if (
-            (contentEncoding === "gzip" || contentEncoding === "deflate") &&
-            typeof DecompressionStream !== "undefined"
-          ) {
-            requestBodyPromise = originalRequestForJson
-              .arrayBuffer()
-              .then(async buffer => {
-                try {
-                  const ds = new DecompressionStream(contentEncoding);
-                  const decompressedStream = new Response(buffer).body.pipeThrough(ds);
-                  return await new Response(decompressedStream).text();
-                } catch (e) {
-                  console.error("Better Lyrics: Error decompressing request body:", e);
-                  return "{}";
-                }
-              })
-              .catch(e => {
-                console.error("Better Lyrics: Error reading request arrayBuffer:", e);
-                return "{}";
-              });
-          } else {
-            requestBodyPromise = originalRequestForJson.text().catch(e => {
-              console.error("Better Lyrics: Error reading request text:", e);
-              return "{}";
-            });
-          }
-        } else {
-          // For GET or other methods, resolve immediately with an empty object string
-          requestBodyPromise = Promise.resolve("{}");
-        }
-
-        Promise.all([
-          requestBodyPromise,
-          clonedResponseForJson.text().catch(e => {
-            console.error("Better Lyrics: Error reading response text:", e);
-            return "{}";
-          }),
-        ])
-          .then(awaitedTexts => {
-            let requestJson, responseJson;
-            try {
-              // No need to parse requestJson if it wasn't a POST, but the empty object handles it gracefully
-              requestJson = JSON.parse(awaitedTexts[0]);
-            } catch (e) {
-              console.error("Better Lyrics: Error parsing request JSON for URL:", urlString, e);
-              requestJson = { error: "Failed to parse request JSON" };
-            }
-            try {
-              responseJson = JSON.parse(awaitedTexts[1]);
-            } catch (e) {
-              console.error(
-                "Better Lyrics: Error parsing response JSON for URL:",
-                clonedResponseForJson.url || urlString,
-                e
-              );
-              responseJson = { error: "Failed to parse response JSON" };
-            }
-
-            const eventUrl = clonedResponseForJson.url || urlString;
-            const status = clonedResponseForJson.status;
-            const origHl = requestJson?.context?.client?.hl;
-
-            if (isQueueMetadata && origHl && origHl !== "en") {
-              fetchEnglishQueue(urlString, awaitedTexts[0], originalRequestForJson.headers).then(
-                englishJson => dispatchSniffResponse(eventUrl, requestJson, englishJson, status, responseJson),
-                error => {
-                  console.error("Better Lyrics: English queue fetch failed, using localized response:", error);
-                  dispatchSniffResponse(eventUrl, requestJson, responseJson, status);
-                }
-              );
-            } else {
-              dispatchSniffResponse(eventUrl, requestJson, responseJson, status);
-            }
-          })
-          .catch(error => {
-            console.error(
-              "Better Lyrics: Error in Promise.all processing:",
-              error,
-              clonedResponseForJson.url || urlString
-            );
-          });
-
-        return response; // Return the original response fetched
+        english = await englishQueue(originalFetch, url, request, headers);
       } catch (error) {
-        console.error("Better Lyrics: Error in fetch wrapper for URL:", urlString, error);
-        return originalFetch(request, init); // Fallback to original fetch on error
+        console.error("Better Lyrics: English queue fetch failed, using localized response:", error);
       }
-    } else {
-      return originalFetch(request, init);
     }
-  };
+    const queue = parseQueue(next ? request?.videoId : undefined, english ?? local, english ? local : undefined);
+    const detail = { url: next ? NEXT_URL : QUEUE_URL, sequence, queue };
+    if (next) rememberQueue(detail);
+    emit(detail);
+    // The native lyrics request can complete while an English retry is in flight.
+    if (queue.browseId) emit(cache.browseResponses.get(queue.browseId));
+  }
 
+  function finishQueue() {
+    if (--cache.pending) return;
+    for (const [browseId, detail] of cache.browseResponses) {
+      if (!cache.tab) emit(detail);
+      else if (browseId !== cache.tab.queue.browseId) cache.browseResponses.delete(browseId);
+    }
+  }
+
+  const originalFetch = window.fetch === cache.interceptor ? cache.originalFetch : window.fetch;
+  function interceptedFetch(input, init) {
+    const href = typeof input === "string" ? input : (input?.url ?? input?.href);
+    const url = href?.startsWith("/youtubei/") ? window.location.origin + href : href;
+    const next = url?.startsWith(NEXT_URL);
+    const browse = url?.startsWith(BROWSE_URL);
+    if (!cache.interceptor || (!next && !browse && !url?.startsWith(QUEUE_URL))) return originalFetch(input, init);
+
+    let copy;
+    try {
+      // Clone the effective request once, including init overrides or a stream body.
+      if ((init && input instanceof Request) || init?.body instanceof ReadableStream) {
+        input = new Request(input instanceof Request ? input : url, init);
+        init = undefined;
+      }
+      copy = input instanceof Request ? input.clone() : new Request(url, init);
+    } catch (error) {
+      console.error("Better Lyrics: Error copying request:", error);
+      return originalFetch(input, init);
+    }
+
+    // Network and localization retries can finish out of request order.
+    const sequence = ++cache.sequence;
+    const fetched = originalFetch(input, init);
+    const body = readRequest(copy).catch(error => {
+      console.error("Better Lyrics: Error reading request JSON:", error);
+      return {};
+    });
+    // Browse continuations have no lyrics id. Usually the body is decoded before
+    // the response arrives, so these requests need no second response reader.
+    let needed = true;
+    if (browse) {
+      void body.then(request => {
+        needed = Boolean(request?.browseId);
+      });
+    }
+    if (next) cache.pending++;
+
+    const inspected = fetched
+      .then(response => {
+        if (!needed || cache.seen?.has(response)) return;
+        cache.seen?.add(response);
+        const target = response.url || url;
+        if (!target.startsWith(NEXT_URL) && !target.startsWith(BROWSE_URL) && !target.startsWith(QUEUE_URL)) return;
+        return inspect(response.clone(), target, body, copy.headers, sequence);
+      })
+      .catch(error => {
+        if (error?.name !== "AbortError") console.error("Better Lyrics: Error inspecting response:", error);
+      });
+    if (next) void inspected.then(finishQueue);
+    return fetched;
+  }
+
+  // A page can retain a bound fetch from an earlier generation. Inspect any
+  // one response only once, and leave retained hooks passive after cleanup.
+  if (previous) cache.seen ??= new WeakSet();
+  cache.interceptor = interceptedFetch;
+  cache.originalFetch = originalFetch;
   window.fetch = interceptedFetch;
+  document.addEventListener(REQUEST_REPLAY_EVENT, replay);
+  if (previous) replay();
 
   return () => {
-    // Do not overwrite a newer interceptor if another build mounted first.
     if (window.fetch === interceptedFetch) window.fetch = originalFetch;
-    document.removeEventListener(REQUEST_REPLAY_EVENT, handleReplayRequest);
+    if (cache.interceptor === interceptedFetch) cache.interceptor = undefined;
+    document.removeEventListener(REQUEST_REPLAY_EVENT, replay);
   };
 }
