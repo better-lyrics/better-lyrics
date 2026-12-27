@@ -1,7 +1,9 @@
+import { fetchWithTimeout } from "@utils";
 import { THEME_DISCUSSIONS_URL, THEME_REGISTRY_URL } from "@constants";
-import { isVersionCompatible, resolveBuildForVersion } from "@/options/store/themeBuildResolver";
+import { isThemeCompatible, isVersionCompatible, resolveBuildForVersion } from "@/options/store/themeBuildResolver";
 import { resolveThemeBuild } from "./themeStoreApi";
 import type {
+  InstalledStoreTheme,
   LockfileEntry,
   PermissionStatus,
   StoreTheme,
@@ -13,27 +15,6 @@ import { warnStore } from "@core/logger";
 
 const EXTENSION_VERSION = chrome.runtime.getManifest().version;
 
-const DEFAULT_TIMEOUT_MS = 10000;
-
-export async function fetchWithTimeout(
-  url: string,
-  options: RequestInit = {},
-  timeoutMs = DEFAULT_TIMEOUT_MS
-): Promise<Response> {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } catch (err) {
-    if (err instanceof Error && err.name === "AbortError") {
-      throw new Error(`Request timed out after ${timeoutMs}ms`);
-    }
-    throw err;
-  } finally {
-    clearTimeout(timeoutId);
-  }
-}
-
 interface BranchCacheEntry {
   branch: string;
   timestamp: number;
@@ -44,24 +25,30 @@ const repoBranchCache = new Map<string, BranchCacheEntry>();
 
 const ALLOWED_IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp)$/i;
 
-function filterSafeImageFilenames(filenames: string[]): string[] {
-  return filenames.filter(f => ALLOWED_IMAGE_EXTENSIONS.test(f));
+function themeFromMetadata(
+  metadata: StoreThemeMetadata,
+  descriptionMd: string | null,
+  repo: string,
+  baseUrl: string,
+  cssUrl: string
+): StoreTheme {
+  const imageUrls = (metadata.images ?? [])
+    .filter(filename => ALLOWED_IMAGE_EXTENSIONS.test(filename))
+    .map(filename => `${baseUrl}images/${filename}`);
+  if (!imageUrls.length) imageUrls.push(`${baseUrl}cover.png`);
+  return {
+    ...metadata,
+    description: descriptionMd ?? metadata.description ?? "",
+    repo,
+    coverUrl: imageUrls[0],
+    imageUrls,
+    cssUrl,
+  };
 }
 
 function getRawGitHubUrl(repo: string, branch: string, path: string, bustCache = true): string {
   const base = `https://raw.githubusercontent.com/${repo}/${branch}/${path}`;
   return bustCache ? `${base}?t=${Date.now()}` : base;
-}
-
-async function testBranchExists(repo: string, branch: string, testFile = "metadata.json"): Promise<boolean> {
-  try {
-    const url = `https://raw.githubusercontent.com/${repo}/${branch}/${testFile}`;
-    const response = await fetchWithTimeout(url, { method: "HEAD" }, 5000);
-    return response.ok;
-  } catch (err) {
-    warnStore("Branch test failed:", err);
-    return false;
-  }
 }
 
 async function getDefaultBranch(repo: string, testFile = "metadata.json"): Promise<string> {
@@ -87,14 +74,11 @@ async function getDefaultBranch(repo: string, testFile = "metadata.json"): Promi
     warnStore("GitHub API failed, falling back to branch testing:", err);
   }
 
-  if (await testBranchExists(repo, "master", testFile)) {
-    repoBranchCache.set(repo, { branch: "master", timestamp: Date.now() });
-    return "master";
-  }
-
-  if (await testBranchExists(repo, "main", testFile)) {
-    repoBranchCache.set(repo, { branch: "main", timestamp: Date.now() });
-    return "main";
+  for (const branch of ["master", "main"]) {
+    if (await checkFileExists(getRawGitHubUrl(repo, branch, testFile, false))) {
+      repoBranchCache.set(repo, { branch, timestamp: Date.now() });
+      return branch;
+    }
   }
 
   return "main";
@@ -131,8 +115,11 @@ async function fetchThemeLockfile(): Promise<ThemeLockfile> {
   return response.json();
 }
 
-async function fetchRegistryMetadata(themeId: string, basePath: string): Promise<StoreThemeMetadata> {
-  const url = getRegistryFileUrl(basePath, "metadata.json");
+function fetchRegistryMetadata(themeId: string, basePath: string): Promise<StoreThemeMetadata> {
+  return fetchMetadata(themeId, getRegistryFileUrl(basePath, "metadata.json"));
+}
+
+async function fetchMetadata(themeId: string, url: string): Promise<StoreThemeMetadata> {
   const response = await fetchWithTimeout(url, { cache: "no-store" });
 
   if (!response.ok) {
@@ -142,27 +129,14 @@ async function fetchRegistryMetadata(themeId: string, basePath: string): Promise
   return response.json();
 }
 
-async function fetchRegistryDescription(basePath: string): Promise<string | null> {
-  const url = getRegistryFileUrl(basePath, "DESCRIPTION.md");
-
+async function fetchDescription(url: string): Promise<string | null> {
   try {
     const response = await fetchWithTimeout(url, { cache: "no-store" });
     if (!response.ok) return null;
     return response.text();
   } catch (err) {
-    warnStore("Failed to fetch registry CSS:", err);
+    warnStore("Failed to fetch theme description:", err);
     return null;
-  }
-}
-
-async function checkRegistryFileExists(basePath: string, file: string): Promise<boolean> {
-  const url = getRegistryFileUrl(basePath, file);
-  try {
-    const response = await fetchWithTimeout(url, { method: "HEAD" }, 5000);
-    return response.ok;
-  } catch (err) {
-    warnStore("Failed to check registry file:", err);
-    return false;
   }
 }
 
@@ -207,8 +181,8 @@ interface RegistryFileUrls {
  * Shared by the listing render and the install-time re-derivation.
  */
 async function deriveRegistryFileUrls(basePath: string, integrity?: string): Promise<RegistryFileUrls> {
-  const hasRics = await checkRegistryFileExists(basePath, "style.rics");
-  const cssUrl = hasRics ? getRegistryFileUrl(basePath, "style.rics") : getRegistryFileUrl(basePath, "style.css");
+  const rics = getRegistryFileUrl(basePath, "style.rics");
+  const cssUrl = (await checkFileExists(rics)) ? rics : getRegistryFileUrl(basePath, "style.css");
   return { cssUrl, registryPath: basePath, integrity };
 }
 
@@ -239,40 +213,15 @@ async function fetchFullThemeFromRegistry(lockEntry: LockfileEntry): Promise<Sto
 
   const [metadata, descriptionMd] = await Promise.all([
     fetchRegistryMetadata(themeId, basePath),
-    fetchRegistryDescription(basePath),
+    fetchDescription(getRegistryFileUrl(basePath, "DESCRIPTION.md")),
   ]);
 
-  const description = descriptionMd ?? metadata.description ?? "";
-
   const { cssUrl } = await deriveRegistryFileUrls(basePath);
-
-  const imageUrls: string[] = [];
-  const safeImages = metadata.images ? filterSafeImageFilenames(metadata.images) : [];
-  for (const img of safeImages) {
-    imageUrls.push(`${THEME_REGISTRY_URL}/${basePath}/images/${img}`);
-  }
-
-  let coverUrl: string;
-  let allImageUrls: string[];
-
-  if (imageUrls.length > 0) {
-    coverUrl = imageUrls[0];
-    allImageUrls = imageUrls;
-  } else {
-    coverUrl = `${THEME_REGISTRY_URL}/${basePath}/cover.png`;
-    allImageUrls = [coverUrl];
-  }
-
   const builds = lockEntry.builds;
-  const latestBuild = builds && builds.length > 0 ? builds[0] : undefined;
+  const latestBuild = builds?.[0];
 
   return {
-    ...metadata,
-    description,
-    repo: lockEntry.repo,
-    coverUrl,
-    imageUrls: allImageUrls,
-    cssUrl,
+    ...themeFromMetadata(metadata, descriptionMd, lockEntry.repo, getRegistryFileUrl(basePath, ""), cssUrl),
     version: metadata.version ?? lockEntry.version,
     commit: lockEntry.commit,
     locked: lockEntry.locked,
@@ -283,18 +232,6 @@ async function fetchFullThemeFromRegistry(lockEntry: LockfileEntry): Promise<Sto
     latestMinVersion: latestBuild?.minVersion,
     discussionUrl: lockEntry.discussion ? `${THEME_DISCUSSIONS_URL}/${lockEntry.discussion}` : undefined,
   };
-}
-
-export async function fetchThemeMetadata(repo: string, branchOverride?: string): Promise<StoreThemeMetadata> {
-  const branch = branchOverride ?? (await getDefaultBranch(repo));
-  const url = getRawGitHubUrl(repo, branch, "metadata.json");
-  const response = await fetchWithTimeout(url, { cache: "no-store" });
-
-  if (!response.ok) {
-    throw new Error(`Failed to fetch metadata for ${repo}: ${response.status}`);
-  }
-
-  return response.json();
 }
 
 export async function fetchThemeCSS(repo: string, branchOverride?: string): Promise<{ css: string; isRics: boolean }> {
@@ -330,60 +267,22 @@ async function checkFileExists(url: string): Promise<boolean> {
   }
 }
 
-async function fetchThemeDescription(repo: string, branchOverride?: string): Promise<string | null> {
+export async function fetchFullTheme(
+  repo: string,
+  branchOverride: string | undefined,
+  shouldUpdate: (metadata: StoreThemeMetadata) => boolean
+): Promise<StoreTheme | null> {
   const branch = branchOverride ?? (await getDefaultBranch(repo));
-  const url = getRawGitHubUrl(repo, branch, "DESCRIPTION.md");
-
-  try {
-    const response = await fetchWithTimeout(url, { cache: "no-store" });
-    if (!response.ok) return null;
-    return response.text();
-  } catch (err) {
-    warnStore("Failed to fetch theme description:", err);
-    return null;
-  }
-}
-
-export async function fetchFullTheme(repo: string, branchOverride?: string): Promise<StoreTheme> {
-  const branch = branchOverride ?? (await getDefaultBranch(repo));
-  const [metadata, descriptionMd] = await Promise.all([
-    fetchThemeMetadata(repo, branch),
-    fetchThemeDescription(repo, branch),
-  ]);
-
-  const description = descriptionMd ?? metadata.description ?? "";
+  const metadata = await fetchMetadata(repo, getRawGitHubUrl(repo, branch, "metadata.json"));
+  if (!shouldUpdate(metadata)) return null;
 
   const baseUrl = getRawGitHubUrl(repo, branch, "", false);
-
   const ricsUrl = `${baseUrl}style.rics`;
-  const hasRics = await checkFileExists(ricsUrl);
-  const cssUrl = hasRics ? ricsUrl : `${baseUrl}style.css`;
-
-  const imageUrls: string[] = [];
-  const safeImages = metadata.images ? filterSafeImageFilenames(metadata.images) : [];
-  for (const img of safeImages) {
-    imageUrls.push(`${baseUrl}images/${img}`);
-  }
-
-  let coverUrl: string;
-  let allImageUrls: string[];
-
-  if (imageUrls.length > 0) {
-    coverUrl = imageUrls[0];
-    allImageUrls = imageUrls;
-  } else {
-    coverUrl = `${baseUrl}cover.png`;
-    allImageUrls = [coverUrl];
-  }
-
-  return {
-    ...metadata,
-    description,
-    repo,
-    coverUrl,
-    imageUrls: allImageUrls,
-    cssUrl,
-  };
+  const [descriptionMd, hasRics] = await Promise.all([
+    fetchDescription(getRawGitHubUrl(repo, branch, "DESCRIPTION.md")),
+    checkFileExists(ricsUrl),
+  ]);
+  return themeFromMetadata(metadata, descriptionMd, repo, baseUrl, hasRics ? ricsUrl : `${baseUrl}style.css`);
 }
 
 export async function fetchSingleStoreTheme(themeId: string): Promise<StoreTheme | null> {
@@ -398,11 +297,38 @@ export async function fetchSingleStoreTheme(themeId: string): Promise<StoreTheme
   }
 }
 
-export async function fetchAllStoreThemes(): Promise<StoreTheme[]> {
-  const lockfile = await fetchThemeLockfile();
-  const themes: StoreTheme[] = [];
+function currentRegistryBuild(theme: InstalledStoreTheme, entry?: LockfileEntry): boolean {
+  if (!entry?.commit || entry.commit !== theme.commit || entry.repo !== theme.repo) return false;
+  if (!theme.version || !isThemeCompatible(theme)) return false;
+  if (!entry.builds?.length) return entry.version === theme.version;
 
-  const results = await Promise.allSettled(lockfile.themes.map(entry => fetchFullThemeFromRegistry(entry)));
+  // An extension update can make a newer build usable without changing the published commit.
+  const build = resolveBuildForVersion(entry.builds, EXTENSION_VERSION);
+  return build?.version === theme.version && build.minVersion === theme.minVersion;
+}
+
+/**
+ * Supplying the installed themes enables a lockfile-only check for silent updates.
+ * When uncertain, fetch the same public catalog for everyone so paths reveal no installed IDs.
+ */
+export async function fetchAllStoreThemes(installed?: InstalledStoreTheme[]): Promise<StoreTheme[]> {
+  const registry = installed?.filter(theme => theme.source !== "url");
+  if (registry?.length === 0) return [];
+
+  const { themes: entries } = await fetchThemeLockfile();
+  if (registry) {
+    try {
+      const byId = new Map(entries.map(entry => [entry.id, entry]));
+      if (byId.size === entries.length && registry.every(theme => currentRegistryBuild(theme, byId.get(theme.id)))) {
+        return [];
+      }
+    } catch (err) {
+      warnStore("Cannot compare installed builds, checking the full catalog:", err);
+    }
+  }
+
+  const themes: StoreTheme[] = [];
+  const results = await Promise.allSettled(entries.map(fetchFullThemeFromRegistry));
 
   for (const result of results) {
     if (result.status === "fulfilled") {
@@ -418,19 +344,21 @@ export async function fetchAllStoreThemes(): Promise<StoreTheme[]> {
 export async function fetchTopThemes(ids: string[], limit: number): Promise<StoreThemeMetadata[]> {
   const lock = await fetchThemeLockfile();
   const entries = new Map(lock.themes.map(entry => [entry.id, entry]));
-  const candidates = ids.flatMap(id => {
-    const entry = entries.get(id);
-    if (!entry) return [];
-    if (!entry.builds?.length) return [{ id, path: getLegacyRegistryPath(id) }];
-    const build = resolveBuildForVersion(entry.builds, EXTENSION_VERSION);
-    return build ? [{ id, path: build.path }] : [];
-  });
   const themes: StoreThemeMetadata[] = [];
   let failed = false;
-  for (let i = 0; i < candidates.length && themes.length < limit; i += limit) {
-    const batch = candidates.slice(i, i + limit);
-    const results = await Promise.allSettled(batch.map(entry => fetchRegistryMetadata(entry.id, entry.path)));
-    for (const result of results) {
+  let cursor = 0;
+  while (cursor < ids.length && themes.length < limit) {
+    const batch: Promise<StoreThemeMetadata>[] = [];
+    while (cursor < ids.length && batch.length < limit) {
+      const id = ids[cursor++];
+      const entry = entries.get(id);
+      if (!entry) continue;
+      const path = entry.builds?.length
+        ? resolveBuildForVersion(entry.builds, EXTENSION_VERSION)?.path
+        : getLegacyRegistryPath(id);
+      if (path !== undefined) batch.push(fetchRegistryMetadata(id, path));
+    }
+    for (const result of await Promise.allSettled(batch)) {
       if (result.status === "rejected") {
         failed = true;
       } else if (isVersionCompatible(result.value.minVersion, EXTENSION_VERSION)) {
@@ -448,15 +376,7 @@ export async function validateThemeRepo(repo: string, branchOverride?: string): 
   const branch = branchOverride ?? (await getDefaultBranch(repo));
 
   const metadataUrl = getRawGitHubUrl(repo, branch, "metadata.json");
-  try {
-    const response = await fetchWithTimeout(metadataUrl, { method: "HEAD" }, 5000);
-    if (!response.ok) {
-      missingFiles.push("metadata.json");
-      errors.push("Missing required file: metadata.json");
-      return { valid: false, errors, missingFiles };
-    }
-  } catch (err) {
-    warnStore("Metadata check failed:", err);
+  if (!(await checkFileExists(metadataUrl))) {
     missingFiles.push("metadata.json");
     errors.push("Missing required file: metadata.json");
     return { valid: false, errors, missingFiles };
@@ -464,7 +384,7 @@ export async function validateThemeRepo(repo: string, branchOverride?: string): 
 
   let metadata;
   try {
-    metadata = await fetchThemeMetadata(repo, branch);
+    metadata = await fetchMetadata(repo, metadataUrl);
   } catch (err) {
     errors.push(`Failed to parse metadata.json: ${err}`);
     return { valid: false, errors, missingFiles };
@@ -473,15 +393,13 @@ export async function validateThemeRepo(repo: string, branchOverride?: string): 
   const ricsUrl = getRawGitHubUrl(repo, branch, "style.rics");
   const cssUrl = getRawGitHubUrl(repo, branch, "style.css");
   const hasRics = await checkFileExists(ricsUrl);
-  const hasCss = await checkFileExists(cssUrl);
-
-  if (!hasRics && !hasCss) {
+  if (!hasRics && !(await checkFileExists(cssUrl))) {
     missingFiles.push("style.rics or style.css");
     errors.push("Missing required file: style.rics or style.css");
     return { valid: false, errors, missingFiles };
   }
 
-  const descriptionMd = await fetchThemeDescription(repo, branch);
+  const descriptionMd = await fetchDescription(getRawGitHubUrl(repo, branch, "DESCRIPTION.md"));
 
   if (!metadata.id) errors.push("metadata.json missing 'id' field");
   if (!metadata.title) errors.push("metadata.json missing 'title' field");
@@ -507,10 +425,14 @@ export async function validateThemeRepo(repo: string, branchOverride?: string): 
     }
   }
 
+  if (errors.length) return { valid: false, errors, missingFiles };
+  const baseUrl = getRawGitHubUrl(repo, branch, "", false);
+  const styleUrl = `${baseUrl}${hasRics ? "style.rics" : "style.css"}`;
   return {
-    valid: errors.length === 0,
+    valid: true,
     errors,
     missingFiles,
+    theme: themeFromMetadata(metadata, descriptionMd, repo, baseUrl, styleUrl),
   };
 }
 

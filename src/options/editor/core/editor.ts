@@ -48,8 +48,6 @@ interface EditorOptions {
   enableSearch?: boolean;
 }
 
-export const BRACKET_NESTING_LEVELS = 7;
-
 export function createEditorState(initialContents: string, options: EditorOptions = {}) {
   const { enableSearch = false } = options;
 
@@ -98,7 +96,7 @@ export function createEditorState(initialContents: string, options: EditorOption
     rainbowBrackets(),
     EditorView.updateListener.of(update => {
       if (update.docChanged && editorStateManager.hasLoadedContent()) {
-        onChange(update.state.doc.toString());
+        onChange();
       }
     }),
   ];

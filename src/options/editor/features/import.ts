@@ -1,7 +1,6 @@
 import { saveCustomCss } from "@core/customCss";
 import { t } from "@core/i18n";
 import { editorStateManager } from "../core/state";
-import { broadcastRICSToTabs } from "@/options/editor/features/storage";
 import { hideThemeName, updateThemeSelectorButton } from "./themes";
 import { errorEditor, logEditor } from "@core/logger";
 import { toast } from "@/ui/toast";
@@ -117,7 +116,6 @@ class ImportManager {
       updateThemeSelectorButton();
 
       logEditor(` Step 2: Incrementing save count`);
-      editorStateManager.incrementSaveCount();
       editorStateManager.setIsSaving(true);
 
       try {
@@ -127,18 +125,14 @@ class ImportManager {
         logEditor(` Step 4: Saving to storage`);
         const result = await saveCustomCss(css);
 
-        if (!result.success || !result.strategy) {
+        if (!result.success) {
           throw new Error(`Storage save failed: ${result.error?.message || "Unknown error"}`);
         }
-
-        logEditor(` Step 5: Sending update message`);
-        await broadcastRICSToTabs(css, result.strategy);
 
         logEditor(` Import completed successfully`);
         toast.success(t("editor_alert_imported", filename));
       } finally {
         editorStateManager.setIsSaving(false);
-        editorStateManager.resetSaveCount();
       }
     });
   }

@@ -17,7 +17,7 @@ import {
   initI18n,
   loadLocaleOverride,
   resolveUiLanguage,
-  SUPPORTED_LOCALES,
+  localeOptions,
   t,
   uiLocale,
 } from "@core/i18n";
@@ -37,6 +37,7 @@ import {
   clearLyricCache,
   getOffsetInfo,
   getStorageBreakdown,
+  StorageStats,
   type StorageBreakdown,
   type StorageCategory,
 } from "@core/storage";
@@ -49,7 +50,7 @@ import type Sortable from "sortablejs";
 import { initializeThemes } from "@/options/editor/themesUi";
 import { openEditCSS, openOptions } from "@/options/editor/ui/dom";
 import { showModal } from "@/options/editor/ui/feedback";
-import { initStoreUI, setupYourThemesButton } from "@/options/store/store";
+import { initStoreUI } from "@/options/store/store";
 import { checkForStableRelease } from "@/options/updateNotice";
 import { errorCore, warnCore } from "@core/logger";
 
@@ -248,26 +249,23 @@ const saveOptionsToStorage = (options: Options): void => {
   });
 };
 
-const reloadYouTubeMusicLyrics = async (): Promise<void> => {
+const notifyPlayers = async (action: "reloadLyrics" | "clearSongOffsets"): Promise<void> => {
   const tabs = await chrome.tabs.query({ url: "https://music.youtube.com/*" });
   const results = await Promise.allSettled(
-    tabs.flatMap(tab => (tab.id == null ? [] : [chrome.tabs.sendMessage(tab.id, { action: "reloadLyrics" })]))
+    tabs.flatMap(tab => (tab.id == null ? [] : [chrome.tabs.sendMessage(tab.id, { action })]))
   );
   for (const result of results) {
-    if (result.status === "rejected") warnCore("reloadLyrics send failed:", result.reason);
+    if (result.status === "rejected") warnCore(action, "send failed:", result.reason);
   }
 };
 
 const clearTransientLyrics = async (): Promise<void> => {
   try {
-    const before = await renderCacheStats();
-    if (before.lyrics.songs === 0 && before.bytes.lyrics === 0) {
+    if ((await clearLyricCache()) === 0) {
       toast.info(t("options_alert_nothingToClear"));
       return;
     }
-    await clearLyricCache();
-    await renderCacheStats();
-    await reloadYouTubeMusicLyrics();
+    await notifyPlayers("reloadLyrics");
     toast.success(t("options_alert_cacheCleared"));
   } catch (error) {
     errorCore("Failed to clear cached lyrics:", error);
@@ -297,8 +295,7 @@ const STORAGE_SEGMENTS: { category: StorageCategory; key: string; color: string 
 ];
 const SYNC_TYPES: SyncType[] = ["syllable", "word", "line", "unsynced"];
 
-const renderCacheStats = async (): Promise<StorageBreakdown> => {
-  const breakdown = await getStorageBreakdown();
+const renderCacheStats = (breakdown: StorageBreakdown): void => {
   document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString(uiLocale());
   document.getElementById("storage-size")!.textContent = _formatBytes(breakdown.totalBytes);
   renderStatBar(
@@ -322,31 +319,57 @@ const renderCacheStats = async (): Promise<StorageBreakdown> => {
       label: t("options_general_segment", [t(key), _formatBytes(breakdown.bytes[category])]),
     }))
   );
-  return breakdown;
 };
 
-let cacheStatsRefreshQueued = false;
-
-const refreshCacheStats = (): void => {
-  if (cacheStatsRefreshQueued) return;
-  cacheStatsRefreshQueued = true;
-  setTimeout(() => {
-    cacheStatsRefreshQueued = false;
-    renderCacheStats().catch(error => errorCore("Failed to read cache stats:", error));
-  }, 0);
-};
-
-const subscribeToCacheStats = (): void => {
-  refreshCacheStats();
-  chrome.storage.onChanged.addListener((_changes, area) => {
-    if (area === "local") refreshCacheStats();
+function initPopupPages(): void {
+  const general = document.getElementById("general-content")!;
+  let stats: StorageStats | undefined;
+  let dirty = true;
+  let pending = false;
+  const needsRefresh = () => dirty && !document.hidden && general.classList.contains("active");
+  const refresh = (): void => {
+    if (pending || !needsRefresh()) return;
+    pending = true;
+    requestAnimationFrame(async () => {
+      while (needsRefresh()) {
+        dirty = false;
+        try {
+          const breakdown = await getStorageBreakdown((stats ??= new StorageStats()));
+          if (!dirty) renderCacheStats(breakdown);
+        } catch (error) {
+          errorCore("Failed to read cache stats:", error);
+        }
+      }
+      pending = false;
+    });
+  };
+  chrome.storage.local.onChanged.addListener(changes => {
+    dirty = true;
+    if (needsRefresh()) stats?.update(changes);
+    else stats = undefined;
+    refresh();
   });
-};
+  document.addEventListener("visibilitychange", refresh);
+  const firstShow = new Map([
+    ["identity-content", initIdentityUI],
+    ["about-content", () => renderSupporters(document)],
+  ]);
+  const onPageShown = (page: HTMLElement): void => {
+    if (page === general) refresh();
+    const initialize = firstShow.get(page.id);
+    if (initialize) {
+      firstShow.delete(page.id);
+      initialize().catch(error => warnCore("Could not load", page.id, error));
+    }
+    pageCard(page)?.place(true);
+  };
+  initPopupTabs(onPageShown);
+  initAboutToggle(onPageShown);
+  refresh();
+}
 
 // Function to restore user options
 const restoreOptions = (): void => {
-  subscribeToCacheStats();
-
   const defaultOptions: Options = {
     isHighResolutionVideoEnabled: true,
     preferredVideoQuality: "auto",
@@ -711,7 +734,7 @@ function mountDropdownFields(): void {
   mountDropdownField("translationLanguage", t("options_language_translationLanguage"), [...TRANSLATION_LANGUAGES]);
   mountDropdownField("uiLanguage", t("options_language_displayLanguage"), [
     { value: "auto", label: `${t("options_language_displayLanguageAuto")} (${chrome.i18n.getUILanguage()})` },
-    ...SUPPORTED_LOCALES.map(locale => ({ value: locale.code, label: locale.nativeName })),
+    ...localeOptions(),
   ]);
   document.getElementById("uiLanguage")?.addEventListener("change", () => {
     saveOptions();
@@ -767,7 +790,6 @@ document.addEventListener("DOMContentLoaded", async () => {
   fitPopupToWindow();
   renderAboutLinks(document);
   observeSupportStage(document);
-  renderSupporters(document).catch(error => warnCore("supporters render failed:", error));
   document.getElementById("jump-whats-new")?.setAttribute("href", `${GITHUB_REPO_URL}/releases/latest`);
   mountIcons(document);
   initRefreshLyricsButton(() => toast.error(t("options_alert_refreshFailed")));
@@ -779,8 +801,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initPopupCards();
   void showRendererStatus();
   initPopupScrollFades();
-  initPopupTabs(page => pageCard(page)?.place(true));
-  initAboutToggle(page => pageCard(page)?.place(true));
+  initPopupPages();
   checkForStableRelease();
 });
 
@@ -813,6 +834,15 @@ function setupLazyCodeEditor(initialContentReady: Promise<void>): void {
   const button = document.getElementById("edit-css-btn");
   if (!button) return;
   let isRequested = false;
+  const loadEditor = () => import("@/options/editor/codeEditor");
+  // Start reading the local chunk during a primary press. The click handles a retry or a keyboard activation.
+  button.addEventListener(
+    "pointerdown",
+    event => {
+      if (event.button === 0) void loadEditor().catch(() => {});
+    },
+    { once: true }
+  );
 
   button.addEventListener("click", async () => {
     openEditCSS();
@@ -820,7 +850,7 @@ function setupLazyCodeEditor(initialContentReady: Promise<void>): void {
     isRequested = true;
     button.setAttribute("aria-busy", "true");
     try {
-      const [{ mountCodeEditor }] = await Promise.all([import("@/options/editor/codeEditor"), initialContentReady]);
+      const [{ mountCodeEditor }] = await Promise.all([loadEditor(), initialContentReady]);
       mountCodeEditor();
     } catch (err) {
       isRequested = false;
@@ -846,7 +876,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   initStoreUI();
-  setupYourThemesButton();
   const themesReady = localeReady.then(initializeThemes).catch(err => errorCore("Failed to initialize themes:", err));
   setupLazyCodeEditor(themesReady);
   initLangExclusionsModal();
@@ -863,34 +892,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
   });
 
-  initIdentityUI();
-  initNicknameModal();
-});
-
-async function initIdentityUI(): Promise<void> {
-  const displayNameEl = document.getElementById("identity-display-name");
-  if (!displayNameEl) return;
-
-  const warnSlot = document.getElementById("identity-warn-slot");
-  if (warnSlot) warnSlot.style.transition = "none";
-  await syncBackupWarning();
-  requestAnimationFrame(() => warnSlot?.style.removeProperty("transition"));
-  onBackupFlagChanged(() => void syncBackupWarning());
-
-  try {
-    const lastKnown = await getLastKnownDisplayName();
-    displayNameEl.textContent = lastKnown;
-    getDisplayName()
-      .then(current => {
-        if (displayNameEl.textContent === lastKnown) displayNameEl.textContent = current;
-      })
-      .catch(error => errorCore("Failed to resolve the display name:", error));
-  } catch (error) {
-    errorCore("Failed to load identity:", error);
-    displayNameEl.textContent = t("options_alert_identityLoadError");
-  }
-
-  void renderOwnIdentityStats();
   watchPictureChanges();
 
   chrome.runtime
@@ -902,6 +903,38 @@ async function initIdentityUI(): Promise<void> {
     .finally(() => document.getElementById("export-identity-btn")?.addEventListener("click", handleExportIdentity));
   document.getElementById("import-identity-btn")?.addEventListener("click", handleImportIdentity);
   initImportIdentityModal();
+  initNicknameModal();
+});
+
+async function initIdentityUI(): Promise<void> {
+  const displayNameEl = document.getElementById("identity-display-name");
+  if (!displayNameEl) return;
+
+  const edit = document.querySelector<HTMLButtonElement>("#nickname-edit-btn");
+  if (edit) edit.disabled = true;
+  const warnSlot = document.getElementById("identity-warn-slot");
+  if (warnSlot) warnSlot.style.transition = "none";
+  try {
+    const [lastKnown] = await Promise.all([
+      getLastKnownDisplayName(),
+      syncBackupWarning().catch(error => warnCore("Could not check identity backup:", error)),
+    ]);
+    displayNameEl.textContent = lastKnown;
+    getDisplayName()
+      .then(current => {
+        if (displayNameEl.textContent === lastKnown) displayNameEl.textContent = current;
+      })
+      .catch(error => errorCore("Failed to resolve the display name:", error));
+  } catch (error) {
+    errorCore("Failed to load identity:", error);
+    displayNameEl.textContent = t("options_alert_identityLoadError");
+  } finally {
+    if (edit) edit.disabled = false;
+    requestAnimationFrame(() => warnSlot?.style.removeProperty("transition"));
+  }
+
+  onBackupFlagChanged(() => void syncBackupWarning());
+  void renderOwnIdentityStats();
 }
 
 type NicknameStatusKind =
@@ -1758,6 +1791,7 @@ function initOffsetModal(): void {
   });
 
   document.getElementById("clear-offsets")?.addEventListener("click", async () => {
+    await notifyPlayers("clearSongOffsets");
     await clearAllOffsets();
     await refreshOffsetCount();
   });

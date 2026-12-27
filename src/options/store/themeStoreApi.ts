@@ -9,7 +9,7 @@ import {
   signRating,
 } from "@core/keyIdentity";
 import { UnisonErrorCode } from "@modules/unison/errorCodes";
-import { fetchWithTimeout } from "./themeStoreService";
+import { fetchWithTimeout } from "@utils";
 import type { AllThemeStats, ApiResult, RatingResult, ResolvedBuild } from "./types";
 import { logStore, warnStore } from "@core/logger";
 

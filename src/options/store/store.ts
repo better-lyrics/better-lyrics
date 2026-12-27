@@ -8,7 +8,7 @@ import {
 import { formatCreators } from "@core/customCss";
 import { t, uiLocale } from "@core/i18n";
 import { formatTimeAgo } from "@core/relativeTime";
-import { getLocalStorage, getSyncStorage } from "@core/storage";
+import { getAppliedStoreThemeId, getLocalStorage } from "@core/storage";
 import type { AnimationController } from "@formkit/auto-animate";
 import { applyStoreThemeComplete } from "../editor/features/storage";
 import type { AllThemeStats, InstalledStoreTheme, StoreTheme, ThemeStats } from "./types";
@@ -27,6 +27,7 @@ import {
   type InstallOptions,
   installTheme,
   getCompatibleInstalledThemes,
+  onStoreThemesChanged,
   performSilentUpdates,
   refreshUrlThemesMetadata,
   removeTheme,
@@ -35,7 +36,6 @@ import {
 import {
   checkUrlInstallPermissions,
   fetchAllStoreThemes,
-  fetchFullTheme,
   parseGitHubRepoUrl,
   requestUrlInstallPermissions,
   validateThemeRepo,
@@ -48,6 +48,7 @@ import { type ActionMenu, type ActionMenuItem, createActionMenu } from "@/ui/act
 import { type CreateModalOptions, createModal, isAnyModalOpen, type Modal } from "@/ui/modal";
 import { renderSortChip } from "@/ui/sortIcon";
 import { toast } from "@/ui/toast";
+import { element } from "@/ui/element";
 
 let detailModal: Modal | null = null;
 let urlModal: Modal | null = null;
@@ -55,20 +56,15 @@ let urlPermissionModal: Modal | null = null;
 let shortcutsModal: Modal | null = null;
 let currentDetailTheme: StoreTheme | null = null;
 let currentSlideIndex = 0;
-let storeThemesCache: StoreTheme[] = [];
+const storeThemesCache = new Map<string, GridTheme>();
 let storeStatsCache: AllThemeStats = {};
 let userRatingsCache: Record<string, number> = {};
 let userInstallsCache: Record<string, boolean> = {};
-let urlOnlyThemeCards: Map<string, HTMLElement> = new Map();
 let installOperationInProgress = false;
 
 function bindModal(id: string, options?: CreateModalOptions): Modal | null {
   const overlay = document.getElementById(id);
   return overlay ? createModal(overlay, options) : null;
-}
-
-function getUrlOnlyThemes(installedThemes: InstalledStoreTheme[], marketplaceIds: Set<string>): InstalledStoreTheme[] {
-  return installedThemes.filter(t => t.source === "url" && !marketplaceIds.has(t.id));
 }
 
 function installedThemeToStoreTheme(installed: InstalledStoreTheme): StoreTheme {
@@ -118,14 +114,8 @@ async function markUserInstall(themeId: string): Promise<void> {
 }
 
 function setActionButtonContent(button: HTMLElement, text: string, shortcut?: string): void {
-  button.textContent = "";
-  button.appendChild(document.createTextNode(text));
-  if (shortcut) {
-    const kbd = document.createElement("kbd");
-    kbd.className = "ui-kbd ui-kbd--small";
-    kbd.textContent = shortcut;
-    button.appendChild(kbd);
-  }
+  button.textContent = text;
+  if (shortcut) button.appendChild(element("kbd", "ui-kbd ui-kbd--small", shortcut));
 }
 
 function setInstallButtonState(button: HTMLElement, installed: boolean, shortcut?: string): void {
@@ -140,12 +130,14 @@ interface FilterState {
   showFilter: "all" | "installed" | "not-installed";
 }
 
-let currentFilters: FilterState = {
+const DEFAULT_FILTERS: FilterState = {
   searchQuery: "",
   sortBy: "rating",
   sortDirection: "desc",
   showFilter: "all",
 };
+
+let currentFilters = { ...DEFAULT_FILTERS };
 
 function themeFloorVersion(theme: StoreTheme): string {
   const native = theme.builds?.filter(build => !targetsOldLayout(build.minVersion));
@@ -154,7 +146,25 @@ function themeFloorVersion(theme: StoreTheme): string {
 
 const INITIAL_BATCH_SIZE = 30;
 const LOAD_MORE_BATCH_SIZE = 20;
-let currentVisibleCards: HTMLElement[] = [];
+const EMPTY_STATS: ThemeStats = { installs: 0, rating: 0, ratingCount: 0 };
+
+interface GridTheme {
+  theme: StoreTheme;
+  lockedAt: number;
+  searchText?: string;
+  urlInfo?: UrlThemeInfo;
+  card?: { render(): HTMLElement; refresh(): void };
+}
+
+function gridTheme(theme: StoreTheme, urlInfo?: UrlThemeInfo): GridTheme {
+  return { theme, lockedAt: theme.locked ? Date.parse(theme.locked) : 0, urlInfo };
+}
+
+let installedIds = new Set<string>();
+let activeStoreId: string | null = null;
+let urlThemes: GridTheme[] = [];
+let installations: Promise<void> | undefined;
+let currentVisibleThemes: GridTheme[] = [];
 let renderedCount = 0;
 let infiniteScrollObserver: IntersectionObserver | null = null;
 
@@ -413,98 +423,64 @@ function getTestStats(): AllThemeStats {
   return stats;
 }
 
-function createGitHubIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute(
-    "d",
-    "M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385c.6.105.825-.255.825-.57c0-.285-.015-1.23-.015-2.235c-3.015.555-3.795-.735-4.035-1.41c-.135-.345-.72-1.41-1.23-1.695c-.42-.225-1.02-.78-.015-.795c.945-.015 1.62.87 1.845 1.23c1.08 1.815 2.805 1.305 3.495.99c.105-.78.42-1.305.765-1.605c-2.67-.3-5.46-1.335-5.46-5.925c0-1.305.465-2.385 1.23-3.225c-.12-.3-.54-1.53.12-3.18c0 0 1.005-.315 3.3 1.23c.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23c.66 1.65.24 2.88.12 3.18c.765.84 1.23 1.905 1.23 3.225c0 4.605-2.805 5.625-5.475 5.925c.435.375.81 1.095.81 2.22c0 1.605-.015 2.895-.015 3.3c0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"
-  );
-  svg.appendChild(path);
-  return svg;
+function pathIcon(size: number, data: string, evenOdd = false): () => SVGSVGElement {
+  let template: SVGSVGElement | undefined;
+  return () => {
+    if (!template) {
+      template = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      template.setAttribute("viewBox", `0 0 ${size} ${size}`);
+      template.setAttribute("fill", "currentColor");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      if (evenOdd) {
+        path.setAttribute("fill-rule", "evenodd");
+        path.setAttribute("clip-rule", "evenodd");
+      }
+      path.setAttribute("d", data);
+      template.appendChild(path);
+    }
+    return template.cloneNode(true) as SVGSVGElement;
+  };
 }
 
+const createGitHubIcon = pathIcon(
+  24,
+  "M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385c.6.105.825-.255.825-.57c0-.285-.015-1.23-.015-2.235c-3.015.555-3.795-.735-4.035-1.41c-.135-.345-.72-1.41-1.23-1.695c-.42-.225-1.02-.78-.015-.795c.945-.015 1.62.87 1.845 1.23c1.08 1.815 2.805 1.305 3.495.99c.105-.78.42-1.305.765-1.605c-2.67-.3-5.46-1.335-5.46-5.925c0-1.305.465-2.385 1.23-3.225c-.12-.3-.54-1.53.12-3.18c0 0 1.005-.315 3.3 1.23c.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23c.66 1.65.24 2.88.12 3.18c.765.84 1.23 1.905 1.23 3.225c0 4.605-2.805 5.625-5.475 5.925c.435.375.81 1.095.81 2.22c0 1.605-.015 2.895-.015 3.3c0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"
+);
+
 function createGitHubBadge(className: string, title: string): HTMLSpanElement {
-  const badge = document.createElement("span");
-  badge.className = className;
+  const badge = element("span", className);
   badge.dataset.tooltip = title;
-  badge.appendChild(createGitHubIcon());
-  badge.appendChild(document.createTextNode(t("marketplace_githubBadge")));
+  badge.append(createGitHubIcon(), t("marketplace_githubBadge"));
   return badge;
 }
 
-function createDownloadIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 20 20");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute(
-    "d",
-    "M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75ZM3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"
-  );
-  svg.appendChild(path);
-  return svg;
-}
+const createDownloadIcon = pathIcon(
+  20,
+  "M10.75 2.75a.75.75 0 0 0-1.5 0v8.614L6.295 8.235a.75.75 0 1 0-1.09 1.03l4.25 4.5a.75.75 0 0 0 1.09 0l4.25-4.5a.75.75 0 0 0-1.09-1.03l-2.955 3.129V2.75ZM3.5 12.75a.75.75 0 0 0-1.5 0v2.5A2.75 2.75 0 0 0 4.75 18h10.5A2.75 2.75 0 0 0 18 15.25v-2.5a.75.75 0 0 0-1.5 0v2.5c0 .69-.56 1.25-1.25 1.25H4.75c-.69 0-1.25-.56-1.25-1.25v-2.5Z"
+);
 
-function createStarIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 20 20");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("clip-rule", "evenodd");
-  path.setAttribute(
-    "d",
-    "M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401Z"
-  );
-  svg.appendChild(path);
-  return svg;
-}
+const createStarIcon = pathIcon(
+  20,
+  "M10.868 2.884c-.321-.772-1.415-.772-1.736 0l-1.83 4.401-4.753.381c-.833.067-1.171 1.107-.536 1.651l3.62 3.102-1.106 4.637c-.194.813.691 1.456 1.405 1.02L10 15.591l4.069 2.485c.713.436 1.598-.207 1.404-1.02l-1.106-4.637 3.62-3.102c.635-.544.297-1.584-.536-1.65l-4.752-.382-1.831-4.401Z",
+  true
+);
 
-function createClockIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 20 20");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("clip-rule", "evenodd");
-  path.setAttribute(
-    "d",
-    "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h3.5a.75.75 0 0 0 0-1.5h-2.75V5Z"
-  );
-  svg.appendChild(path);
-  return svg;
-}
+const createClockIcon = pathIcon(
+  20,
+  "M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm.75-13a.75.75 0 0 0-1.5 0v5c0 .414.336.75.75.75h3.5a.75.75 0 0 0 0-1.5h-2.75V5Z",
+  true
+);
 
-function createTagIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("clip-rule", "evenodd");
-  path.setAttribute(
-    "d",
-    "M2.123 12.816c.287 1.003 1.06 1.775 2.605 3.32l1.83 1.83C9.248 20.657 10.592 22 12.262 22c1.671 0 3.015-1.344 5.704-4.033c2.69-2.69 4.034-4.034 4.034-5.705c0-1.67-1.344-3.015-4.033-5.704l-1.83-1.83c-1.546-1.545-2.318-2.318-3.321-2.605c-1.003-.288-2.068-.042-4.197.45l-1.228.283c-1.792.413-2.688.62-3.302 1.233S3.27 5.6 2.856 7.391l-.284 1.228c-.491 2.13-.737 3.194-.45 4.197m8-5.545a2.017 2.017 0 1 1-2.852 2.852a2.017 2.017 0 0 1 2.852-2.852m8.928 4.78l-6.979 6.98a.75.75 0 0 1-1.06-1.061l6.978-6.98a.75.75 0 0 1 1.061 1.061"
-  );
-  svg.appendChild(path);
-  return svg;
-}
+const createTagIcon = pathIcon(
+  24,
+  "M2.123 12.816c.287 1.003 1.06 1.775 2.605 3.32l1.83 1.83C9.248 20.657 10.592 22 12.262 22c1.671 0 3.015-1.344 5.704-4.033c2.69-2.69 4.034-4.034 4.034-5.705c0-1.67-1.344-3.015-4.033-5.704l-1.83-1.83c-1.546-1.545-2.318-2.318-3.321-2.605c-1.003-.288-2.068-.042-4.197.45l-1.228.283c-1.792.413-2.688.62-3.302 1.233S3.27 5.6 2.856 7.391l-.284 1.228c-.491 2.13-.737 3.194-.45 4.197m8-5.545a2.017 2.017 0 1 1-2.852 2.852a2.017 2.017 0 0 1 2.852-2.852m8.928 4.78l-6.979 6.98a.75.75 0 0 1-1.06-1.061l6.978-6.98a.75.75 0 0 1 1.061 1.061",
+  true
+);
 
-function createCommitIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 16 16");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute(
-    "d",
-    "M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"
-  );
-  svg.appendChild(path);
-  return svg;
-}
+const createCommitIcon = pathIcon(
+  16,
+  "M11.93 8.5a4.002 4.002 0 0 1-7.86 0H.75a.75.75 0 0 1 0-1.5h3.32a4.002 4.002 0 0 1 7.86 0h3.32a.75.75 0 0 1 0 1.5Zm-1.43-.75a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z"
+);
 
 function installsTooltip(count: number): string {
   return count === 1 ? t("marketplace_tooltipInstallsSingular") : t("marketplace_tooltipInstalls", String(count));
@@ -516,16 +492,9 @@ function formatNumber(num: number): string {
   return num.toString();
 }
 
-export async function initStoreUI(): Promise<void> {
-  detailModal = bindModal("detail-modal-overlay");
-  urlModal = bindModal("url-modal-overlay");
-
-  setupDetailModalListeners();
-  setupUrlModalListeners();
+export function initStoreUI(): void {
+  setupYourThemesButton();
   setupThemeChangeListener();
-  setupKeyboardListeners();
-
-  await Promise.all([loadUserRatings(), loadUserInstalls()]);
   setTimeout(checkForThemeUpdatesIfDue, 500);
 }
 
@@ -542,12 +511,9 @@ export async function initMarketplaceUI(): Promise<void> {
   setupUrlPermissionModalListeners();
   setupMarketplaceKeyboardListeners();
 
-  await loadUserRatings();
-  await loadUserInstalls();
-
-  refreshUrlThemesMetadata();
-
-  await loadMarketplace();
+  onStoreThemesChanged(invalidateInstallations);
+  const userData = Promise.all([loadUserRatings(), loadUserInstalls(), ensureInstallations(true)]);
+  await loadMarketplace(userData);
   setupInfiniteScroll();
 }
 
@@ -590,33 +556,13 @@ function setupMarketplaceFilters(): void {
 
     label.addEventListener("click", e => {
       if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
-      const newSortBy = input.value as FilterState["sortBy"];
-
-      if (currentFilters.sortBy === newSortBy) {
-        currentFilters.sortDirection = currentFilters.sortDirection === "desc" ? "asc" : "desc";
-      } else {
-        input.checked = true;
-        currentFilters.sortBy = newSortBy;
-        currentFilters.sortDirection = "desc";
-      }
-
-      updateSortChipsUI();
-      applyFiltersToGrid();
+      setSortFilter(input.value as FilterState["sortBy"]);
     });
 
     label.addEventListener("keydown", e => {
-      if (e.key === "Enter" || e.key === " ") {
-        e.preventDefault();
-        if (input.checked) {
-          currentFilters.sortDirection = currentFilters.sortDirection === "desc" ? "asc" : "desc";
-        } else {
-          input.checked = true;
-          currentFilters.sortBy = input.value as FilterState["sortBy"];
-          currentFilters.sortDirection = "desc";
-        }
-        updateSortChipsUI();
-        applyFiltersToGrid();
-      }
+      if (e.key !== "Enter" && e.key !== " ") return;
+      e.preventDefault();
+      setSortFilter(input.value as FilterState["sortBy"]);
     });
   });
 
@@ -653,6 +599,11 @@ function setSentinelVisible(visible: boolean): void {
   const sentinel = document.getElementById("marketplace-scroll-sentinel");
   if (!sentinel) return;
   sentinel.style.display = visible ? "" : "none";
+  if (visible && infiniteScrollObserver) {
+    // A wide or zoomed-out view can fit another batch without crossing the observer threshold.
+    infiniteScrollObserver.unobserve(sentinel);
+    infiniteScrollObserver.observe(sentinel);
+  }
 }
 
 function openShortcutsModal(): void {
@@ -663,26 +614,18 @@ function isInputFocused(): boolean {
   return isTextEntry(document.activeElement);
 }
 
-function setSortFilter(value: "rating" | "downloads" | "newest", toggleDirection = false): void {
-  const radio = document.querySelector(`input[name="store-filter-sort"][value="${value}"]`) as HTMLInputElement;
+function setSortFilter(value: FilterState["sortBy"]): void {
+  const radio = document.querySelector<HTMLInputElement>(`input[name="store-filter-sort"][value="${value}"]`);
   if (!radio) return;
-
-  if (currentFilters.sortBy === value) {
-    if (toggleDirection) {
-      currentFilters.sortDirection = currentFilters.sortDirection === "desc" ? "asc" : "desc";
-      updateSortChipsUI();
-      applyFiltersToGrid();
-    }
-  } else {
-    radio.checked = true;
-    currentFilters.sortBy = value;
-    currentFilters.sortDirection = "desc";
-    updateSortChipsUI();
-    applyFiltersToGrid();
-  }
+  radio.checked = true;
+  currentFilters.sortDirection =
+    currentFilters.sortBy === value && currentFilters.sortDirection === "desc" ? "asc" : "desc";
+  currentFilters.sortBy = value;
+  updateSortChipsUI();
+  void applyFiltersToGrid();
 }
 
-function setShowFilter(value: "all" | "installed" | "not-installed"): void {
+function setShowFilter(value: FilterState["showFilter"]): void {
   const radio = document.querySelector(`input[name="store-filter-show"][value="${value}"]`) as HTMLInputElement;
   if (radio && !radio.checked) {
     radio.checked = true;
@@ -758,21 +701,21 @@ function setupMarketplaceKeyboardListeners(): void {
         break;
       case "1":
         e.preventDefault();
-        setSortFilter("rating", true);
+        setSortFilter("rating");
         break;
       case "2":
         e.preventDefault();
-        setSortFilter("downloads", true);
+        setSortFilter("downloads");
         break;
       case "3":
         e.preventDefault();
-        setSortFilter("newest", true);
+        setSortFilter("newest");
         break;
     }
   });
 }
 
-async function loadMarketplace(): Promise<void> {
+async function loadMarketplace(userData?: Promise<void[]>): Promise<void> {
   const grid = document.getElementById("store-modal-grid");
   const loading = document.getElementById("store-loading");
   const error = document.getElementById("store-error");
@@ -784,26 +727,22 @@ async function loadMarketplace(): Promise<void> {
   if (error) error.style.display = "none";
 
   try {
-    const [themes, installedThemes, statsResult, activeThemeId] = await Promise.all([
+    const [themes, statsResult] = await Promise.all([
       fetchAllStoreThemes(),
-      getCompatibleInstalledThemes(),
       fetchAllStats(),
-      getActiveStoreTheme(),
+      userData ?? ensureInstallations(),
     ]);
+    if (!grid.isConnected) return;
 
-    storeThemesCache = [...themes, ...getTestThemes()].filter(isThemeCompatible);
+    storeThemesCache.clear();
+    for (const theme of [...themes, ...getTestThemes()]) {
+      if (isThemeCompatible(theme)) storeThemesCache.set(theme.id, gridTheme(theme));
+    }
     storeStatsCache = { ...statsResult.data, ...getTestStats() };
-    const installedIds = new Set(installedThemes.map(t => t.id));
-
     if (loading) loading.style.display = "none";
 
-    storeThemesCache.forEach(theme => {
-      const themeStats = storeStatsCache[theme.id];
-      const card = createStoreThemeCard(theme, installedIds.has(theme.id), themeStats, undefined, activeThemeId);
-      hiddenCards.set(theme.id, card);
-    });
-
     await applyFiltersToGrid();
+    if (!grid.isConnected) return;
 
     const generation = ++gridAnimationGeneration;
     import("@formkit/auto-animate")
@@ -816,6 +755,7 @@ async function loadMarketplace(): Promise<void> {
 
     openThemeFromUrlParam();
   } catch (err) {
+    if (!grid.isConnected) return;
     errorStore("Failed to load themes:", err);
     if (loading) loading.style.display = "none";
     if (error) {
@@ -830,7 +770,7 @@ function openThemeFromUrlParam(): void {
   const themeId = new URLSearchParams(window.location.search).get("theme");
   if (!themeId) return;
 
-  const theme = storeThemesCache.find(t => t.id === themeId);
+  const theme = storeThemesCache.get(themeId)?.theme;
   if (theme) openDetailModal(theme);
 
   history.replaceState(null, "", window.location.pathname);
@@ -838,21 +778,15 @@ function openThemeFromUrlParam(): void {
 
 async function refreshMarketplace(): Promise<void> {
   gridAnimationGeneration++;
-  if (gridAnimationController) {
-    gridAnimationController.disable();
-    gridAnimationController = null;
-  }
+  if (gridAnimationController?.destroy) gridAnimationController.destroy();
+  else gridAnimationController?.disable();
+  gridAnimationController = null;
   const grid = document.getElementById("store-modal-grid");
-  if (grid) {
-    const freshGrid = document.createElement("div");
-    freshGrid.id = grid.id;
-    freshGrid.className = grid.className;
-    grid.replaceWith(freshGrid);
-  }
-  storeThemesCache = [];
+  grid?.replaceWith(grid.cloneNode());
+  storeThemesCache.clear();
   storeStatsCache = {};
-  hiddenCards.clear();
-  currentVisibleCards = [];
+  invalidateInstallations();
+  currentVisibleThemes = [];
   renderedCount = 0;
   setSentinelVisible(false);
   resetFilters();
@@ -863,7 +797,7 @@ const THEME_UPDATE_CHECK_KEY = "lastThemeUpdateCheck";
 const THEME_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000;
 
 /**
- * A full check costs one request per registry theme, so opening the popup
+ * A full check reads metadata for each installed registry theme, so opening the popup
  * repeatedly should not re-run it. The background alarm covers the long tail.
  */
 async function checkForThemeUpdatesIfDue(): Promise<void> {
@@ -886,7 +820,7 @@ async function checkForThemeUpdates(): Promise<void> {
     const installed = await getInstalledStoreThemes();
     if (installed.length === 0) return;
 
-    const storeThemes = await fetchAllStoreThemes();
+    const storeThemes = await fetchAllStoreThemes(installed);
     const updatedIds = await performSilentUpdates(storeThemes);
 
     if (updatedIds.length > 0) {
@@ -895,20 +829,6 @@ async function checkForThemeUpdates(): Promise<void> {
   } catch (err) {
     warnStore("Update check failed:", err);
   }
-}
-
-function setupKeyboardListeners(): void {
-  document.addEventListener("keydown", e => {
-    if (detailModal?.isTopmost()) {
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        navigateSlide(-1);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        navigateSlide(1);
-      }
-    }
-  });
 }
 
 function setupThemeChangeListener(): void {
@@ -924,98 +844,75 @@ function setupThemeChangeListener(): void {
   });
 }
 
-const hiddenCards = new Map<string, HTMLElement>();
+function invalidateInstallations(): void {
+  installations = undefined;
+}
+
+// Keep only listing data between filters. Installed records also include the full stylesheet.
+async function ensureInstallations(refreshCovers = false): Promise<void> {
+  if (!installations) {
+    const read = Promise.all([getInstalledStoreThemes(), getActiveStoreTheme()]).then(([installed, active]) => {
+      if (read !== installations) return;
+      if (refreshCovers) void refreshUrlThemesMetadata(installed);
+      const compatible = installed.filter(isThemeCompatible);
+      activeStoreId = active;
+      installedIds = new Set(compatible.map(theme => theme.id));
+      urlThemes = compatible
+        .filter(theme => theme.source === "url")
+        .map(theme => gridTheme(installedThemeToStoreTheme(theme), { sourceUrl: theme.sourceUrl, repo: theme.repo }));
+
+      for (let i = 0; i < renderedCount; i++) currentVisibleThemes[i].card?.refresh();
+    });
+    installations = read;
+  }
+
+  const pending = installations;
+  try {
+    await pending;
+  } catch (err) {
+    if (pending === installations) invalidateInstallations();
+    throw err;
+  }
+  if (pending !== installations) await ensureInstallations(refreshCovers);
+}
 
 async function applyFiltersToGrid(): Promise<void> {
   const grid = document.getElementById("store-modal-grid");
   if (!grid) return;
+  await ensureInstallations();
+  if (!grid.isConnected) return;
 
-  const installedThemes = await getCompatibleInstalledThemes();
-  const installedIds = new Set(installedThemes.map(t => t.id));
-  const marketplaceIds = new Set(storeThemesCache.map(t => t.id));
-  const urlOnlyThemes = getUrlOnlyThemes(installedThemes, marketplaceIds);
-
-  const visibleCards: HTMLElement[] = [];
-
-  storeThemesCache.forEach(theme => {
-    const matchesSearch = matchesSearchQuery(theme, currentFilters.searchQuery);
-    const matchesShowFilter = matchesInstallFilter(theme.id, installedIds, currentFilters.showFilter);
-
-    const matchesFilters = matchesSearch && matchesShowFilter;
-
-    const card =
-      (grid.querySelector(`.store-card[data-theme-id="${theme.id}"]`) as HTMLElement | null) ||
-      hiddenCards.get(theme.id) ||
-      null;
-    if (!card) return;
-
-    if (card.parentElement) card.remove();
-    hiddenCards.set(theme.id, card);
-
-    if (matchesFilters) visibleCards.push(card);
-  });
-
-  const showUrlThemes = currentFilters.showFilter === "installed" || currentFilters.showFilter === "all";
-  if (showUrlThemes) {
-    urlOnlyThemes.forEach(installed => {
-      const storeTheme = installedThemeToStoreTheme(installed);
-      const matchesSearch = matchesSearchQuery(storeTheme, currentFilters.searchQuery);
-
-      let card = urlOnlyThemeCards.get(installed.id);
-      if (!matchesSearch) {
-        if (card?.parentElement) card.remove();
-        return;
-      }
-
-      if (!card) {
-        const urlInfo: UrlThemeInfo = { sourceUrl: installed.sourceUrl, repo: installed.repo };
-        card = createStoreThemeCard(storeTheme, true, undefined, urlInfo);
-        urlOnlyThemeCards.set(installed.id, card);
-      }
-
-      if (card.parentElement) card.remove();
-      visibleCards.push(card);
-    });
-  } else {
-    urlOnlyThemeCards.forEach(card => {
-      if (card.parentElement) card.remove();
-    });
+  const { searchQuery, showFilter, sortBy, sortDirection } = currentFilters;
+  const visible: GridTheme[] = [];
+  function include(entry: GridTheme): void {
+    const { theme } = entry;
+    if (showFilter !== "all" && installedIds.has(theme.id) !== (showFilter === "installed")) return;
+    if (searchQuery) {
+      entry.searchText ??= [theme.title, theme.description, formatCreators(theme.creators)].join(" ").toLowerCase();
+      if (!entry.searchText.includes(searchQuery)) return;
+    }
+    visible.push(entry);
   }
 
-  visibleCards.sort((a, b) => {
-    const statsA = storeStatsCache[a.dataset.themeId || ""] || { installs: 0, rating: 0, ratingCount: 0 };
-    const statsB = storeStatsCache[b.dataset.themeId || ""] || { installs: 0, rating: 0, ratingCount: 0 };
-    const directionMultiplier = currentFilters.sortDirection === "desc" ? 1 : -1;
+  storeThemesCache.forEach(include);
+  for (const entry of urlThemes) {
+    if (!storeThemesCache.has(entry.theme.id)) include(entry);
+  }
 
-    if (currentFilters.sortBy === "downloads") {
-      return (statsB.installs - statsA.installs) * directionMultiplier;
-    } else if (currentFilters.sortBy === "rating") {
-      if (statsB.rating !== statsA.rating) {
-        return (statsB.rating - statsA.rating) * directionMultiplier;
-      }
-      return (statsB.ratingCount - statsA.ratingCount) * directionMultiplier;
-    } else if (currentFilters.sortBy === "newest") {
-      const themeA = storeThemesCache.find(t => t.id === a.dataset.themeId);
-      const themeB = storeThemesCache.find(t => t.id === b.dataset.themeId);
-      const timeA = themeA?.locked ? new Date(themeA.locked).getTime() : 0;
-      const timeB = themeB?.locked ? new Date(themeB.locked).getTime() : 0;
-      return (timeB - timeA) * directionMultiplier;
-    }
-    return 0;
+  const direction = sortDirection === "desc" ? 1 : -1;
+  visible.sort((a, b) => {
+    if (sortBy === "newest") return (b.lockedAt - a.lockedAt) * direction;
+    const left = storeStatsCache[a.theme.id] ?? EMPTY_STATS;
+    const right = storeStatsCache[b.theme.id] ?? EMPTY_STATS;
+    if (sortBy === "downloads") return (right.installs - left.installs) * direction;
+    return (right.rating - left.rating || right.ratingCount - left.ratingCount) * direction;
   });
 
-  currentVisibleCards = visibleCards;
+  currentVisibleThemes = visible;
   renderedCount = 0;
-
-  const existingEmpty = grid.querySelector(".store-empty");
-  if (existingEmpty) existingEmpty.remove();
-
-  if (visibleCards.length === 0) {
-    const emptyMsg = document.createElement("p");
-    emptyMsg.className = "store-empty";
-    emptyMsg.textContent =
-      storeThemesCache.length || urlOnlyThemes.length ? t("marketplace_noThemesMatch") : t("theme_picker_empty");
-    grid.appendChild(emptyMsg);
+  if (!visible.length) {
+    const message = t(storeThemesCache.size || urlThemes.length ? "marketplace_noThemesMatch" : "theme_picker_empty");
+    grid.replaceChildren(element("p", "store-empty", message));
     setSentinelVisible(false);
     return;
   }
@@ -1025,55 +922,34 @@ async function applyFiltersToGrid(): Promise<void> {
 
 function renderNextBatch(batchSize: number): void {
   const grid = document.getElementById("store-modal-grid");
-  if (!grid) return;
+  if (!grid || renderedCount >= currentVisibleThemes.length) return;
 
-  if (renderedCount >= currentVisibleCards.length) {
-    setSentinelVisible(false);
-    return;
-  }
-
-  const useStaggerAnimation = !gridAnimationController;
   const start = renderedCount;
-  const end = Math.min(start + batchSize, currentVisibleCards.length);
-
-  for (let i = start; i < end; i++) {
-    const card = currentVisibleCards[i];
-    const themeId = card.dataset.themeId;
-    if (themeId) hiddenCards.delete(themeId);
-
-    if (useStaggerAnimation) {
-      const localIndex = i - start;
-      card.style.animationDelay = `${localIndex * 25}ms`;
-      card.classList.add("card-initial");
-      card.addEventListener(
-        "animationend",
-        () => {
-          card.classList.remove("card-initial");
-          card.style.animationDelay = "";
-        },
-        { once: true }
-      );
+  const end = Math.min(start + batchSize, currentVisibleThemes.length);
+  const cards = currentVisibleThemes.slice(start, end).map((entry, index) => {
+    const card = (entry.card ??= createStoreThemeCard(entry));
+    const root = card.render();
+    if (!gridAnimationController) {
+      root.style.animationDelay = `${index * 25}ms`;
+      root.classList.add("card-initial");
+      root.addEventListener("animationend", finishCardAnimation, { once: true });
     }
+    return root;
+  });
 
-    grid.appendChild(card);
+  if (start) grid.append(...cards);
+  else if (grid.childElementCount !== end || cards.some((card, i) => grid.children[i] !== card)) {
+    const focused = document.activeElement;
+    grid.replaceChildren(...cards);
+    if (focused instanceof HTMLElement && grid.contains(focused)) focused.focus({ preventScroll: true });
   }
-
   renderedCount = end;
-  setSentinelVisible(renderedCount < currentVisibleCards.length);
+  setSentinelVisible(end < currentVisibleThemes.length);
 }
 
-function matchesSearchQuery(theme: StoreTheme, query: string): boolean {
-  if (!query) return true;
-
-  const searchableText = [theme.title, theme.description, formatCreators(theme.creators)].join(" ").toLowerCase();
-
-  return searchableText.includes(query);
-}
-
-function matchesInstallFilter(themeId: string, installedIds: Set<string>, filter: FilterState["showFilter"]): boolean {
-  if (filter === "all") return true;
-  const isInstalled = installedIds.has(themeId);
-  return filter === "installed" ? isInstalled : !isInstalled;
+function finishCardAnimation(this: HTMLElement): void {
+  this.classList.remove("card-initial");
+  this.style.animationDelay = "";
 }
 
 function setupDetailModalListeners(): void {
@@ -1129,22 +1005,21 @@ interface UrlThemeInfo {
   repo: string;
 }
 
-function createStoreThemeCard(
-  theme: StoreTheme,
-  isInstalled: boolean,
-  stats?: ThemeStats,
-  urlThemeInfo?: UrlThemeInfo,
-  activeThemeId?: string | null
-): HTMLElement {
-  const card = document.createElement("div");
-  card.className = "ui-tile store-card";
-  card.dataset.themeId = theme.id;
-  if (urlThemeInfo) {
-    card.dataset.urlTheme = "true";
+function createStoreThemeCard(entry: GridTheme) {
+  const { theme, urlInfo: urlThemeInfo } = entry;
+  const stats = urlThemeInfo ? undefined : storeStatsCache[theme.id];
+  function createRoot(): HTMLElement {
+    const root = element("div", "ui-tile store-card");
+    root.dataset.themeId = theme.id;
+    if (urlThemeInfo) root.dataset.urlTheme = "true";
+    root.addEventListener("click", () => {
+      if (!root.dataset.loading) openDetailModal(theme, urlThemeInfo);
+    });
+    return root;
   }
+  let card = createRoot();
 
-  const coverImg = document.createElement("img");
-  coverImg.className = "store-card-cover";
+  const coverImg = element("img", "store-card-cover");
   coverImg.src = theme.coverUrl;
   coverImg.alt = theme.title;
   coverImg.loading = "lazy";
@@ -1152,106 +1027,57 @@ function createStoreThemeCard(
     coverImg.src = "https://placehold.co/400x240/333333/666666?text=No+Preview";
   };
 
-  const content = document.createElement("div");
-  content.className = "store-card-content";
+  const content = element("div", "store-card-content");
 
-  const info = document.createElement("div");
-  info.className = "store-card-info";
+  const info = element("div", "store-card-info");
 
-  const title = document.createElement("div");
-  title.className = "store-card-title";
-  title.textContent = theme.title;
+  const title = element("div", "store-card-title", theme.title);
   title.title = theme.title;
 
-  const author = document.createElement("div");
-  author.className = "store-card-author";
-  author.textContent = t("theme_author_prefix", formatCreators(theme.creators));
+  const author = element("div", "store-card-author", t("theme_author_prefix", formatCreators(theme.creators)));
 
   const actionBtn = document.createElement("button");
-  setInstallButtonState(actionBtn, isInstalled);
 
   actionBtn.addEventListener("click", async e => {
     e.stopPropagation();
     card.dataset.loading = "true";
     try {
-      await handleThemeAction(theme, actionBtn);
+      await handleThemeAction(theme, actionBtn, !!urlThemeInfo, installed => {
+        if (!installed && urlThemeInfo) card.remove();
+        else refresh();
+      });
     } finally {
       delete card.dataset.loading;
     }
   });
 
-  const applyBtn = document.createElement("button");
-  applyBtn.className = "ui-button ui-button--header ui-button--accent-tint store-card-btn store-card-btn-apply";
-  const isActive = activeThemeId === theme.id;
-  if (isActive) {
-    applyBtn.textContent = t("marketplace_active");
-    applyBtn.disabled = true;
-  } else {
-    applyBtn.textContent = t("marketplace_apply");
+  const applyBtn = element(
+    "button",
+    "ui-button ui-button--header ui-button--accent-tint store-card-btn store-card-btn-apply"
+  );
+  let installed: boolean | undefined;
+  let active: boolean | undefined;
+  function refresh(): void {
+    const nextInstalled = installedIds.has(theme.id);
+    const nextActive = activeStoreId === theme.id;
+    if (installed === nextInstalled && active === nextActive) return;
+    installed = nextInstalled;
+    active = nextActive;
+    setInstallButtonState(actionBtn, installed);
+    setApplyButtonState(applyBtn, installed, active);
   }
-  if (!isInstalled) applyBtn.style.display = "none";
 
-  applyBtn.addEventListener("click", async e => {
+  applyBtn.addEventListener("click", e => {
     e.stopPropagation();
-    applyBtn.disabled = true;
-    try {
-      const installedTheme = await getInstalledTheme(theme.id);
-      if (!installedTheme) {
-        applyBtn.disabled = false;
-        return;
-      }
-      const applied = await handleApplyTheme(installedTheme);
-      if (!applied) applyBtn.disabled = false;
-    } catch (err) {
-      errorStore("Failed to apply theme:", err);
-      applyBtn.disabled = false;
-    }
+    void handleApplyTheme(theme.id, applyBtn);
   });
 
-  const btnGroup = document.createElement("div");
-  btnGroup.className = "store-card-btn-group";
-
-  info.appendChild(title);
-  info.appendChild(author);
-
-  btnGroup.appendChild(applyBtn);
-  btnGroup.appendChild(actionBtn);
-
-  content.appendChild(info);
-  content.appendChild(btnGroup);
-
-  card.appendChild(coverImg);
-  card.appendChild(content);
-
-  if (stats && (stats.installs > 0 || stats.ratingCount > 0)) {
-    const statsRow = document.createElement("div");
-    statsRow.className = "store-card-stats";
-
-    if (stats.installs > 0) {
-      const installStat = document.createElement("span");
-      installStat.className = "store-card-stat";
-      installStat.dataset.tooltip = installsTooltip(stats.installs);
-      installStat.appendChild(createDownloadIcon());
-      installStat.appendChild(document.createTextNode(formatNumber(stats.installs)));
-      statsRow.appendChild(installStat);
-    }
-
-    if (stats.ratingCount > 0) {
-      const ratingStat = document.createElement("span");
-      ratingStat.className = "store-card-stat";
-      ratingStat.dataset.tooltip = t("marketplace_tooltipRating", [stats.rating.toFixed(1), String(stats.ratingCount)]);
-      ratingStat.appendChild(createStarIcon());
-      ratingStat.appendChild(document.createTextNode(stats.rating.toFixed(1)));
-      statsRow.appendChild(ratingStat);
-    }
-
-    card.appendChild(statsRow);
-  }
-
-  card.addEventListener("click", () => {
-    if (card.dataset.loading) return;
-    openDetailModal(theme, urlThemeInfo);
-  });
+  const btnGroup = element("div", "store-card-btn-group");
+  info.append(title, author);
+  btnGroup.append(applyBtn, actionBtn);
+  content.append(info, btnGroup);
+  card.append(coverImg, content);
+  appendThemeStats(card, stats, "card");
 
   if (urlThemeInfo) {
     const title = urlThemeInfo.sourceUrl || t("marketplace_installedFrom", urlThemeInfo.repo);
@@ -1262,23 +1088,28 @@ function createStoreThemeCard(
     content.appendChild(createOlderBuildBadge(theme.version, theme.latestVersion, theme.latestMinVersion));
   }
 
-  return card;
+  function render(): HTMLElement {
+    // AutoAnimate will detach an outgoing absolute-positioned tile when its exit finishes.
+    // A quick search reversal or another page can need the same controls before then.
+    if (card.style.position === "absolute") {
+      const exiting = card;
+      card = createRoot();
+      if (exiting.dataset.loading) card.dataset.loading = "true";
+      card.append(...exiting.childNodes);
+      exiting.remove();
+    }
+    refresh();
+    return card;
+  }
+
+  return { render, refresh };
 }
 
-function createInfoIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute("fill-rule", "evenodd");
-  path.setAttribute("clip-rule", "evenodd");
-  path.setAttribute(
-    "d",
-    "m12 2l.642.005l.616.017l.299.013l.579.034l.553.046c4.687.455 6.65 2.333 7.166 6.906l.03.29l.046.553l.041.727l.006.15l.017.617L22 12l-.005.642l-.017.616l-.013.299l-.034.579l-.046.553c-.455 4.687-2.333 6.65-6.906 7.166l-.29.03l-.553.046l-.727.041l-.15.006l-.617.017L12 22l-.642-.005l-.616-.017l-.299-.013l-.579-.034l-.553-.046c-4.687-.455-6.65-2.333-7.166-6.906l-.03-.29l-.046-.553l-.041-.727l-.006-.15l-.017-.617l-.004-.318v-.648l.004-.318l.017-.616l.013-.299l.034-.579l.046-.553c.455-4.687 2.333-6.65 6.906-7.166l.29-.03l.553-.046l.727-.041l.15-.006l.617-.017Q11.673 2 12 2m0 9h-1l-.117.007a1 1 0 0 0 0 1.986L11 13v3l.007.117a1 1 0 0 0 .876.876L12 17h1l.117-.007a1 1 0 0 0 .876-.876L14 16l-.007-.117a1 1 0 0 0-.764-.857l-.112-.02L13 15v-3l-.007-.117a1 1 0 0 0-.876-.876zm.01-3l-.127.007a1 1 0 0 0 0 1.986L12 10l.127-.007a1 1 0 0 0 0-1.986z"
-  );
-  svg.appendChild(path);
-  return svg;
-}
+const createInfoIcon = pathIcon(
+  24,
+  "m12 2l.642.005l.616.017l.299.013l.579.034l.553.046c4.687.455 6.65 2.333 7.166 6.906l.03.29l.046.553l.041.727l.006.15l.017.617L22 12l-.005.642l-.017.616l-.013.299l-.034.579l-.046.553c-.455 4.687-2.333 6.65-6.906 7.166l-.29.03l-.553.046l-.727.041l-.15.006l-.617.017L12 22l-.642-.005l-.616-.017l-.299-.013l-.579-.034l-.553-.046c-4.687-.455-6.65-2.333-7.166-6.906l-.03-.29l-.046-.553l-.041-.727l-.006-.15l-.017-.617l-.004-.318v-.648l.004-.318l.017-.616l.013-.299l.034-.579l.046-.553c.455-4.687 2.333-6.65 6.906-7.166l.29-.03l.553-.046l.727-.041l.15-.006l.617-.017Q11.673 2 12 2m0 9h-1l-.117.007a1 1 0 0 0 0 1.986L11 13v3l.007.117a1 1 0 0 0 .876.876L12 17h1l.117-.007a1 1 0 0 0 .876-.876L14 16l-.007-.117a1 1 0 0 0-.764-.857l-.112-.02L13 15v-3l-.007-.117a1 1 0 0 0-.876-.876zm.01-3l-.127.007a1 1 0 0 0 0 1.986L12 10l.127-.007a1 1 0 0 0 0-1.986z",
+  true
+);
 
 /**
  * Shows on a card when the locally resolved build is behind the latest published build.
@@ -1289,13 +1120,11 @@ function createOlderBuildBadge(
   latestVersion: string,
   latestMinVersion?: string
 ): HTMLSpanElement {
-  const badge = document.createElement("span");
-  badge.className = "ui-badge ui-badge--info store-card-badge-older";
+  const badge = element("span", "ui-badge ui-badge--info store-card-badge-older");
   badge.dataset.tooltip = latestMinVersion
     ? t("marketplace_tooltipOlderBuildFloor", [resolvedVersion, latestVersion, latestMinVersion])
     : t("marketplace_tooltipOlderBuild", [resolvedVersion, latestVersion]);
-  badge.appendChild(createInfoIcon());
-  badge.appendChild(document.createTextNode(`v${resolvedVersion}`));
+  badge.append(createInfoIcon(), `v${resolvedVersion}`);
   return badge;
 }
 
@@ -1304,63 +1133,70 @@ function themeActionFailedMessage(err: unknown, removing: boolean, title: string
   return t(removing ? "marketplace_alert_removeFailed" : "marketplace_alert_installFailed", title);
 }
 
-async function handleThemeAction(theme: StoreTheme, button: HTMLButtonElement): Promise<void> {
+async function handleThemeAction(
+  theme: StoreTheme,
+  button: HTMLButtonElement,
+  isUrlTheme: boolean,
+  onChange: (installed: boolean) => void | Promise<void>
+): Promise<void> {
   button.disabled = true;
-  const isRemoveButton = button.classList.contains("store-card-btn-remove");
-
-  const card = button.closest(".store-card") as HTMLElement | null;
-  const isUrlTheme = card?.dataset.urlTheme === "true";
-
+  const removing = button.classList.contains("store-card-btn-remove");
   try {
-    if (isRemoveButton) {
+    if (removing) {
       await removeTheme(theme.id);
-
-      if (isUrlTheme && card) {
-        card.remove();
-        urlOnlyThemeCards.delete(theme.id);
-      } else {
-        setInstallButtonState(button, false);
-        const cardApplyBtn = card?.querySelector(".store-card-btn-apply") as HTMLButtonElement | null;
-        if (cardApplyBtn) cardApplyBtn.style.display = "none";
-      }
+      installedIds.delete(theme.id);
+      if (activeStoreId === theme.id) activeStoreId = null;
       showRemovedToast(theme);
     } else {
-      const installedTheme = await installTheme(theme, { source: "marketplace" });
-      setInstallButtonState(button, true);
-
-      const cardApplyBtn = card?.querySelector(".store-card-btn-apply") as HTMLButtonElement | null;
-      if (cardApplyBtn) {
-        cardApplyBtn.style.display = "";
-        cardApplyBtn.disabled = false;
-        cardApplyBtn.textContent = t("marketplace_apply");
-      }
-
-      showInstalledToast(t("marketplace_alert_installed", theme.title), installedTheme);
-
+      const installed = await installTheme(theme, { source: "marketplace" });
+      installedIds.add(theme.id);
+      showInstalledToast(t("marketplace_alert_installed", theme.title), installed);
       if (!isUrlTheme && !userInstallsCache[theme.id]) {
         trackInstall(theme.id)
           .then(result => {
-            if (result.success && result.data !== null) {
-              markUserInstall(theme.id);
-              if (storeStatsCache[theme.id]) {
-                storeStatsCache[theme.id].installs = result.data;
-              } else {
-                storeStatsCache[theme.id] = { installs: result.data, rating: 0, ratingCount: 0 };
-              }
-            }
+            if (!result.success || result.data === null) return;
+            const stats = (storeStatsCache[theme.id] ??= { ...EMPTY_STATS });
+            stats.installs = result.data;
+            return markUserInstall(theme.id);
           })
           .catch(err => errorStore("Failed to track install:", err));
       }
     }
-
+    invalidateInstallations();
     refreshYourThemesMenu();
+    await onChange(!removing);
   } catch (err) {
     errorStore("Action failed:", err);
-    setInstallButtonState(button, isRemoveButton);
-    toast.error(themeActionFailedMessage(err, isRemoveButton, theme.title));
+    toast.error(themeActionFailedMessage(err, removing, theme.title));
   } finally {
     button.disabled = false;
   }
+}
+
+function appendThemeStats(parent: HTMLElement, stats: ThemeStats | undefined, target: "card" | "detail"): void {
+  if (!stats || !(stats.installs > 0 || stats.ratingCount > 0)) return;
+  const card = target === "card";
+  const row = element("div", card ? "store-card-stats" : "detail-stats-row");
+  if (stats.installs > 0) {
+    const installs = element("span", card ? "store-card-stat" : "detail-stat");
+    installs.dataset.tooltip = installsTooltip(stats.installs);
+    installs.append(createDownloadIcon(), formatNumber(stats.installs));
+    row.appendChild(installs);
+  }
+  if (stats.ratingCount > 0) {
+    const rating = element("span", card ? "store-card-stat" : "detail-stat detail-stat-rating");
+    const number = stats.rating.toFixed(1);
+    if (card) rating.dataset.tooltip = t("marketplace_tooltipRating", [number, String(stats.ratingCount)]);
+    rating.append(createStarIcon(), card ? number : `${number} (${stats.ratingCount})`);
+    row.appendChild(rating);
+  }
+  parent.appendChild(row);
+}
+
+function setApplyButtonState(button: HTMLButtonElement, installed: boolean, active: boolean, shortcut?: string): void {
+  button.style.display = installed ? "" : "none";
+  setActionButtonContent(button, t(active ? "marketplace_active" : "marketplace_apply"), shortcut);
+  button.disabled = active;
 }
 
 let parseMarkdown: ((text: string) => DocumentFragment) | null = null;
@@ -1418,31 +1254,7 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
 
   if (statsEl) {
     statsEl.replaceChildren();
-    if (!isUrlTheme) {
-      const themeStats = storeStatsCache[theme.id];
-      if (themeStats && (themeStats.installs > 0 || themeStats.ratingCount > 0)) {
-        const statsRow = document.createElement("div");
-        statsRow.className = "detail-stats-row";
-        if (themeStats.installs > 0) {
-          const installStat = document.createElement("span");
-          installStat.className = "detail-stat";
-          installStat.dataset.tooltip = installsTooltip(themeStats.installs);
-          installStat.appendChild(createDownloadIcon());
-          installStat.appendChild(document.createTextNode(formatNumber(themeStats.installs)));
-          statsRow.appendChild(installStat);
-        }
-        if (themeStats.ratingCount > 0) {
-          const ratingStat = document.createElement("span");
-          ratingStat.className = "detail-stat detail-stat-rating";
-          ratingStat.appendChild(createStarIcon());
-          ratingStat.appendChild(
-            document.createTextNode(`${themeStats.rating.toFixed(1)} (${themeStats.ratingCount})`)
-          );
-          statsRow.appendChild(ratingStat);
-        }
-        statsEl.appendChild(statsRow);
-      }
-    }
+    if (!isUrlTheme) appendThemeStats(statsEl, storeStatsCache[theme.id], "detail");
   }
 
   // -- Footer meta chips --------------------------
@@ -1451,32 +1263,26 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
     metaRow.replaceChildren();
     const floor = themeFloorVersion(theme);
     if (floor) {
-      const requiresChip = document.createElement("span");
-      requiresChip.className = "detail-meta-chip";
+      const requiresChip = element("span", "detail-meta-chip");
       requiresChip.appendChild(createTagIcon());
-      const requiresText = document.createElement("span");
-      requiresText.className = "detail-meta-text";
-      requiresText.textContent = compatibilityMessage(floor);
+      const requiresText = element("span", "detail-meta-text", compatibilityMessage(floor));
       requiresChip.appendChild(requiresText);
       metaRow.appendChild(requiresChip);
     }
     if (theme.repo && theme.commit) {
-      const commitChip = document.createElement("a");
-      commitChip.className = "detail-meta-chip detail-meta-link";
+      const commitChip = element("a", "detail-meta-chip detail-meta-link");
       commitChip.href = `https://github.com/${theme.repo}/commit/${theme.commit}`;
       commitChip.target = "_blank";
       commitChip.rel = "noopener";
       commitChip.appendChild(createCommitIcon());
-      const commitText = document.createElement("span");
-      commitText.className = "detail-meta-text";
-      commitText.textContent = t("marketplace_commit", [theme.commit.slice(0, 7)]);
+      const commitText = element("span", "detail-meta-text", t("marketplace_commit", [theme.commit.slice(0, 7)]));
       commitChip.appendChild(commitText);
       metaRow.appendChild(commitChip);
     }
     if (theme.locked) {
-      const updatedChip = document.createElement("span");
-      updatedChip.className = "detail-meta-chip";
-      const localized = new Date(theme.locked).toLocaleString(uiLocale(), {
+      const updatedChip = element("span", "detail-meta-chip");
+      const timestamp = new Date(theme.locked);
+      const localized = timestamp.toLocaleString(uiLocale(), {
         year: "numeric",
         month: "short",
         day: "numeric",
@@ -1484,12 +1290,9 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
         minute: "2-digit",
       });
       updatedChip.appendChild(createClockIcon());
-      const updatedText = document.createElement("span");
-      updatedText.className = "detail-meta-text";
+      const updatedText = element("span", "detail-meta-text");
       updatedText.appendChild(document.createTextNode(`${t("marketplace_lastUpdatedOn", [localized])} `));
-      const relative = document.createElement("span");
-      relative.className = "detail-meta-muted";
-      relative.textContent = `(${formatTimeAgo(new Date(theme.locked).getTime())})`;
+      const relative = element("span", "detail-meta-muted", `(${formatTimeAgo(timestamp.getTime())})`);
       updatedText.appendChild(relative);
       updatedChip.appendChild(updatedText);
       metaRow.appendChild(updatedChip);
@@ -1528,7 +1331,7 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
     ricsBadge.classList.toggle("visible", isRics);
   }
 
-  const saved = await getInstalledTheme(theme.id);
+  const [saved, activeThemeId] = await Promise.all([getInstalledTheme(theme.id), getActiveStoreTheme()]);
   const initialInstalled = !!saved && isThemeCompatible(saved);
 
   let updateRatingEnabled: ((enabled: boolean) => void) | null = null;
@@ -1616,34 +1419,12 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
           ratingStatusEl.textContent = t("marketplace_ratedAs", [String(rating), displayName]);
           ratingStatusEl.className = "detail-rating-status success";
 
-          if (storeStatsCache[theme.id]) {
-            storeStatsCache[theme.id].rating = ratingData.average;
-            storeStatsCache[theme.id].ratingCount = ratingData.count;
-          } else {
-            storeStatsCache[theme.id] = { installs: 0, rating: ratingData.average, ratingCount: ratingData.count };
-          }
-
+          const stats = (storeStatsCache[theme.id] ??= { ...EMPTY_STATS });
+          stats.rating = ratingData.average;
+          stats.ratingCount = ratingData.count;
           if (statsEl) {
-            let statsRow = statsEl.querySelector(".detail-stats-row");
-            if (!statsRow) {
-              statsRow = document.createElement("div");
-              statsRow.className = "detail-stats-row";
-              statsEl.prepend(statsRow);
-            }
-            const existingRatingStat = statsRow.querySelector(".detail-stat-rating");
-            if (existingRatingStat) {
-              existingRatingStat.replaceChildren();
-              existingRatingStat.appendChild(createStarIcon());
-              existingRatingStat.appendChild(
-                document.createTextNode(`${ratingData.average.toFixed(1)} (${ratingData.count})`)
-              );
-            } else {
-              const ratingStat = document.createElement("span");
-              ratingStat.className = "detail-stat detail-stat-rating";
-              ratingStat.appendChild(createStarIcon());
-              ratingStat.appendChild(document.createTextNode(`${ratingData.average.toFixed(1)} (${ratingData.count})`));
-              statsRow.appendChild(ratingStat);
-            }
+            statsEl.replaceChildren();
+            appendThemeStats(statsEl, stats, "detail");
           }
         } else {
           currentRating = previousRating;
@@ -1659,38 +1440,9 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
 
   const detailApplyBtn = document.getElementById("detail-apply-btn") as HTMLButtonElement | null;
 
-  const updateDetailApplyBtn = (installed: boolean, isActive: boolean) => {
-    if (!detailApplyBtn) return;
-    detailApplyBtn.style.display = installed ? "" : "none";
-    if (isActive) {
-      setActionButtonContent(detailApplyBtn, t("marketplace_active"), "A");
-      detailApplyBtn.disabled = true;
-    } else {
-      setActionButtonContent(detailApplyBtn, t("marketplace_apply"), "A");
-      detailApplyBtn.disabled = false;
-    }
-  };
-
   if (detailApplyBtn) {
-    const activeThemeId = await getActiveStoreTheme();
-    updateDetailApplyBtn(initialInstalled, activeThemeId === theme.id);
-
-    detailApplyBtn.onclick = async () => {
-      detailApplyBtn.disabled = true;
-      try {
-        const installedTheme = await getInstalledTheme(theme.id);
-        if (!installedTheme) {
-          detailApplyBtn.disabled = false;
-          return;
-        }
-        const applied = await handleApplyTheme(installedTheme);
-        if (!applied) detailApplyBtn.disabled = false;
-      } catch (err) {
-        errorStore("Failed to apply theme:", err);
-        detailApplyBtn.disabled = false;
-        toast.error(t("marketplace_applyFailed"));
-      }
-    };
+    setApplyButtonState(detailApplyBtn, initialInstalled, activeThemeId === theme.id, "A");
+    detailApplyBtn.onclick = () => handleApplyTheme(theme.id, detailApplyBtn);
   }
 
   if (actionBtn) {
@@ -1698,49 +1450,15 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
     actionBtn.onclick = async () => {
       if (installOperationInProgress) return;
       installOperationInProgress = true;
-      actionBtn.disabled = true;
-      const isRemoveButton = actionBtn.classList.contains("store-card-btn-remove");
       try {
-        if (isRemoveButton) {
-          await removeTheme(theme.id);
-          setInstallButtonState(actionBtn, false, "I");
-          showRemovedToast(theme);
-          updateRatingEnabled?.(false);
-          updateDetailApplyBtn(false, false);
-        } else {
-          const installedTheme = await installTheme(theme, { source: "marketplace" });
-          setInstallButtonState(actionBtn, true, "I");
-          updateDetailApplyBtn(true, false);
-
-          showInstalledToast(t("marketplace_alert_installed", theme.title), installedTheme);
-
-          if (!isUrlTheme) {
-            updateRatingEnabled?.(true);
-            if (!userInstallsCache[theme.id]) {
-              trackInstall(theme.id)
-                .then(result => {
-                  if (result.success && result.data !== null) {
-                    markUserInstall(theme.id);
-                    if (storeStatsCache[theme.id]) {
-                      storeStatsCache[theme.id].installs = result.data;
-                    } else {
-                      storeStatsCache[theme.id] = { installs: result.data, rating: 0, ratingCount: 0 };
-                    }
-                  }
-                })
-                .catch(err => errorStore("Failed to track install:", err));
-            }
-          }
-        }
-        refreshYourThemesMenu();
-        await refreshStoreCards();
-      } catch (err) {
-        errorStore("Action failed:", err);
-        setInstallButtonState(actionBtn, isRemoveButton, "I");
-        toast.error(themeActionFailedMessage(err, isRemoveButton, theme.title));
+        await handleThemeAction(theme, actionBtn, isUrlTheme, installed => {
+          setInstallButtonState(actionBtn, installed, "I");
+          if (detailApplyBtn) setApplyButtonState(detailApplyBtn, installed, false, "A");
+          updateRatingEnabled?.(installed);
+          return refreshStoreCards();
+        });
       } finally {
         installOperationInProgress = false;
-        actionBtn.disabled = false;
       }
     };
   }
@@ -1748,8 +1466,7 @@ async function openDetailModal(theme: StoreTheme, urlThemeInfo?: UrlThemeInfo): 
   if (dotsContainer) {
     dotsContainer.replaceChildren();
     for (let i = 0; i < theme.imageUrls.length; i++) {
-      const dot = document.createElement("span");
-      dot.className = `detail-dot ${i === 0 ? "active" : ""}`;
+      const dot = element("span", `detail-dot ${i === 0 ? "active" : ""}`);
       dot.addEventListener("click", () => goToSlide(i));
       dotsContainer.appendChild(dot);
     }
@@ -1772,8 +1489,7 @@ function initSlideshow(): void {
   slideshowImages = [];
 
   currentDetailTheme.imageUrls.forEach((url, index) => {
-    const img = document.createElement("img");
-    img.className = "detail-slideshow-img";
+    const img = element("img", "detail-slideshow-img");
     img.src = url;
     img.alt = `Preview ${index + 1}`;
     img.draggable = false;
@@ -1909,7 +1625,7 @@ async function handleUrlInstall(): Promise<void> {
 
     installBtn.textContent = t("marketplace_urlInstalling");
 
-    const theme = await fetchFullTheme(repo, branch);
+    const { theme } = validation;
     const sourceUrl = branch ? `https://github.com/${repo}/tree/${branch}` : `https://github.com/${repo}`;
     const installOptions: InstallOptions = {
       source: "url",
@@ -1922,9 +1638,8 @@ async function handleUrlInstall(): Promise<void> {
     showInstalledToast(t("marketplace_alert_installedFrom", [theme.title, `${repo}${branchInfo}`]), installedTheme);
     closeUrlModal();
     refreshYourThemesMenu();
-    urlOnlyThemeCards.clear();
+    invalidateInstallations();
     await applyFiltersToGrid();
-    await refreshStoreCards();
   } catch (err) {
     errorStore("URL install failed:", err);
     if (error) {
@@ -1944,55 +1659,51 @@ function refreshYourThemesMenu(): void {
 }
 
 function createYourThemesRow(theme: InstalledStoreTheme, isActive: boolean): HTMLElement {
-  const row = document.createElement("span");
-  row.className = "your-themes-item";
+  const row = element("span", "your-themes-item");
 
-  const info = document.createElement("span");
-  info.className = "your-themes-item-info";
+  const info = element("span", "your-themes-item-info");
 
-  const titleRow = document.createElement("span");
-  titleRow.className = "your-themes-item-title-row";
-  const title = document.createElement("span");
-  title.className = "your-themes-item-title";
-  title.textContent = theme.title;
+  const titleRow = element("span", "your-themes-item-title-row");
+  const title = element("span", "your-themes-item-title", theme.title);
   titleRow.appendChild(title);
   if (theme.source === "url") {
     titleRow.appendChild(createGitHubBadge("ui-badge", theme.sourceUrl || t("marketplace_installedFrom", theme.repo)));
   }
 
-  const meta = document.createElement("span");
-  meta.className = "your-themes-item-meta";
-  meta.textContent = t("marketplace_byline", [formatCreators(theme.creators), theme.version]);
+  const meta = element(
+    "span",
+    "your-themes-item-meta",
+    t("marketplace_byline", [formatCreators(theme.creators), theme.version])
+  );
   info.append(titleRow, meta);
   row.appendChild(info);
 
   if (isActive) {
-    const active = document.createElement("span");
-    active.className = "ui-badge ui-badge--success";
-    active.textContent = t("marketplace_active");
+    const active = element("span", "ui-badge ui-badge--success", t("marketplace_active"));
     row.appendChild(active);
   }
   return row;
 }
 
 async function yourThemesItems(): Promise<ActionMenuItem[]> {
-  const installed = await getCompatibleInstalledThemes();
-  const storedActiveThemeId = await getActiveStoreTheme();
-  const syncData = await getSyncStorage<{ themeName?: string }>(["themeName"]);
-  const currentThemeName = syncData.themeName;
-  const activeThemeId = currentThemeName?.startsWith("store:") ? currentThemeName.slice(6) : null;
+  const [installed, storedActiveThemeId, activeThemeId] = await Promise.all([
+    getCompatibleInstalledThemes(),
+    getActiveStoreTheme(),
+    getAppliedStoreThemeId(),
+  ]);
 
   if (storedActiveThemeId && storedActiveThemeId !== activeThemeId) {
     await clearActiveStoreTheme();
   }
 
   return installed.map(theme => {
-    const isActive = theme.id === activeThemeId;
+    const { id } = theme;
+    const isActive = id === activeThemeId;
     return {
       label: isActive ? t("marketplace_themeActiveLabel", theme.title) : theme.title,
-      key: theme.id,
+      key: id,
       content: createYourThemesRow(theme, isActive),
-      onSelect: () => void handleApplyTheme(theme),
+      onSelect: () => void handleApplyTheme(id),
     };
   });
 }
@@ -2000,9 +1711,10 @@ async function yourThemesItems(): Promise<ActionMenuItem[]> {
 const installToastId = (themeId: string): string => `install:${themeId}`;
 
 function showInstalledToast(message: string, installedTheme: InstalledStoreTheme): void {
+  const { id } = installedTheme;
   toast.success(message, {
-    id: installToastId(installedTheme.id),
-    action: { label: t("marketplace_apply"), onClick: () => void handleApplyTheme(installedTheme) },
+    id: installToastId(id),
+    action: { label: t("marketplace_apply"), onClick: () => void handleApplyTheme(id) },
   });
 }
 
@@ -2011,42 +1723,36 @@ function showRemovedToast(theme: StoreTheme): void {
   toast.success(t("marketplace_alert_removed", theme.title));
 }
 
-async function handleApplyTheme(theme: InstalledStoreTheme): Promise<boolean> {
+async function handleApplyTheme(id: string, button?: HTMLButtonElement): Promise<void> {
+  if (button) button.disabled = true;
+  let applied = false;
   try {
-    const installed = await getInstalledTheme(theme.id);
-    if (!installed) throw new Error("Theme is no longer installed");
-    if (!(await applyStoreThemeComplete(installed))) return false;
+    const installed = await getInstalledTheme(id);
+    if (!installed) {
+      if (button) return;
+      throw new Error("Theme is no longer installed");
+    }
+    if (!(await applyStoreThemeComplete(installed))) return;
 
-    toast.success(t("builtin_applied", theme.title));
+    toast.success(t("builtin_applied", installed.title));
     yourThemesMenu?.close();
     await refreshStoreCards();
 
     const detailApplyBtn = document.getElementById("detail-apply-btn") as HTMLButtonElement | null;
     if (detailApplyBtn && detailApplyBtn.style.display !== "none") {
-      if (currentDetailTheme?.id === theme.id) {
-        setActionButtonContent(detailApplyBtn, t("marketplace_active"), "A");
-        detailApplyBtn.disabled = true;
-      } else {
-        setActionButtonContent(detailApplyBtn, t("marketplace_apply"), "A");
-        detailApplyBtn.disabled = false;
-      }
+      setApplyButtonState(detailApplyBtn, true, currentDetailTheme?.id === id, "A");
     }
-
-    return true;
+    applied = true;
   } catch (err) {
     errorStore("Failed to apply theme:", err);
     toast.error(t("marketplace_applyFailed"));
-    return false;
+  } finally {
+    if (!applied && button) button.disabled = false;
   }
 }
 
 function resetFilters(): void {
-  currentFilters = {
-    searchQuery: "",
-    sortBy: "rating",
-    sortDirection: "desc",
-    showFilter: "all",
-  };
+  currentFilters = { ...DEFAULT_FILTERS };
 
   const searchInput = document.getElementById("store-search-input") as HTMLInputElement;
   if (searchInput) searchInput.value = "";
@@ -2061,36 +1767,12 @@ function resetFilters(): void {
 }
 
 async function refreshStoreCards(): Promise<void> {
-  const [installedThemes, activeThemeId] = await Promise.all([getCompatibleInstalledThemes(), getActiveStoreTheme()]);
-  const installedIds = new Set(installedThemes.map(t => t.id));
-
-  const cards = document.querySelectorAll(".store-card");
-  cards.forEach(card => {
-    const themeId = (card as HTMLElement).dataset.themeId;
-    if (!themeId) return;
-
-    const btn = card.querySelector(".store-card-btn:not(.store-card-btn-apply)") as HTMLButtonElement;
-    if (btn) {
-      const isInstalled = installedIds.has(themeId);
-      setInstallButtonState(btn, isInstalled);
-    }
-
-    const applyBtn = card.querySelector(".store-card-btn-apply") as HTMLButtonElement;
-    if (applyBtn) {
-      const isInstalled = installedIds.has(themeId);
-      applyBtn.style.display = isInstalled ? "" : "none";
-      if (themeId === activeThemeId) {
-        applyBtn.textContent = t("marketplace_active");
-        applyBtn.disabled = true;
-      } else {
-        applyBtn.textContent = t("marketplace_apply");
-        applyBtn.disabled = false;
-      }
-    }
-  });
+  if (!document.getElementById("store-modal-grid")) return;
+  invalidateInstallations();
+  await ensureInstallations();
 }
 
-export function setupYourThemesButton(): void {
+function setupYourThemesButton(): void {
   const btn = document.getElementById("your-themes-btn");
   if (!btn) return;
   yourThemesMenu = createActionMenu(btn, {

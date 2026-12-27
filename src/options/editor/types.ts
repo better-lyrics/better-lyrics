@@ -8,15 +8,3 @@ export interface ModalOptions {
   confirmDanger?: boolean;
   showInput?: boolean;
 }
-
-export interface BracketStackItem {
-  type: string;
-  from: number;
-}
-
-export interface ThemeCardOptions {
-  name: string;
-  author: string;
-  isCustom: boolean;
-  index: number;
-}

@@ -22,7 +22,7 @@ import {
 } from "../../themes";
 import { SAVE_CUSTOM_THEME_DEBOUNCE, SAVE_DEBOUNCE_DELAY } from "@/options/editor/constants";
 import { editorStateManager } from "../core/state";
-import type { ThemeCardOptions } from "../types";
+import { element } from "@/ui/element";
 import {
   deleteThemeBtn,
   editThemeBtn,
@@ -40,9 +40,9 @@ import {
 import { showConfirm, showPrompt } from "../ui/feedback";
 import {
   applyStoreThemeComplete,
-  broadcastRICSToTabs,
   cancelSyncSaving,
   showSyncError,
+  finishSyncSave,
   showSyncSaving,
   showSyncSuccess,
 } from "@/options/editor/features/storage";
@@ -76,35 +76,18 @@ async function preloadImage(url: string): Promise<void> {
   });
 }
 
-export async function preloadInstalledThemeImages(): Promise<void> {
-  const themes = await getCompatibleInstalledThemes();
-  for (const theme of themes) {
-    const url = theme.imageUrls?.[0] ?? theme.coverUrl;
-    if (url) preloadImage(url);
-  }
-}
-
 type EditorThemeSource = "marketplace" | "github" | "custom" | "builtin" | null;
 
 function createMarketplaceIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute(
-    "d",
-    "M5.223 2.25c-.497 0-.974.198-1.325.55l-1.3 1.298A3.75 3.75 0 0 0 7.5 9.75c.627.47 1.406.75 2.25.75.844 0 1.624-.28 2.25-.75.626.47 1.406.75 2.25.75.844 0 1.623-.28 2.25-.75a3.75 3.75 0 0 0 4.902-5.652l-1.3-1.299a1.875 1.875 0 0 0-1.325-.549H5.223Z"
-  );
-  svg.appendChild(path);
-  const pathFill = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  pathFill.setAttribute("fill-rule", "evenodd");
-  pathFill.setAttribute(
-    "d",
-    "M3 20.25v-8.755c1.42.674 3.08.673 4.5 0A5.234 5.234 0 0 0 9.75 12c.804 0 1.568-.182 2.25-.506a5.234 5.234 0 0 0 2.25.506c.804 0 1.567-.182 2.25-.506 1.42.674 3.08.675 4.5.001v8.755h.75a.75.75 0 0 1 0 1.5H2.25a.75.75 0 0 1 0-1.5H3Zm3-6a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-.75.75h-3a.75.75 0 0 1-.75-.75v-3Zm8.25-.75a.75.75 0 0 0-.75.75v5.25c0 .414.336.75.75.75h3a.75.75 0 0 0 .75-.75v-5.25a.75.75 0 0 0-.75-.75h-3Z"
-  );
-  pathFill.setAttribute("clip-rule", "evenodd");
-  svg.appendChild(pathFill);
-  return svg;
+  return buildDuotoneIcon([
+    {
+      d: "M5.223 2.25c-.497 0-.974.198-1.325.55l-1.3 1.298A3.75 3.75 0 0 0 7.5 9.75c.627.47 1.406.75 2.25.75.844 0 1.624-.28 2.25-.75.626.47 1.406.75 2.25.75.844 0 1.623-.28 2.25-.75a3.75 3.75 0 0 0 4.902-5.652l-1.3-1.299a1.875 1.875 0 0 0-1.325-.549H5.223Z",
+    },
+    {
+      d: "M3 20.25v-8.755c1.42.674 3.08.673 4.5 0A5.234 5.234 0 0 0 9.75 12c.804 0 1.568-.182 2.25-.506a5.234 5.234 0 0 0 2.25.506c.804 0 1.567-.182 2.25-.506 1.42.674 3.08.675 4.5.001v8.755h.75a.75.75 0 0 1 0 1.5H2.25a.75.75 0 0 1 0-1.5H3Zm3-6a.75.75 0 0 1 .75-.75h3a.75.75 0 0 1 .75.75v3a.75.75 0 0 1-.75.75h-3a.75.75 0 0 1-.75-.75v-3Zm8.25-.75a.75.75 0 0 0-.75.75v5.25c0 .414.336.75.75.75h3a.75.75 0 0 0 .75-.75v-5.25a.75.75 0 0 0-.75-.75h-3Z",
+      evenOdd: true,
+    },
+  ]);
 }
 
 // -- Section icons --------------------------
@@ -192,16 +175,11 @@ function createMedalIcon(): SVGSVGElement {
 }
 
 function createGitHubIcon(): SVGSVGElement {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 24 24");
-  svg.setAttribute("fill", "currentColor");
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-  path.setAttribute(
-    "d",
-    "M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385c.6.105.825-.255.825-.57c0-.285-.015-1.23-.015-2.235c-3.015.555-3.795-.735-4.035-1.41c-.135-.345-.72-1.41-1.23-1.695c-.42-.225-1.02-.78-.015-.795c.945-.015 1.62.87 1.845 1.23c1.08 1.815 2.805 1.305 3.495.99c.105-.78.42-1.305.765-1.605c-2.67-.3-5.46-1.335-5.46-5.925c0-1.305.465-2.385 1.23-3.225c-.12-.3-.54-1.53.12-3.18c0 0 1.005-.315 3.3 1.23c.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23c.66 1.65.24 2.88.12 3.18c.765.84 1.23 1.905 1.23 3.225c0 4.605-2.805 5.625-5.475 5.925c.435.375.81 1.095.81 2.22c0 1.605-.015 2.895-.015 3.3c0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"
-  );
-  svg.appendChild(path);
-  return svg;
+  return buildDuotoneIcon([
+    {
+      d: "M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385c.6.105.825-.255.825-.57c0-.285-.015-1.23-.015-2.235c-3.015.555-3.795-.735-4.035-1.41c-.135-.345-.72-1.41-1.23-1.695c-.42-.225-1.02-.78-.015-.795c.945-.015 1.62.87 1.845 1.23c1.08 1.815 2.805 1.305 3.495.99c.105-.78.42-1.305.765-1.605c-2.67-.3-5.46-1.335-5.46-5.925c0-1.305.465-2.385 1.23-3.225c-.12-.3-.54-1.53.12-3.18c0 0 1.005-.315 3.3 1.23c.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23c.66 1.65.24 2.88.12 3.18c.765.84 1.23 1.905 1.23 3.225c0 4.605-2.805 5.625-5.475 5.925c.435.375.81 1.095.81 2.22c0 1.605-.015 2.895-.015 3.3c0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z",
+    },
+  ]);
 }
 
 function updateSourceBadge(source: EditorThemeSource): void {
@@ -296,20 +274,16 @@ class ThemeManager {
   }
 
   private async saveTheme(css: string): Promise<void> {
-    editorStateManager.incrementSaveCount();
     editorStateManager.setIsSaving(true);
 
     try {
       const result = await saveCustomCss(css);
 
-      if (!result.success || !result.strategy) {
+      if (!result.success) {
         throw new Error(`Failed to save theme: ${result.error?.message || "Unknown error"}`);
       }
-
-      await broadcastRICSToTabs(css, result.strategy);
     } finally {
       editorStateManager.setIsSaving(false);
-      editorStateManager.resetSaveCount();
     }
   }
 }
@@ -367,52 +341,31 @@ export function initStoreThemeListener(): void {
 }
 
 export function showThemeName(themeName: string, source: EditorThemeSource = null): void {
-  if (themeNameDisplay && themeNameText) {
-    themeNameText.textContent = themeName;
-    themeNameDisplay.classList.add("active");
-
-    const isCustom = source === "custom";
-    editorStateManager.setIsCustomTheme(isCustom);
-
-    updateSourceBadge(source);
-
-    if (editThemeBtn) {
-      if (isCustom) {
-        editThemeBtn.classList.add("active");
-      } else {
-        editThemeBtn.classList.remove("active");
-      }
-    }
-
-    if (deleteThemeBtn) {
-      if (isCustom) {
-        deleteThemeBtn.classList.add("active");
-      } else {
-        deleteThemeBtn.classList.remove("active");
-      }
-    }
-  }
+  if (!themeNameDisplay || !themeNameText) return;
+  themeNameText.textContent = themeName;
+  themeNameDisplay.classList.add("active");
+  const isCustom = source === "custom";
+  editorStateManager.setIsCustomTheme(isCustom);
+  updateSourceBadge(source);
+  editThemeBtn?.classList.toggle("active", isCustom);
+  deleteThemeBtn?.classList.toggle("active", isCustom);
 }
 
 export function hideThemeName(): void {
-  if (themeNameDisplay) {
-    themeNameDisplay.classList.remove("active");
-  }
-  if (editThemeBtn) {
-    editThemeBtn.classList.remove("active");
-  }
-  if (deleteThemeBtn) {
-    deleteThemeBtn.classList.remove("active");
-  }
+  themeNameDisplay?.classList.remove("active");
+  editThemeBtn?.classList.remove("active");
+  deleteThemeBtn?.classList.remove("active");
   updateSourceBadge(null);
   editorStateManager.setIsCustomTheme(false);
 }
 
-export function onChange(_state: string) {
-  logEditor("onChange triggered, isProgrammaticChange:", editorStateManager.getIsProgrammaticChange());
-  if (editorStateManager.getIsProgrammaticChange()) {
-    return;
-  }
+let saveTimeout: number | undefined;
+let customThemeTimeout: number | undefined;
+
+export function onChange() {
+  const programmatic = editorStateManager.getIsProgrammaticChange();
+  logEditor("onChange triggered, isProgrammaticChange:", programmatic);
+  if (programmatic) return;
 
   editorStateManager.setIsUserTyping(true);
 
@@ -420,50 +373,36 @@ export function onChange(_state: string) {
   const isCustom = editorStateManager.getIsCustomTheme();
   const isStoreTheme = editorStateManager.getIsStoreTheme();
 
-  if (themeName !== null && !isCustom && !isStoreTheme) {
-    editorStateManager.setCurrentThemeName(null);
-    chrome.storage.sync.remove("themeName");
-    hideThemeName();
-    updateThemeSelectorButton();
-  } else if (isStoreTheme && themeName) {
-    editorStateManager.setIsStoreTheme(false);
+  const isBuiltIn = themeName !== null && !isCustom && !isStoreTheme;
+  if (isBuiltIn || (isStoreTheme && themeName)) {
+    if (isBuiltIn) editorStateManager.setCurrentThemeName(null);
+    else editorStateManager.setIsStoreTheme(false);
     chrome.storage.sync.remove("themeName");
     hideThemeName();
     updateThemeSelectorButton();
   } else if (isCustom && themeName) {
-    debounceSaveCustomTheme();
+    clearTimeout(customThemeTimeout);
+    customThemeTimeout = window.setTimeout(autoSaveCustomTheme, SAVE_CUSTOM_THEME_DEBOUNCE);
   }
-  logEditor("onChange calling debounceSave");
-  debounceSave();
-}
 
-function debounceSaveCustomTheme() {
-  editorStateManager.clearSaveCustomThemeTimeout();
-  editorStateManager.setSaveCustomThemeTimeout(
-    window.setTimeout(async () => {
-      const themeName = editorStateManager.getCurrentThemeName();
-      const isCustom = editorStateManager.getIsCustomTheme();
-
-      if (themeName && isCustom) {
-        const css = editorStateManager.getContent();
-        if (css === null) return;
-        const cleanCss = css.replace(/^\/\*.*?\*\/\n\n/s, "").trim();
-
-        try {
-          await saveCustomTheme(themeName, cleanCss);
-          console.log(`Auto-saved custom theme: ${themeName}`);
-        } catch (error) {
-          console.error("Error auto-saving custom theme:", error);
-        }
-      }
-    }, SAVE_CUSTOM_THEME_DEBOUNCE)
-  );
-}
-
-function debounceSave() {
   showSyncSaving();
-  editorStateManager.clearSaveTimeout();
-  editorStateManager.setSaveTimeout(window.setTimeout(saveToStorage, SAVE_DEBOUNCE_DELAY));
+  clearTimeout(saveTimeout);
+  saveTimeout = window.setTimeout(saveToStorage, SAVE_DEBOUNCE_DELAY);
+}
+
+async function autoSaveCustomTheme(): Promise<void> {
+  const themeName = editorStateManager.getCurrentThemeName();
+  if (!themeName || !editorStateManager.getIsCustomTheme()) return;
+  const css = editorStateManager.getContent();
+  if (css === null) return;
+  const cleanCss = css.replace(/^\/\*.*?\*\/\n\n/s, "").trim();
+
+  try {
+    await saveCustomTheme(themeName, cleanCss);
+    logEditor(`Auto-saved custom theme: ${themeName}`);
+  } catch (error) {
+    errorEditor("Error auto-saving custom theme:", error);
+  }
 }
 
 export function saveToStorage(isTheme = false) {
@@ -476,7 +415,6 @@ export function saveToStorage(isTheme = false) {
     return;
   }
 
-  editorStateManager.incrementSaveCount();
   editorStateManager.setIsSaving(true);
   logEditor("saveToStorage CSS length:", css.length);
 
@@ -489,22 +427,14 @@ export function saveToStorage(isTheme = false) {
   saveCustomCss(css)
     .then(result => {
       logEditor("saveCustomCss result:", result);
-      if (result.success && result.strategy) {
-        showSyncSuccess(save);
-        broadcastRICSToTabs(css, result.strategy);
-      } else {
-        throw result.error;
-      }
+      if (!result.success) throw result.error;
+      showSyncSuccess(save);
     })
     .catch(err => {
       console.error("Error saving to storage:", err);
       showSyncError(err, save);
     })
-    .finally(() => {
-      editorStateManager.setIsSaving(false);
-      editorStateManager.setIsUserTyping(false);
-      editorStateManager.resetSaveCount();
-    });
+    .finally(() => finishSyncSave(save));
 }
 
 async function updateCreateEditButton(): Promise<void> {
@@ -643,86 +573,73 @@ function createModalSection(
   icon: SVGSVGElement,
   withBrowseLink: boolean
 ): { section: HTMLElement; grid: HTMLElement } {
-  const section = document.createElement("div");
-  section.className = "theme-modal-section";
-
-  const head = document.createElement("div");
-  head.className = "theme-modal-section-head";
-
-  const heading = document.createElement("h3");
-  heading.className = "theme-modal-section-title";
-  heading.appendChild(icon);
-  heading.appendChild(document.createTextNode(title));
+  const section = element("div", "theme-modal-section");
+  const head = element("div", "theme-modal-section-head");
+  const heading = element("h3", "theme-modal-section-title");
+  heading.append(icon, title);
   head.appendChild(heading);
 
   if (withBrowseLink) {
-    const browse = document.createElement("button");
+    const browse = element("button", "ui-button ui-button--ghost ui-button--compact");
     browse.type = "button";
-    browse.className = "ui-button ui-button--ghost ui-button--compact";
-    browse.appendChild(createMarketplaceIcon());
-    browse.appendChild(document.createTextNode(t("theme_modal_browse")));
+    browse.append(createMarketplaceIcon(), t("theme_modal_browse"));
     browse.addEventListener("click", () => {
       chrome.tabs.create({ url: chrome.runtime.getURL("pages/marketplace.html") });
     });
     head.appendChild(browse);
   }
 
-  section.appendChild(head);
-
-  const grid = document.createElement("div");
-  grid.className = "theme-modal-items";
-  section.appendChild(grid);
-
+  const grid = element("div", "theme-modal-items");
+  section.append(head, grid);
   return { section, grid };
 }
 
+function createThemeCard(title: string, authorText: string): HTMLElement {
+  const card = element("div", "ui-tile theme-card");
+  const info = element("div", "theme-card-info");
+  const name = element("div", "theme-card-name", title);
+  name.title = title;
+  const author = element("div", "theme-card-author", authorText);
+  author.title = authorText;
+  info.append(name, author);
+  card.appendChild(info);
+  return card;
+}
+
+function createLocalCard(name: string, customIndex?: number): HTMLElement {
+  const isCustom = customIndex !== undefined;
+  const author = isCustom ? t("theme_author_you") : t("theme_author_prefix", defaultTheme.author);
+  const card = createThemeCard(name, author);
+  card.setAttribute("data-type", isCustom ? "custom" : "builtin");
+  if (!editorStateManager.getIsStoreTheme() && editorStateManager.getCurrentThemeName() === name) {
+    card.classList.add("selected");
+  }
+  card.addEventListener("click", () => {
+    selectTheme(isCustom, customIndex ?? 0, name);
+    closeThemeModal();
+  });
+  return card;
+}
+
 function createMarketplaceCard(
-  storeId: string,
-  title: string,
-  creators: string[],
+  { id, title, creators }: FeaturedTheme,
   storedThemeName?: string,
   rank?: number
 ): HTMLElement {
-  const card = document.createElement("div");
-  card.className = "ui-tile theme-card";
+  const card = createThemeCard(title, t("theme_author_prefix", formatCreators(creators)));
   card.setAttribute("data-type", "store");
-
-  if (storedThemeName === `${STORE_THEME_PREFIX}${storeId}`) {
-    card.classList.add("selected");
-  }
-
+  if (storedThemeName === `${STORE_THEME_PREFIX}${id}`) card.classList.add("selected");
   if (rank) {
     card.classList.add("theme-card--top");
-    const medal = document.createElement("span");
-    medal.className = `theme-card-top-badge rank-${rank}`;
+    const medal = element("span", `theme-card-top-badge rank-${rank}`);
     medal.title = t("theme_top_badge", String(rank));
     medal.appendChild(createMedalIcon());
-    card.appendChild(medal);
+    card.prepend(medal);
   }
-
-  const info = document.createElement("div");
-  info.className = "theme-card-info";
-
-  const name = document.createElement("div");
-  name.className = "theme-card-name";
-  name.textContent = title;
-  name.title = title;
-
-  const author = document.createElement("div");
-  author.className = "theme-card-author";
-  const authorText = t("theme_author_prefix", formatCreators(creators));
-  author.textContent = authorText;
-  author.title = authorText;
-
-  info.appendChild(name);
-  info.appendChild(author);
-  card.appendChild(info);
-
   card.addEventListener("click", () => {
-    selectMarketplaceTheme(storeId, title);
+    selectMarketplaceTheme(id, title);
     closeThemeModal();
   });
-
   return card;
 }
 
@@ -761,20 +678,19 @@ async function populateThemeModal(): Promise<void> {
   const storedThemeName = syncData.themeName;
 
   const featured = createModalSection(t("theme_modal_section_featured"), createFeaturedIcon(), true);
-  featured.grid.appendChild(createThemeCard({ ...defaultTheme, isCustom: false, index: 0 }));
+  featured.grid.appendChild(createLocalCard(defaultTheme.name));
   themeModalGrid.appendChild(featured.section);
 
   const all = createModalSection(t("theme_modal_section_all"), createGalleryIcon(), false);
   const installedCards = new Map<string, HTMLElement>();
   for (const theme of installedThemes) {
-    const card = createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName);
+    const card = createMarketplaceCard(theme, storedThemeName);
     installedCards.set(theme.id, card);
     all.grid.appendChild(card);
   }
   themeModalGrid.appendChild(all.section);
 
-  const status = document.createElement("div");
-  status.className = "theme-picker-status";
+  const status = element("div", "theme-picker-status");
   status.setAttribute("role", "status");
   all.grid.appendChild(status);
 
@@ -783,10 +699,8 @@ async function populateThemeModal(): Promise<void> {
     const themes = navigator.onLine ? await loadFeaturedThemes() : null;
     if (!themes) {
       status.textContent = navigator.onLine ? t("theme_picker_unavailable") : t("theme_picker_offline");
-      const retry = document.createElement("button");
+      const retry = element("button", "ui-button ui-button--ghost ui-button--compact", t("marketplace_retry"));
       retry.type = "button";
-      retry.className = "ui-button ui-button--ghost ui-button--compact";
-      retry.textContent = t("marketplace_retry");
       retry.addEventListener("click", showTopThemes);
       status.appendChild(retry);
       return;
@@ -796,7 +710,7 @@ async function populateThemeModal(): Promise<void> {
     for (const theme of themes) {
       installedCards.get(theme.id)?.remove();
       rank++;
-      featured.grid.appendChild(createMarketplaceCard(theme.id, theme.title, theme.creators, storedThemeName, rank));
+      featured.grid.appendChild(createMarketplaceCard(theme, storedThemeName, rank));
     }
     status.remove();
     if (!all.grid.childElementCount) {
@@ -813,47 +727,10 @@ async function populateThemeModal(): Promise<void> {
   if (customThemes.length > 0) {
     const custom = createModalSection(t("theme_modal_section_custom"), createCustomIcon(), false);
     customThemes.forEach((theme, index) => {
-      custom.grid.appendChild(createThemeCard({ name: theme.name, author: "You", isCustom: true, index }));
+      custom.grid.appendChild(createLocalCard(theme.name, index));
     });
     themeModalGrid.appendChild(custom.section);
   }
-}
-
-function createThemeCard(options: ThemeCardOptions): HTMLElement {
-  const card = document.createElement("div");
-  card.className = "ui-tile theme-card";
-
-  const isStoreThemeActive = editorStateManager.getIsStoreTheme();
-  if (!isStoreThemeActive && editorStateManager.getCurrentThemeName() === options.name) {
-    card.classList.add("selected");
-  }
-
-  const info = document.createElement("div");
-  info.className = "theme-card-info";
-
-  const name = document.createElement("div");
-  name.className = "theme-card-name";
-  name.textContent = options.name;
-  name.title = options.name;
-
-  const author = document.createElement("div");
-  author.className = "theme-card-author";
-  author.textContent = options.isCustom ? t("theme_author_you") : t("theme_author_prefix", options.author);
-  author.title = author.textContent;
-
-  info.appendChild(name);
-  info.appendChild(author);
-
-  card.appendChild(info);
-
-  card.setAttribute("data-type", options.isCustom ? "custom" : "builtin");
-
-  card.addEventListener("click", () => {
-    selectTheme(options.isCustom, options.index, options.name);
-    closeThemeModal();
-  });
-
-  return card;
 }
 
 async function selectTheme(isCustom: boolean, index: number, themeName: string) {
