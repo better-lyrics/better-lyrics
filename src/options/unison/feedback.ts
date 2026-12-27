@@ -1,4 +1,5 @@
 import { type IconKey, svgIcon } from "@/options/unison/icons";
+import { element } from "@/ui/element";
 
 // -- Feedback --------------------------
 
@@ -29,24 +30,13 @@ export function fillFeedback(el: HTMLElement, options: FeedbackOptions): void {
   const icon = svgIcon(options.icon);
   icon.classList.add("ui-callout__icon");
 
-  const body = document.createElement("div");
-  body.className = "ui-callout__body";
+  const body = element("div", "ui-callout__body");
+  body.appendChild(element("div", "ui-callout__title", options.title));
 
-  const title = document.createElement("div");
-  title.className = "ui-callout__title";
-  title.textContent = options.title;
-  body.appendChild(title);
+  if (options.hint) body.appendChild(element("div", "ui-callout__text", options.hint));
 
-  if (options.hint) {
-    const hint = document.createElement("div");
-    hint.className = "ui-callout__text";
-    hint.textContent = options.hint;
-    body.appendChild(hint);
-  }
-
-  const actions = options.actions?.length ? document.createElement("div") : null;
+  const actions = options.actions?.length ? element("div", "unison-feedback-actions") : null;
   if (actions && options.actions) {
-    actions.className = "unison-feedback-actions";
     actions.append(...options.actions);
     if (!options.row) body.appendChild(actions);
   }

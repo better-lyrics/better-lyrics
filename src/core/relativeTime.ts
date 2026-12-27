@@ -1,7 +1,15 @@
 import { uiLocale } from "@core/i18n";
 
+const formats = new Map<Intl.RelativeTimeFormatStyle, { locale: string; format: Intl.RelativeTimeFormat }>();
+
 export function formatTimeAgo(timestampMs: number, style: Intl.RelativeTimeFormatStyle = "long"): string {
-  const rtf = new Intl.RelativeTimeFormat(uiLocale(), { numeric: "auto", style });
+  const locale = uiLocale();
+  let cached = formats.get(style);
+  if (cached?.locale !== locale) {
+    cached = { locale, format: new Intl.RelativeTimeFormat(locale, { numeric: "auto", style }) };
+    formats.set(style, cached);
+  }
+  const rtf = cached.format;
   const diffMs = timestampMs - Date.now();
   const absDiffSeconds = Math.abs(diffMs / 1000);
 

@@ -13,6 +13,7 @@ import {
   createStatusChip,
   messageText,
 } from "@/options/unison/revisions/revisionUi";
+import { element } from "@/ui/element";
 
 // -- Revision Bar --------------------------
 
@@ -28,8 +29,7 @@ export function renderRevisionBar(
   const neverEdited = revision.count === 1;
   const updated = formatTimeAgo(revision.updatedAt * 1000);
 
-  const meta = document.createElement("div");
-  meta.className = "unison-rev-bar__meta";
+  const meta = element("div", "unison-rev-bar__meta");
   const label = document.createElement("b");
   label.textContent = neverEdited ? t("unison_rev_original") : t("unison_rev_number", [String(revision.revNo)]);
   const when = document.createElement("span");
@@ -37,14 +37,11 @@ export function renderRevisionBar(
   meta.append(svgIcon("history"), label, createStatusChip("live"), when);
 
   if (revision.pending) {
-    const separator = document.createElement("span");
-    separator.className = "unison-card-sep";
-    separator.textContent = "·";
+    const separator = element("span", "unison-card-sep", "·");
     meta.append(separator, createStatusChip("pending", t("unison_rev_pendingChip", [String(revision.pending.revNo)])));
   }
 
-  const actions = document.createElement("div");
-  actions.className = "unison-rev-bar__actions";
+  const actions = element("div", "unison-rev-bar__actions");
   if (!neverEdited) {
     const revisionsButton = createButton({ label: t("unison_rev_revisions"), icon: "history" });
     revisionsButton.addEventListener("click", () => host.navigate({ id, revisions: "1" }));
@@ -56,15 +53,13 @@ export function renderRevisionBar(
     actions.appendChild(editButton);
   }
 
-  const bar = document.createElement("div");
-  bar.className = "unison-rev-bar";
+  const bar = element("div", "unison-rev-bar");
   bar.append(meta, actions);
   slot.replaceChildren(bar);
 
   const notice = isOwner ? createRevisionNotice(entry, host) : null;
   if (!notice) return;
-  const row = document.createElement("div");
-  row.className = "unison-rev-notice-row";
+  const row = element("div", "unison-rev-notice-row");
   row.appendChild(notice);
   slot.appendChild(row);
 }

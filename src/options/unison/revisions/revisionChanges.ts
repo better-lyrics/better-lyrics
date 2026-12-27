@@ -11,6 +11,7 @@ import {
   createLoadingLine,
 } from "@/options/unison/revisions/revisionUi";
 import { initTabStrip } from "@/ui/tabStrip";
+import { element } from "@/ui/element";
 
 // -- Types --------------------------
 
@@ -51,22 +52,18 @@ export function mountChangesTabs(surface: ChangesSurface, host: RevisionHost, ha
 
   const previewTab = createTab("preview", t("unison_preview"), preview.id);
   const changesTab = createTab("changes", t("unison_rev_changes"), "unison-rev-changes");
-  const badge = document.createElement("span");
-  badge.className = "ui-badge ui-badge--count unison-rev-count";
+  const badge = element("span", "ui-badge ui-badge--count unison-rev-count");
   changesTab.appendChild(badge);
   const tabs = { preview: previewTab, changes: changesTab };
 
-  const tablist = document.createElement("div");
-  tablist.className = "ui-tabs unison-rev-tabs";
+  const tablist = element("div", "ui-tabs unison-rev-tabs");
   tablist.setAttribute("aria-label", t("unison_rev_changesTabs"));
-  const bar = document.createElement("span");
-  bar.className = "ui-tabs__bar";
+  const bar = element("span", "ui-tabs__bar");
   bar.setAttribute("aria-hidden", "true");
   tablist.append(bar, previewTab, changesTab);
 
-  const panel = document.createElement("div");
+  const panel = element("div", "unison-rev-changes");
   panel.id = "unison-rev-changes";
-  panel.className = "unison-rev-changes";
   panel.setAttribute("role", "tabpanel");
   panel.setAttribute("aria-labelledby", changesTab.id);
   panel.hidden = true;
@@ -125,8 +122,7 @@ export function mountChangesTabs(surface: ChangesSurface, host: RevisionHost, ha
   const renderBadge = (): void => {
     badge.classList.toggle("unison-rev-count--bare", state.loading || state.failed);
     if (state.loading) {
-      const spinner = document.createElement("span");
-      spinner.className = "ui-spinner unison-rev-spin";
+      const spinner = element("span", "ui-spinner unison-rev-spin");
       spinner.setAttribute("role", "img");
       spinner.setAttribute("aria-label", t("unison_rev_updating"));
       badge.replaceChildren(spinner);
@@ -148,14 +144,10 @@ export function mountChangesTabs(surface: ChangesSurface, host: RevisionHost, ha
     updating = null;
     diffView = null;
     const diff = state.preview?.diff;
-    const head = document.createElement("div");
-    head.className = "unison-rev-changes__head";
+    const head = element("div", "unison-rev-changes__head");
     if (diff?.againstRevNo) {
-      const sub = document.createElement("p");
-      sub.className = "unison-rev-diff-sub";
-      updating = document.createElement("span");
-      updating.className = "unison-rev-changes__updating";
-      updating.textContent = ` · ${t("unison_rev_updating")}`;
+      const sub = element("p", "unison-rev-diff-sub");
+      updating = element("span", "unison-rev-changes__updating", ` · ${t("unison_rev_updating")}`);
       sub.append(t("unison_rev_comparedWith", [String(diff.againstRevNo)]), updating);
       head.appendChild(sub);
     }
@@ -185,10 +177,7 @@ export function mountChangesTabs(surface: ChangesSurface, host: RevisionHost, ha
     const parts: HTMLElement[] = [head];
     const needsParse = t("unison_rev_changesNeedParse");
     if (lyricsBad && rows.length > 0) {
-      const note = document.createElement("p");
-      note.className = "unison-rev-diff-sub";
-      note.textContent = needsParse;
-      parts.push(note);
+      parts.push(element("p", "unison-rev-diff-sub", needsParse));
     }
     diffView = createDiffView(rows, lyricsBad ? needsParse : t("unison_rev_noChanges"));
     diffView.classList.add("unison-rev-changes__diff");
@@ -234,12 +223,10 @@ export function mountChangesTabs(surface: ChangesSurface, host: RevisionHost, ha
 }
 
 function createTab(name: TabName, label: string, controls: string): HTMLButtonElement {
-  const tab = document.createElement("button");
+  const tab = element("button", "ui-tabs__tab unison-rev-tab", label);
   tab.type = "button";
   tab.id = `unison-rev-tab-${name}`;
-  tab.className = "ui-tabs__tab unison-rev-tab";
   tab.dataset.tab = name;
   tab.setAttribute("aria-controls", controls);
-  tab.textContent = label;
   return tab;
 }

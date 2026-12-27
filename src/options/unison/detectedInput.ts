@@ -1,5 +1,6 @@
 import { t } from "@core/i18n";
 import { bindDetectedField, type DetectedField } from "@/options/unison/detectedField";
+import { element } from "@/ui/element";
 
 export function bindDetectedInput(input: HTMLInputElement): DetectedField {
   const field = bindDetectedField(
@@ -10,16 +11,12 @@ export function bindDetectedInput(input: HTMLInputElement): DetectedField {
 
   const label = document.createElement("span");
   label.textContent = t("unison_detectedFromLyrics");
-  const value = document.createElement("span");
-  value.className = "unison-detected-hint__value";
+  const value = element("span", "unison-detected-hint__value");
   value.classList.toggle("unison-input--mono", input.classList.contains("unison-input--mono"));
-  const use = document.createElement("button");
+  const use = element("button", "unison-inline-link unison-detected-hint__use", t("unison_detectedUse"));
   use.type = "button";
-  use.className = "unison-inline-link unison-detected-hint__use";
-  use.textContent = t("unison_detectedUse");
 
-  const hint = document.createElement("span");
-  hint.className = "unison-field-hint unison-detected-hint";
+  const hint = element("span", "unison-field-hint unison-detected-hint");
   hint.hidden = true;
   hint.append(label, " ", value, " · ", use);
   input.after(hint);

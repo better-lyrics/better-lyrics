@@ -21,13 +21,20 @@ export function syncTypeTooltip(type: SyncType): string {
 
 // -- Element --------------------------
 
+const iconTemplates = new Map<SyncType, SVGElement>();
+
 export function createSyncIcon(type: SyncType): SVGElement | null {
-  const icon = parseSvgString(syncTypeIcons[type]);
-  if (!icon) return null;
-  icon.removeAttribute("width");
-  icon.removeAttribute("height");
-  icon.setAttribute("aria-hidden", "true");
-  return icon;
+  let template = iconTemplates.get(type);
+  if (!template) {
+    const icon = parseSvgString(syncTypeIcons[type]);
+    if (!icon) return null;
+    template = document.adoptNode(icon);
+    template.removeAttribute("width");
+    template.removeAttribute("height");
+    template.setAttribute("aria-hidden", "true");
+    iconTemplates.set(type, template);
+  }
+  return template.cloneNode(true) as SVGElement;
 }
 
 export function createSyncTag(

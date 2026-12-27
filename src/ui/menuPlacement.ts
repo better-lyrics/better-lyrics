@@ -75,8 +75,7 @@ export function triggerBox(trigger: MeasurableTrigger): Box & { width: number } 
   return { ...unscaledBox(trigger.getBoundingClientRect(), { width, height: trigger.offsetHeight }), width };
 }
 
-export function positionMenu(menu: HTMLElement, trigger: HTMLElement): void {
-  const rect = triggerBox(trigger);
+export function positionMenu(menu: HTMLElement, trigger: HTMLElement, rect = triggerBox(trigger)): void {
   const view = trigger.ownerDocument.defaultView ?? window;
   menu.style.maxHeight = "";
   const horizontal = {

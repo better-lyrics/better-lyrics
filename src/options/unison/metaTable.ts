@@ -1,4 +1,4 @@
-// -- Meta Table --------------------------
+import { element } from "@/ui/element";
 
 export function appendMetaRow(
   table: HTMLTableElement,
@@ -6,17 +6,14 @@ export function appendMetaRow(
   value: string | HTMLElement
 ): HTMLTableCellElement {
   const tr = document.createElement("tr");
-  const th = document.createElement("th");
-  th.className = "ui-section-label";
-  th.textContent = label;
+  const th = element("th", "ui-section-label", label);
   const td = document.createElement("td");
   if (typeof value === "string") {
     td.textContent = value;
   } else {
     td.appendChild(value);
   }
-  tr.appendChild(th);
-  tr.appendChild(td);
+  tr.append(th, td);
   table.appendChild(tr);
   return td;
 }

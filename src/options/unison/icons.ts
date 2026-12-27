@@ -49,14 +49,19 @@ export type IconKey = keyof typeof ICONS;
 // -- Parsing --------------------------
 
 const svgParser = new DOMParser();
+const iconTemplates = new Map<IconKey, SVGSVGElement>();
 
 export function parseSvgMarkup(markup: string): SVGSVGElement {
   return svgParser.parseFromString(markup, "image/svg+xml").documentElement as unknown as SVGSVGElement;
 }
 
 export function svgIcon(key: IconKey): SVGSVGElement {
-  const svg = parseSvgMarkup(ICONS[key]);
-  svg.classList.add("unison-icon");
-  svg.setAttribute("aria-hidden", "true");
-  return svg;
+  let template = iconTemplates.get(key);
+  if (!template) {
+    template = document.adoptNode(parseSvgMarkup(ICONS[key]));
+    template.classList.add("unison-icon");
+    template.setAttribute("aria-hidden", "true");
+    iconTemplates.set(key, template);
+  }
+  return template.cloneNode(true) as SVGSVGElement;
 }

@@ -1,6 +1,8 @@
 import { t } from "@core/i18n";
 import { svgIcon } from "@/options/unison/icons";
 import { type DropdownOption, filterOptions, shouldShowSearch } from "@/ui/dropdownFilter";
+import { element } from "@/ui/element";
+import { menuFocusIndex } from "@/ui/menuNavigation";
 import { positionMenu, triggerBox } from "@/ui/menuPlacement";
 import { quickDurationMs } from "@/ui/motion";
 import { attachScrollFade } from "@/ui/scrollFade";
@@ -39,30 +41,24 @@ export function createDropdown(config: DropdownConfig): Dropdown {
     searchExtras,
   } = config;
 
-  const root = document.createElement("div");
-  root.className = `ui-dropdown${variant === "inline" ? "" : ` ui-dropdown--${variant}`}`;
+  const root = element("div", `ui-dropdown${variant === "inline" ? "" : ` ui-dropdown--${variant}`}`);
 
-  const trigger = document.createElement("button");
+  const trigger = element("button", "ui-dropdown__trigger");
   trigger.type = "button";
-  trigger.className = "ui-dropdown__trigger";
   trigger.setAttribute("aria-haspopup", "listbox");
   trigger.setAttribute("aria-expanded", "false");
-  const valueEl = document.createElement("span");
-  valueEl.className = "ui-dropdown__value";
+  const valueEl = element("span", "ui-dropdown__value");
   const chevron = svgIcon("chevronDown");
   chevron.classList.add("ui-dropdown__chevron");
   trigger.append(valueEl, chevron);
   root.appendChild(trigger);
 
-  const menu = document.createElement("div");
-  menu.className = "ui-menu";
-  const search = document.createElement("input");
+  const menu = element("div", "ui-menu");
+  const search = element("input", "ui-field ui-menu__search");
   search.type = "text";
-  search.className = "ui-field ui-menu__search";
   search.placeholder = searchPlaceholder;
   search.setAttribute("aria-label", searchPlaceholder);
-  const list = document.createElement("div");
-  list.className = "ui-menu__options";
+  const list = element("div", "ui-menu__options");
   list.setAttribute("role", "listbox");
   list.setAttribute("aria-label", label);
   list.id = `ui-dropdown-list-${++dropdownCount}`;
@@ -78,56 +74,80 @@ export function createDropdown(config: DropdownConfig): Dropdown {
 
   // -- Rendering --------------------------
 
-  const optionButtons = (): HTMLButtonElement[] =>
-    Array.from(list.querySelectorAll<HTMLButtonElement>("[role=option]:not(:disabled)"));
+  const rows: ReturnType<typeof createOption>[] = [];
+  let enabled: HTMLButtonElement[] = [];
 
   function renderValue(): void {
     const selected = options.find(option => option.value === current)?.label ?? current;
-    valueEl.textContent = selected;
-    trigger.setAttribute("aria-label", `${label}: ${selected}`);
+    if (valueEl.textContent !== selected || !trigger.hasAttribute("aria-label")) {
+      valueEl.textContent = selected;
+      trigger.setAttribute("aria-label", `${label}: ${selected}`);
+    }
+  }
+
+  function setValue(value: string): void {
+    current = value;
+    renderValue();
+    if (isOpen) refresh();
+  }
+
+  function createOption(option: DropdownOption) {
+    const button = element("button", "ui-menu__option");
+    button.type = "button";
+    button.setAttribute("role", "option");
+    button.tabIndex = -1;
+    const text = document.createElement("span");
+    const check = svgIcon("check");
+    check.classList.add("ui-menu__check");
+    button.append(text, check);
+    const row = { button, text, option };
+    button.addEventListener("click", () => {
+      close(true);
+      const picked = row.option;
+      if (picked.value === current) return;
+      if (!options.some(known => known.value === picked.value)) options = [...options, picked];
+      setValue(picked.value);
+      onChange(current);
+    });
+    return row;
   }
 
   function renderList(): void {
     const matches = filterOptions(options, search.value);
     const extras = search.value.trim() && searchExtras ? searchExtras(search.value, matches) : [];
-    const shown = [...matches, ...extras.filter(extra => !matches.some(match => match.value === extra.value))];
+    const shown = extras.length
+      ? [...matches, ...extras.filter(extra => !matches.some(match => match.value === extra.value))]
+      : matches;
+
+    // Keep enough rows for clearing the query, and release obsolete search extras.
+    const capacity = Math.max(options.length, shown.length);
+    if (rows.length > capacity) rows.length = capacity;
+    enabled = [];
     if (!shown.length) {
-      const empty = document.createElement("div");
-      empty.className = "ui-menu__empty";
-      empty.textContent = noResultsLabel;
-      list.replaceChildren(empty);
+      list.replaceChildren(element("div", "ui-menu__empty", noResultsLabel));
       return;
     }
-    list.replaceChildren(
-      ...shown.map(option => {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "ui-menu__option";
-        button.setAttribute("role", "option");
-        button.dataset.value = option.value;
-        button.tabIndex = -1;
-        button.setAttribute("aria-selected", String(option.value === current));
-        if (option.disabled) {
-          button.disabled = true;
-          button.setAttribute("aria-disabled", "true");
-        }
-        const text = document.createElement("span");
-        text.textContent = option.label;
-        const check = svgIcon("check");
-        check.classList.add("ui-menu__check");
-        button.append(text, check);
-        button.addEventListener("click", () => {
-          close(true);
-          if (option.value !== current) {
-            if (!options.some(known => known.value === option.value)) options = [...options, option];
-            current = option.value;
-            renderValue();
-            onChange(option.value);
-          }
-        });
-        return button;
-      })
-    );
+
+    const buttons = shown.map((option, index) => {
+      const row = (rows[index] ??= createOption(option));
+      row.option = option;
+      const { button, text } = row;
+      if (text.textContent !== option.label) text.textContent = option.label;
+      if (button.dataset.value !== option.value) button.dataset.value = option.value;
+      const selected = String(option.value === current);
+      if (button.getAttribute("aria-selected") !== selected) button.setAttribute("aria-selected", selected);
+      if (button.disabled !== Boolean(option.disabled)) {
+        button.disabled = !!option.disabled;
+        if (button.disabled) button.setAttribute("aria-disabled", "true");
+        else button.removeAttribute("aria-disabled");
+      }
+      if (!button.disabled) enabled.push(button);
+      return button;
+    });
+
+    if (list.childElementCount !== buttons.length || list.firstElementChild !== buttons[0]) {
+      list.replaceChildren(...buttons);
+    }
   }
 
   function syncSearch(): void {
@@ -140,21 +160,26 @@ export function createDropdown(config: DropdownConfig): Dropdown {
   }
 
   function focusOption(value: string | undefined): void {
-    const buttons = optionButtons();
     const target =
-      buttons.find(button => button.dataset.value === value) ??
-      buttons.find(button => button.getAttribute("aria-selected") === "true") ??
-      buttons[0];
+      enabled.find(button => button.dataset.value === value) ??
+      enabled.find(button => button.dataset.value === current) ??
+      enabled[0];
     (target ?? (search.isConnected ? search : trigger)).focus({ preventScroll: true });
   }
 
   function refresh(): void {
     const focused = menu.contains(document.activeElement) ? document.activeElement : null;
-    const focusedValue = focused instanceof HTMLElement && focused !== search ? focused.dataset.value : undefined;
+    const option = focused instanceof HTMLButtonElement ? focused : null;
+    const focusedValue = option?.dataset.value;
     syncSearch();
     renderList();
     place();
-    if (focused && !menu.contains(document.activeElement)) focusOption(focusedValue);
+    if (
+      focused &&
+      (!menu.contains(document.activeElement) || option?.disabled || option?.dataset.value !== focusedValue)
+    ) {
+      focusOption(focusedValue);
+    }
   }
 
   // -- Placement --------------------------
@@ -163,7 +188,7 @@ export function createDropdown(config: DropdownConfig): Dropdown {
     const rect = triggerBox(trigger);
     menu.style.minWidth = `${Math.max(rect.width, MENU_MIN_WIDTH_PX)}px`;
     menu.style.width = variant === "stretch" ? `${rect.width}px` : "";
-    positionMenu(menu, trigger);
+    positionMenu(menu, trigger, rect);
   }
 
   // -- Open / close --------------------------
@@ -193,7 +218,7 @@ export function createDropdown(config: DropdownConfig): Dropdown {
     window.addEventListener("scroll", onViewportChange, { capture: true, passive: true });
     const selected = list.querySelector<HTMLButtonElement>("[aria-selected=true]");
     if (selected) list.scrollTop = selected.offsetTop - list.clientHeight / 2 + selected.offsetHeight / 2;
-    (search.isConnected ? search : (selected ?? optionButtons()[0]))?.focus({ preventScroll: true });
+    (search.isConnected ? search : (selected ?? enabled[0]))?.focus({ preventScroll: true });
   }
 
   function close(restoreFocus: boolean): void {
@@ -233,26 +258,15 @@ export function createDropdown(config: DropdownConfig): Dropdown {
     }
     if (event.key === "Enter" && document.activeElement === search) {
       event.preventDefault();
-      optionButtons()[0]?.click();
+      enabled[0]?.click();
       return;
     }
-    if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     if (document.activeElement === search && (event.key === "Home" || event.key === "End")) return;
+    const next = menuFocusIndex(event.key, enabled);
+    if (next === undefined) return;
     event.preventDefault();
-    if (!isOpen) {
-      open();
-      return;
-    }
-    const buttons = optionButtons();
-    const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    const last = buttons.length - 1;
-    const targets: Record<string, number> = {
-      Home: 0,
-      End: last,
-      ArrowDown: index < 0 || index === last ? 0 : index + 1,
-      ArrowUp: index <= 0 ? last : index - 1,
-    };
-    buttons[targets[event.key]]?.focus();
+    if (isOpen) enabled[next]?.focus();
+    else open();
   };
   root.addEventListener("keydown", onKeydown);
   menu.addEventListener("keydown", onKeydown);
@@ -266,15 +280,9 @@ export function createDropdown(config: DropdownConfig): Dropdown {
     root,
     setOptions(next, value) {
       options = next;
-      current = value;
-      renderValue();
-      if (isOpen) refresh();
+      setValue(value);
     },
-    setValue(value) {
-      current = value;
-      renderValue();
-      if (isOpen) refresh();
-    },
+    setValue,
     getValue: () => current,
     setHidden(hidden) {
       if (hidden) close(false);
