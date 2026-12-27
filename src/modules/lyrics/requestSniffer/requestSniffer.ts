@@ -25,7 +25,9 @@ interface Shelf {
 interface Track {
   metadata?: VideoMetadata;
   sequence: number;
-  overlay?: { album: string; sequence: number } | null;
+  album?: string | null;
+  albumSequence: number;
+  fromOverlay?: boolean;
   shelf?: Shelf | null;
   tabSequence?: number;
 }
@@ -37,7 +39,7 @@ const readers = new Set<(cancel?: boolean) => void>();
 function trackFor(videoId: string): Track {
   let track = tracks.get(videoId);
   if (!track) {
-    track = { sequence: 0 };
+    track = { sequence: 0, albumSequence: 0 };
     tracks.set(videoId, track);
   }
   return track;
@@ -63,37 +65,38 @@ function selectShelf(track: Track, id: string | null) {
   return shelf;
 }
 
-function saveOverlay(track: Track, overlay: NonNullable<Track["overlay"]>): void {
-  if (track.sequence <= overlay.sequence && (track.overlay?.sequence ?? 0) <= overlay.sequence) {
-    track.overlay = overlay;
-  }
+// A continuation can update the row without supplying an album or a lyrics
+// tab. Each field follows the last response that actually supplied it.
+function saveAlbum(track: Track, album: string, sequence: number, fromOverlay = false): void {
+  if (!album || sequence < track.albumSequence) return;
+  track.album = album;
+  track.albumSequence = sequence;
+  track.fromOverlay = fromOverlay;
 }
 
-// A continuation can supply rows without a tab, and a tab refresh can arrive
-// before an older queue's English retry. Keep their response order independently.
 function saveQueue(
   { videos, videoId, album, browseId, tabOnly }: ReturnType<typeof parseQueue> & { tabOnly?: boolean },
   sequence: number
 ): void {
   for (const video of videos) {
     const track = trackFor(video.id);
+    saveAlbum(track, video.album, sequence);
     if (track.sequence > sequence) continue;
     track.metadata = video;
     track.sequence = sequence;
-    if (track.overlay) {
-      if (track.overlay.sequence <= sequence) track.overlay = undefined;
-      else if (video.counterpartVideoId) saveOverlay(trackFor(video.counterpartVideoId), track.overlay);
+    track.album ??= "";
+    if (track.fromOverlay && track.album && video.counterpartVideoId) {
+      saveAlbum(trackFor(video.counterpartVideoId), track.album, track.albumSequence, true);
     }
   }
   if (!videoId) return;
   const track = trackFor(videoId);
   if (album) {
-    const overlay = { album, sequence };
-    saveOverlay(track, overlay);
+    saveAlbum(track, album, sequence, true);
     const counterpart = track.metadata?.counterpartVideoId;
-    if (counterpart) saveOverlay(trackFor(counterpart), overlay);
-  } else if (!tabOnly && !track.metadata && !track.overlay) {
-    track.overlay = null;
+    if (counterpart) saveAlbum(trackFor(counterpart), album, sequence, true);
+  } else if (!tabOnly) {
+    track.album ??= null;
   }
   if (browseId !== undefined && sequence >= (track.tabSequence ?? 0)) {
     track.tabSequence = sequence;
@@ -114,6 +117,7 @@ export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): V
     const track = trackFor(video.id);
     if (track.metadata?.artist) continue;
     track.metadata = video;
+    track.album ||= video.album;
   }
   wakeReaders();
   return tracks.get(videoId)?.metadata;
@@ -178,15 +182,7 @@ export async function getArtworkMetadata(
 }
 
 export function getSongAlbum(videoId: string, signal?: AbortSignal): Promise<string | null | undefined> {
-  return waitFor(
-    () => {
-      const track = tracks.get(videoId);
-      if (track?.overlay) return track.overlay.album;
-      return track?.metadata?.album ?? (track?.overlay === null ? null : undefined);
-    },
-    250,
-    signal
-  );
+  return waitFor(() => tracks.get(videoId)?.album, 250, signal);
 }
 
 export function setupRequestSniffer(): () => void {

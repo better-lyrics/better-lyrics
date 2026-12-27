@@ -18,6 +18,11 @@ function requestSnifferGeneration(generation: string): Promise<RequestSnifferMod
 
 function nextResponse(artist = "Replay Artist", browseId = BROWSE_ID) {
   return {
+    playerOverlays: {
+      playerOverlayRenderer: {
+        browserMediaSession: { browserMediaSessionRenderer: { album: { runs: [{ text: "Replay Album" }] } } },
+      },
+    },
     contents: {
       singleColumnMusicWatchNextResultsRenderer: {
         tabbedRenderer: {
@@ -175,27 +180,31 @@ assert.deepEqual(
 );
 
 const insert = (artist: string) => ({
-  queueDatas: [
-    {
-      content: {
-        playlistPanelVideoRenderer: {
-          videoId: "inserted",
-          title: { runs: [{ text: "Song" }] },
-          shortBylineText: { runs: [{ text: artist }] },
-          thumbnail: { thumbnails: [{ url: "https://example.com/song.jpg", width: 128, height: 128 }] },
-        },
+  queueDatas: ["inserted", VIDEO_ID].map(videoId => ({
+    content: {
+      playlistPanelVideoRenderer: {
+        videoId,
+        title: { runs: [{ text: "Song" }] },
+        shortBylineText: { runs: [{ text: artist }] },
+        thumbnail: { thumbnails: [{ url: "https://example.com/song.jpg", width: 128, height: 128 }] },
       },
     },
-  ],
+  })),
 });
 document.dispatchEvent(
   new CustomEvent("blyrics-send-response", {
     detail: {
       url: "https://music.youtube.com/youtubei/v1/music/get_queue",
+      sequence: 2,
       responseJson: insert("Artist"),
       localizedResponseJson: insert("아티스트"),
     },
   })
+);
+assert.equal(
+  await firstSniffer.getSongAlbum(VIDEO_ID),
+  "Replay Album",
+  "A queue insert without an album keeps the player overlay"
 );
 const added = firstSniffer.getPrefetchSong("inserted");
 assert.deepEqual(
