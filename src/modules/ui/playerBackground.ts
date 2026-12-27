@@ -48,20 +48,66 @@ export function applyBackgroundTheme(theme: PlaybackTheme) {
   onTheme?.(theme);
 }
 
+// Mirror the player's slide without reading layout and changing styles on every frame.
+function followPlayerSlide(layout: HTMLElement) {
+  let clip: Animation | undefined;
+  const follow = () => {
+    clip?.cancel();
+    const player = document.getElementById(PLAYER_PAGE_ID);
+    const content = layout.querySelector<HTMLElement>(":scope > #content");
+    if (!player || !content) return;
+    const slide = player.getAnimations().find(a => a instanceof CSSTransition && a.transitionProperty === "transform");
+    if (!(slide?.effect instanceof KeyframeEffect)) return;
+
+    // YouTube Music scrolls either the document or #content. The inset can be negative
+    // when the shelves extend below their container. Reversals have their own start and duration.
+    // The nav bar turns transparent as the player opens. Keep scrolled items below it.
+    const rect = content.getBoundingClientRect();
+    const playerTop = player.offsetTop;
+    const top = Math.max(0, playerTop - rect.top);
+    const bottom = rect.bottom - playerTop;
+    const keyframes = slide.effect.getKeyframes();
+    // DOMMatrix can only resolve absolute translations, not a theme's percentage offsets.
+    if (keyframes.some(frame => String(frame.transform).includes("%"))) return;
+    const frames = keyframes.map(({ transform, easing }) => {
+      const y = transform && transform !== "none" ? new DOMMatrixReadOnly(String(transform)).m42 : 0;
+      return { clipPath: `inset(${top}px 0 ${bottom - y}px)`, easing };
+    });
+    const mask = content.animate(frames, slide.effect.getTiming());
+    if (slide.startTime !== null) mask.startTime = slide.startTime;
+    clip = mask;
+    const clear = () => {
+      mask.cancel();
+      if (clip === mask) clip = undefined;
+    };
+    void slide.finished.then(clear, clear);
+  };
+  const observer = new MutationObserver(follow);
+  follow();
+  observer.observe(layout, { attributes: true, attributeFilter: ["player-page-open"] });
+  return () => {
+    observer.disconnect();
+    clip?.cancel();
+  };
+}
+
 function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
   const syncOpacity = () => host.toggleAttribute("blyrics-background-opaque", canvas.hasAttribute("data-opaque"));
   const observer = new MutationObserver(syncOpacity);
-  host.toggleAttribute("blyrics-browse-background", canvas.hasAttribute("data-browse"));
+  const browse = canvas.hasAttribute("data-browse");
+  host.toggleAttribute("blyrics-browse-background", browse);
   host.prepend(canvas);
-  if (canvas.hasAttribute("data-browse")) updateArtworkVisibility();
+  const stopSlide = browse ? followPlayerSlide(host) : undefined;
+  if (browse) updateArtworkVisibility();
   observer.observe(canvas, { attributes: true, attributeFilter: ["data-opaque"] });
   syncOpacity();
   return () => {
     observer.disconnect();
+    stopSlide?.();
     host.removeAttribute("blyrics-background-opaque");
     host.removeAttribute("blyrics-browse-background");
     canvas.remove();
-    if (canvas.hasAttribute("data-browse")) updateArtworkVisibility();
+    if (browse) updateArtworkVisibility();
   };
 }
 

@@ -43,14 +43,10 @@ ytmusic-player-page[blyrics-background-opaque]::before {
     visibility: hidden;
   }
 
-  /* YouTube Music sets visibility inline. Keep browse content out of the transparent
-     player until its 300ms closing slide finishes. */
+  /* The slide overrides this inset until YouTube Music hides the page itself.
+     Changing visibility here would restyle every browse item. */
   &[player-page-open] > #content {
-    visibility: hidden !important;
-  }
-
-  &:not([player-page-open], [no-animation]) > #content {
-    transition: visibility 0s 300ms;
+    clip-path: inset(100%);
   }
 
   /* Full-width artist and channel banners would otherwise scroll behind the sidebar. */
