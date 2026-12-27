@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
-import type { ProviderParameters } from "./shared";
+import type { ProviderParameters } from "@modules/lyrics/providers/shared";
 
 const requests: ReadableStreamDefaultController<Uint8Array>[] = [];
 const writes: string[][] = [];
@@ -39,8 +39,8 @@ Object.assign(globalThis, {
     ),
 });
 
-const { getLyrics, newSourceMap } = await import("./shared");
-const { awaitUnifiedStream, resetUnifiedStream } = await import("./unified");
+const { getLyrics, newSourceMap } = await import("@modules/lyrics/providers/shared");
+const { awaitUnifiedStream, resetUnifiedStream } = await import("@modules/lyrics/providers/unified");
 const make = (videoId: string): ProviderParameters => {
   local[`blyrics_${videoId}_unison`] = {
     value: JSON.stringify({ version: 1, validatedAt: Date.now(), lookup: { found: false } }),

@@ -3,7 +3,7 @@ import { JSDOM } from "jsdom";
 import initializeRequestInterceptor from "../../../../public/earlyInject.js";
 import { createQueueReader } from "../../../../public/script.js";
 
-type RequestSnifferModule = typeof import("./requestSniffer");
+type RequestSnifferModule = typeof import("@modules/lyrics/requestSniffer/requestSniffer");
 
 const VIDEO_ID = "replay-video";
 const BROWSE_ID = "MPLYt_replay-video";

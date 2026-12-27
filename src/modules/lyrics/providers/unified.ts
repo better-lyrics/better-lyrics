@@ -13,7 +13,7 @@ import {
   type ProviderParameters,
   saveLyricsToCache,
   waitForProvider,
-} from "./shared";
+} from "@modules/lyrics/providers/shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
 import {
   beginUnisonStream,

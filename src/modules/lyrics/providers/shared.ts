@@ -6,11 +6,11 @@ import {
   PROVIDER_SWITCHED_LOG,
 } from "@constants";
 import { peekTransientStorage, setTransientEntries, type TransientEntry } from "@core/storage";
-import unified, { type MANAGED_KEYS } from "./unified";
-import ytLyrics, { type YTLyricSourceResult } from "./yt";
-import { ytCaptions } from "./ytCaptions";
+import unified, { type MANAGED_KEYS } from "@modules/lyrics/providers/unified";
+import ytLyrics, { type YTLyricSourceResult } from "@modules/lyrics/providers/yt";
+import { ytCaptions } from "@modules/lyrics/providers/ytCaptions";
 import unison, { type UNISON_KEYS, type UnisonData } from "@modules/lyrics/providers/unison";
-import { mergePreferredProviders } from "./providerList";
+import { mergePreferredProviders } from "@modules/lyrics/providers/providerList";
 import { logCore } from "@core/logger";
 /** Current version of the lyrics cache format */
 const LYRIC_CACHE_VERSION = "2.2.0";

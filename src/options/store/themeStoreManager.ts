@@ -6,7 +6,7 @@ import {
   fetchThemeCSS,
   resolveRegistryInstallUrls,
 } from "@/options/store/themeStoreService";
-import type { InstalledStoreTheme, StoreTheme, StoreThemeMetadata, ThemeSource } from "./types";
+import type { InstalledStoreTheme, StoreTheme, StoreThemeMetadata, ThemeSource } from "@/options/store/types";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { logStore, warnStore } from "@core/logger";
 

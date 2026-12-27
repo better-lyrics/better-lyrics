@@ -1,4 +1,4 @@
-import type { QueueItem, VideoMetadata } from "./NextResponse";
+import type { QueueItem, VideoMetadata } from "@modules/lyrics/requestSniffer/NextResponse";
 import {
   BROWSE_URL,
   NEXT_URL,
@@ -8,10 +8,10 @@ import {
   readQueueItem,
   REQUEST_REPLAY_EVENT,
   RESPONSE_EVENT,
-} from "./utils";
+} from "@modules/lyrics/requestSniffer/utils";
 
-export type { SegmentMap, VideoMetadata } from "./NextResponse";
-export { getQueueVideoId } from "./utils";
+export type { SegmentMap, VideoMetadata } from "@modules/lyrics/requestSniffer/NextResponse";
+export { getQueueVideoId } from "@modules/lyrics/requestSniffer/utils";
 
 type LyricsInfo = ReturnType<typeof parseShelf>;
 const unavailable: LyricsInfo = { hasLyrics: false, lyrics: "", sourceText: "" };

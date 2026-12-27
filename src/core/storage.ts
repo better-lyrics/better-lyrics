@@ -7,7 +7,7 @@ import {
   type SyncType,
 } from "@constants";
 import { syncTypeForLyric } from "@modules/unison/syncType";
-import { compressString, decompressPayload, decompressString, isCompressed } from "./compression";
+import { compressString, decompressPayload, decompressString, isCompressed } from "@core/compression";
 import { logCore, logError } from "@core/logger";
 
 /**

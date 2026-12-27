@@ -1,4 +1,4 @@
-import { compressPayload } from "./compression";
+import { compressPayload } from "@core/compression";
 import { getLocalStorage, clearLyricCache, removeLocalKeysMatching } from "@core/storage";
 import { errorCore, logCore } from "@core/logger";
 

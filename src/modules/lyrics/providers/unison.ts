@@ -9,7 +9,7 @@ import {
 import { getTransientStorage, setTransientStorage } from "@core/storage";
 import { getIdentity, signPayload } from "@/core/keyIdentity";
 import { LRCParser, parseLRC, PlainParser } from "@braccato/parsers";
-import { type LyricSourceResult, type ProviderParameters, waitForProvider } from "./shared";
+import { type LyricSourceResult, type ProviderParameters, waitForProvider } from "@modules/lyrics/providers/shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
 import { warnUnison } from "@core/logger";
 import type { Mark, UnisonActor } from "@modules/unison/types";

@@ -5,7 +5,7 @@ import type {
   QueueVideo,
   ThumbnailElement,
   VideoMetadata,
-} from "./NextResponse";
+} from "@modules/lyrics/requestSniffer/NextResponse";
 
 const API = "https://music.youtube.com/youtubei/v1/";
 export const NEXT_URL = API + "next";
