@@ -22,6 +22,7 @@ import {
   getPrefetchSong,
   getQueueVideoId,
   getSongAlbum,
+  type VideoMetadata,
 } from "@modules/lyrics/requestSniffer/requestSniffer";
 import { onAutoSwitchEnabled, onFullScreenDisabled, wakeDockIdle } from "@modules/settings/settings";
 import { adjustLyricOffset, OFFSET_STEP, OFFSET_STEP_LARGE } from "@modules/ui/lyricsDock/offset";
@@ -377,7 +378,7 @@ export function initializeLyrics(): void {
       AppState.lastVideoId = currentVideoId;
       AppState.lastVideoDetails = currentVideoDetails;
       resetThumbnailState();
-      setThemeArtwork();
+      metadataAbortController?.abort();
       setArtworkTrack();
       if (!detail.song || !detail.artist) {
         logCore("Lyrics switched: Still waiting for metadata ", detail.videoId);
@@ -390,12 +391,11 @@ export function initializeLyrics(): void {
       prefetch?.controller?.abort();
       prefetch = null;
 
-      metadataAbortController?.abort();
       const abortController = new AbortController();
       metadataAbortController = abortController;
 
       const videoIdAtStart = detail.videoId;
-      getArtworkMetadata(detail.videoId, 250, abortController.signal).then(songMetadata => {
+      const applyArtwork = (songMetadata: VideoMetadata | null) => {
         if (abortController.signal.aborted || AppState.lastVideoId !== videoIdAtStart) return;
 
         setArtworkTrack({
@@ -408,8 +408,12 @@ export function initializeLyrics(): void {
           setThemeArtwork(songMetadata.smallThumbnail.url);
           addThumbnail(songMetadata.smallThumbnail);
         } else {
-          setThemeArtwork(showYtThumbnail());
+          const fallback = showYtThumbnail();
+          if (fallback) setThemeArtwork(fallback);
         }
+      };
+      void getArtworkMetadata(videoIdAtStart, 250, abortController.signal, () => applyArtwork(null)).then(metadata => {
+        if (metadata) applyArtwork(metadata);
       });
     }
 

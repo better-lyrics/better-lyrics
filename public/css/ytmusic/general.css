@@ -1,5 +1,6 @@
 /* Player page styles */
-ytmusic-player-page:before {
+ytmusic-player-page::before,
+#layout[blyrics-browse-background]::before {
   background: var(--blyrics-background-img);
   background-position: 50% !important;
   background-repeat: no-repeat;
@@ -15,13 +16,51 @@ ytmusic-player-page:before {
   z-index: -100;
 }
 
+#layout[blyrics-background-opaque]::before,
 ytmusic-player-page[blyrics-background-opaque]::before {
   content: none;
 }
 
-/* Keep the negative background layer above the page gradient and below its contents. */
-:is(#search-page, .background-gradient.ytmusic-browse-response):has(> #blyrics-gpu-background[data-browse]) {
+/* The fixed canvas stays behind both pages while the player slides over it. */
+#layout[blyrics-browse-background] {
   isolation: isolate;
+
+  /* Keep the blurred artwork behind a translucent or still-loading canvas. */
+  &::before {
+    position: fixed;
+  }
+
+  & > #player-page,
+  & .background-gradient.ytmusic-browse-response {
+    background: transparent;
+  }
+
+  & > #player-page::before {
+    content: none;
+  }
+
+  & #background.ytmusic-browse-response {
+    visibility: hidden;
+  }
+
+  /* YouTube Music sets visibility inline. Keep browse content out of the transparent
+     player until its 300ms closing slide finishes. */
+  &[player-page-open] > #content {
+    visibility: hidden !important;
+  }
+
+  &:not([player-page-open], [no-animation]) > #content {
+    transition: visibility 0s 300ms;
+  }
+
+  /* Full-width artist and channel banners would otherwise scroll behind the sidebar. */
+  & .background-gradient.ytmusic-browse-response > #header > :is(ytmusic-immersive-header-renderer, ytmusic-visual-header-renderer) {
+    clip-path: inset(0 0 0 var(--ytmusic-guide-width));
+
+    &:dir(rtl) {
+      clip-path: inset(0 var(--ytmusic-guide-width) 0 0);
+    }
+  }
 }
 
 /* Player bar styles */
@@ -36,6 +75,7 @@ ytmusic-player-page[blyrics-background-opaque]::before {
 }
 
 /* YouTube Music specific overrides */
+:where(#layout[blyrics-browse-background]) :is(:where(#guide[persistent]) #guide-wrapper, #mini-guide-background),
 #layout[player-ui-state="PLAYER_PAGE_OPEN"] #guide-wrapper {
   background-color: transparent !important;
   border-color: transparent !important;

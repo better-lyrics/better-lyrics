@@ -1530,10 +1530,10 @@ export function showYtThumbnail(): string | undefined {
   }
 
   const ytImg = document.querySelector("#thumbnail>#img") as HTMLImageElement | null;
-  if (ytImg?.src && AppState.shouldInjectAlbumArt) {
-    setBackgroundImage(ytImg.src);
-  }
-  return ytImg?.src;
+  // YouTube Music uses a transparent 1×1 GIF until the cover arrives.
+  if (!ytImg?.src || ytImg.naturalWidth === 1) return;
+  if (AppState.shouldInjectAlbumArt) setBackgroundImage(ytImg.src);
+  return ytImg.src;
 }
 
 /**
