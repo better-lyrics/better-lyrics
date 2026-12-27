@@ -6,9 +6,8 @@ import {
 } from "@core/backgroundSettings";
 import { t } from "@core/i18n";
 import { errorCore } from "@core/logger";
-import { compileRicsToStyles } from "@core/storage";
+import { customCSSChanged, loadCustomCSS } from "@core/storage";
 import { compileForPlayback } from "@core/lyricsTheme/defaults";
-import { loadCustomCSS } from "@/options/editor/features/storage";
 import { showModal } from "@/options/editor/ui/feedback";
 import { artworkEntries, downloadArtworkCache, readArtworkCache } from "@/options/artworkCache";
 import { initCardTabs } from "@/ui/cardTabs";
@@ -277,7 +276,13 @@ function createSettingsDialog() {
     for (const panel of settingsPanels) panel.inert = true;
     try {
       const [prefs, source] = await Promise.all([chrome.storage.sync.get("backgroundSettings"), loadCustomCSS()]);
-      const theme = await compileForPlayback(source, compileRicsToStyles);
+      const theme =
+        source === null
+          ? null
+          : await compileForPlayback(source, async css => {
+              const { compileRicsToStyles } = await import("@core/lyricsTheme/compile");
+              return compileRicsToStyles(css);
+            });
       if (ticket !== revision) return;
       if (!theme) throw Error("Could not load the active theme");
       locks = backgroundTheme(theme);
@@ -297,7 +302,7 @@ function createSettingsDialog() {
       values = readBackgroundValues(changes.backgroundSettings.newValue);
       refresh();
     }
-    if (changes.customCSS || changes.cssStorageType || changes.customCSS_chunk_0 || changes.themeName) void load();
+    if (customCSSChanged(changes, area) || changes.themeName) void load();
   });
   document.getElementById("background-import")!.onclick = () => {
     flush();

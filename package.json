@@ -60,10 +60,10 @@
         "node": ">=22.12"
     },
     "dependencies": {
-        "@braccato/core": "2.0.0-beta.39",
+        "@braccato/core": "2.0.0-beta.41",
         "@braccato/highlight": "0.3.3-beta.0",
         "@braccato/parsers": "0.5.0-beta.0",
-        "@braccato/theme-compiler": "0.1.0-beta.5",
+        "@braccato/theme-compiler": "0.1.0-beta.6",
         "@codemirror/autocomplete": "^6.20.4",
         "@codemirror/commands": "^6.11.2",
         "@codemirror/lint": "^6.9.8",
