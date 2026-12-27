@@ -9,7 +9,7 @@ import {
 import { getTransientStorage, setTransientStorage } from "@core/storage";
 import { getIdentity, signPayload } from "@/core/keyIdentity";
 import { LRCParser, parseLRC, PlainParser } from "@braccato/parsers";
-import type { LyricSourceResult, ProviderParameters } from "./shared";
+import { type LyricSourceResult, type ProviderParameters, waitForProvider } from "./shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
 import { warnUnison } from "@core/logger";
 import type { Mark, UnisonActor } from "@modules/unison/types";
@@ -141,7 +141,7 @@ interface CachedUnison {
 interface StreamState {
   /** A shared or personal answer has been written to the local copy. */
   answered: boolean;
-  wake: (() => void)[];
+  waiters: Set<() => void>;
   personalReceived: boolean;
   /** The shared event's lyric, which a later `unchanged` personal event leaves out. */
   shared: UnisonResponse | null;
@@ -161,7 +161,7 @@ interface UnisonListeners {
 }
 
 const UNISON_CACHE_VERSION = 1;
-const UNISON_KEYS = ["unison-richsynced", "unison-wordsynced", "unison-synced", "unison-plain"] as const;
+export const UNISON_KEYS = ["unison-richsynced", "unison-wordsynced", "unison-synced", "unison-plain"] as const;
 
 const streams = new Map<string, StreamState>();
 const served = new Map<string, ServedUnison>();
@@ -173,8 +173,21 @@ export function setUnisonListeners(next: UnisonListeners): void {
 
 const cacheKey = (videoId: string) => `blyrics_${videoId}_unison`;
 
+// A personal answer can arrive while the previous copy is still being decompressed.
+interface PendingRead {
+  updated?: CachedUnison;
+}
+const pendingReads = new Map<string, Set<PendingRead>>();
+
 async function readCached(videoId: string): Promise<CachedUnison | null> {
+  const readers = pendingReads.get(videoId) ?? new Set<PendingRead>();
+  pendingReads.set(videoId, readers);
+  const read: PendingRead = {};
+  readers.add(read);
   const raw = await getTransientStorage(cacheKey(videoId));
+  readers.delete(read);
+  if (!readers.size) pendingReads.delete(videoId);
+  if (read.updated) return read.updated;
   if (typeof raw !== "string") return null;
   try {
     const parsed = JSON.parse(raw) as CachedUnison;
@@ -186,6 +199,7 @@ async function readCached(videoId: string): Promise<CachedUnison | null> {
 
 async function writeCached(videoId: string, lookup: UnisonLookup, validated: boolean): Promise<void> {
   const entry: CachedUnison = { version: UNISON_CACHE_VERSION, lookup, validatedAt: validated ? Date.now() : null };
+  for (const read of pendingReads.get(videoId) ?? []) read.updated = entry;
   const ttl = lookup.found ? LYRICS_CACHE_TTL_MS : UNISON_NEGATIVE_CACHE_TTL_MS;
   await setTransientStorage(cacheKey(videoId), JSON.stringify(entry), ttl);
 }
@@ -222,7 +236,7 @@ export async function shouldStreamUnison(videoId: string): Promise<boolean> {
 export function beginUnisonStream(videoId: string): void {
   // A 403 retry restarts the stream; keep the state it already collected.
   if (streams.has(videoId)) return;
-  streams.set(videoId, { answered: false, wake: [], personalReceived: false, shared: null });
+  streams.set(videoId, { answered: false, waiters: new Set(), personalReceived: false, shared: null });
 }
 
 /** Also used when the stream's personal result is unusable; whatever was given out is then checked directly. */
@@ -235,23 +249,13 @@ export function endUnisonStream(videoId: string): void {
 }
 
 function wakeAll(state: StreamState): void {
-  for (const wake of state.wake.splice(0)) wake();
+  for (const wake of state.waiters) wake();
 }
 
 function markAnswered(state: StreamState | undefined): void {
   if (!state) return;
   state.answered = true;
   wakeAll(state);
-}
-
-/** Resolves once the stream has answered for Unison, given up on it, or the song was left. */
-function waitForAnswer(videoId: string, signal: AbortSignal): Promise<void> {
-  const state = streams.get(videoId);
-  if (!state || state.answered || signal.aborted) return Promise.resolve();
-  return new Promise(resolve => {
-    state.wake.push(resolve);
-    signal.addEventListener("abort", () => resolve(), { once: true });
-  });
 }
 
 /** Tells the page when the lyric it was given for a song is no longer the one Unison serves. */
@@ -265,8 +269,9 @@ function upgradeIfChanged(videoId: string, lookup: UnisonLookup): ServedUnison |
 }
 
 /** Records a fresh personal lookup, upgrading the page or refreshing vote details as needed. */
-async function applyPersonal(videoId: string, lookup: UnisonLookup): Promise<void> {
+async function applyPersonal(videoId: string, lookup: UnisonLookup, state?: StreamState): Promise<void> {
   await writeCached(videoId, lookup, true);
+  if (streams.get(videoId) !== state) return;
   const given = upgradeIfChanged(videoId, lookup);
   if (!given) return;
 
@@ -283,9 +288,12 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
   if (results.stage === "shared") {
     if (state && results.found) state.shared = results.data;
     // Never replace an entry the caller's own lookup produced with the shared copy.
-    if (!(await readCached(videoId))) {
+    const cached = await readCached(videoId);
+    if (streams.get(videoId) !== state) return;
+    if (!cached) {
       const lookup: UnisonLookup = results.found ? { found: true, data: results.data } : { found: false };
       await writeCached(videoId, lookup, false);
+      if (streams.get(videoId) !== state) return;
       upgradeIfChanged(videoId, lookup);
     }
     markAnswered(state);
@@ -312,7 +320,7 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
   }
 
   if (state) state.personalReceived = true;
-  await applyPersonal(videoId, lookup);
+  await applyPersonal(videoId, lookup, state);
   markAnswered(state);
 }
 
@@ -354,8 +362,9 @@ async function fetchDirect(videoId: string, signal: AbortSignal): Promise<Unison
 
 async function revalidate(videoId: string): Promise<void> {
   try {
+    const given = served.get(videoId);
     const lookup = await fetchDirect(videoId, AbortSignal.timeout(10000));
-    if (lookup) await applyPersonal(videoId, lookup);
+    if (lookup && !streams.has(videoId) && given === served.get(videoId)) await applyPersonal(videoId, lookup);
   } catch (err) {
     warnUnison("revalidation failed", err);
   }
@@ -444,9 +453,13 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
   const { videoId, signal } = providerParameters;
 
   let cached = await readCached(videoId);
-  if (!cached && streams.has(videoId)) {
-    await waitForAnswer(videoId, signal);
+  if (signal.aborted) return;
+  const stream = streams.get(videoId);
+  if (!cached && stream) {
+    if (!stream.answered) await waitForProvider(stream.waiters, signal);
+    if (signal.aborted) return;
     cached = await readCached(videoId);
+    if (signal.aborted) return;
   }
 
   if (cached) {
@@ -459,6 +472,7 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
     warnUnison("lookup failed", err);
     return null;
   });
+  if (signal.aborted) return;
   if (lookup) await writeCached(videoId, lookup, true);
-  fill(providerParameters, lookup ?? { found: false });
+  if (!signal.aborted) fill(providerParameters, lookup ?? { found: false });
 }

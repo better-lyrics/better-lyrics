@@ -1,27 +1,31 @@
 import assert from "node:assert/strict";
 
 const local: Record<string, unknown> = {};
-const sync: Record<string, unknown> = {};
-const failures = { localRemove: false, syncSet: false };
+const failures = { localRemove: false, full: false };
+let fullReads = 0;
 Object.assign(globalThis, {
   chrome: {
+    runtime: { getManifest: () => ({ version: "1.0.0" }) },
     storage: {
       local: {
-        get: async () => ({ ...local }),
+        get: async (key: string | string[] | null) => {
+          if (Array.isArray(key)) return Object.fromEntries(key.map(k => [k, local[k]]));
+          if (key !== null) return { [key]: local[key] };
+          fullReads++;
+          return { ...local };
+        },
+        set: async (items: Record<string, unknown>) => {
+          if (failures.full && local.blyrics_stale) throw new Error("QUOTA_BYTES quota exceeded");
+          Object.assign(local, items);
+        },
         getBytesInUse: async (keys?: string[] | null) =>
           (keys ?? Object.keys(local)).reduce(
             (sum, key) => (key in local ? sum + key.length + JSON.stringify(local[key]).length : sum),
             0
           ),
-        remove: async (keys: string[]) => {
+        remove: async (keys: string | string[]) => {
           if (failures.localRemove) throw new Error("local remove failed");
-          for (const key of keys) delete local[key];
-        },
-      },
-      sync: {
-        set: async (items: Record<string, unknown>) => {
-          if (failures.syncSet) throw new Error("sync set failed");
-          Object.assign(sync, items);
+          for (const key of Array.isArray(keys) ? keys : [keys]) delete local[key];
         },
       },
     },
@@ -29,14 +33,19 @@ Object.assign(globalThis, {
 });
 
 const {
+  clearAllOffsets,
   clearLyricCache,
   getStorageBreakdown,
-  getUpdatedCacheInfo,
-  purgeExpiredKeys,
-  refreshCacheInfo,
+  getTransientStorage,
+  setPersistentEntries,
+  setPersistentStorage,
+  setTransientStorage,
   storageCategoryForKey,
-  summarizeLyricCache,
+  StorageStats,
+  clearSongCache,
+  purgeExpiredKeys,
 } = await import("@core/storage");
+const { loadProviderPin, saveProviderPin } = await import("@modules/lyrics/providerPin");
 const { compressString } = await import("@core/compression");
 
 const entry = { type: "transient", value: "x", expiry: 0 };
@@ -44,6 +53,11 @@ const seed = (items: Record<string, unknown>): void => {
   for (const key of Object.keys(local)) delete local[key];
   Object.assign(local, items);
 };
+
+async function summarizeLyricCache(items: Record<string, unknown>) {
+  seed(items);
+  return (await getStorageBreakdown()).lyrics;
+}
 
 // -- Happy paths --------------------------
 {
@@ -56,86 +70,91 @@ const seed = (items: Record<string, unknown>): void => {
     blyrics_stableReleaseCheck: { checkedAt: 1 },
     userIdentity: { keyId: "k" },
   });
-  const info = await getUpdatedCacheInfo();
-  assert.equal(info.count, 2, "counts unique songs across lyric cache keys");
-  assert.equal(info.size, JSON.stringify(entry).length * 4, "size covers only lyric cache keys");
+  const info = await getStorageBreakdown();
+  assert.equal(info.lyrics.songs, 2, "counts unique songs across lyric cache keys");
+  assert.equal(
+    info.bytes.lyrics,
+    Object.keys(local)
+      .slice(0, 4)
+      .reduce((size, key) => size + key.length + JSON.stringify(entry).length, 0),
+    "size covers only lyric cache keys"
+  );
 
-  await clearLyricCache();
+  assert.equal(await clearLyricCache(), 4, "counts entries removed rather than unique songs");
   assert.deepEqual(
     Object.keys(local).sort(),
     ["blyrics_featured_themes", "blyrics_stableReleaseCheck", "userIdentity"],
     "clearing lyrics keeps featured themes, the release check and identity"
   );
-  assert.deepEqual(sync.cacheInfo, { count: 0, size: 0 }, "the stored stat is refreshed after clearing");
+  assert.equal((await getStorageBreakdown()).bytes.lyrics, 0, "the live stat reflects a clear");
 }
 
 // -- Edge cases --------------------------
 {
   seed({ blyrics_featured_themes: { themes: [] }, blyrics_stableReleaseCheck: { checkedAt: 1 } });
-  assert.deepEqual(
-    await getUpdatedCacheInfo(),
-    { count: 0, size: 0 },
-    "only non-lyric caches: the stat reads as empty, matching nothing to clear"
-  );
+  assert.equal(await clearLyricCache(), 0, "non-lyric caches leave nothing to clear");
 
   seed({ blyrics_abcdefghijk_metadata: entry });
-  const metaOnly = await getUpdatedCacheInfo();
-  assert.equal(metaOnly.count, 1, "cached song metadata counts as a cached song");
-  await clearLyricCache();
+  assert.equal(await clearLyricCache(), 1, "metadata alone is still clearable");
   assert.deepEqual(Object.keys(local), [], "cached song metadata is cleared with the lyrics");
 
   seed({ "blyrics__yt-lyrics": entry, "blyrics_yt-lyrics": entry });
-  assert.deepEqual(await getUpdatedCacheInfo(), { count: 0, size: 0 }, "keys without a video id are not lyric caches");
+  assert.equal(await clearLyricCache(), 0, "keys without a video id are not lyric caches");
 
   seed({ "other_abcdefghijk_yt-lyrics": entry });
-  assert.deepEqual(await getUpdatedCacheInfo(), { count: 0, size: 0 }, "keys without the cache prefix are ignored");
+  assert.equal(await clearLyricCache(), 0, "keys without the cache prefix are ignored");
 }
 
 // -- Invariants --------------------------
 {
-  seed({ "blyrics_abcdefghijk_yt-lyrics": entry, blyrics_featured_themes: {} });
-  await clearLyricCache();
-  await clearLyricCache();
+  const key = "blyrics_abcdefghijk_yt-lyrics";
+  seed({ blyrics_featured_themes: {} });
+  const before = fullReads;
+  const miss = JSON.stringify({ version: "2.2.0", missing: true });
+  await setTransientStorage(key, miss, 60_000);
+  assert.equal(await getTransientStorage(key), miss);
+  assert.equal(fullReads, before, "saving a provider result must not read the entire cache");
+  assert.equal((await getStorageBreakdown()).lyrics.songs, 0, "a stored miss is excluded from the song count");
+
+  const storage = chrome.storage.local;
+  storage.getKeys = async () => Object.keys(local);
+  const beforeClear = fullReads;
+  assert.equal(await clearLyricCache(), 1);
+  assert.equal(await clearLyricCache(), 0);
+  assert.equal(fullReads, beforeClear, "clearing needs no payloads when the browser can enumerate keys");
   assert.deepEqual(Object.keys(local), ["blyrics_featured_themes"], "clearing twice is idempotent");
 }
 
 // -- Error paths --------------------------
 {
-  seed({ "blyrics_abcdefghijk_yt-lyrics": entry, blyrics_featured_themes: {} });
-  sync.cacheInfo = { count: 1, size: 99 };
-  failures.syncSet = true;
-  const cleared = await clearLyricCache();
-  failures.syncSet = false;
-  assert.deepEqual(
-    Object.keys(local),
-    ["blyrics_featured_themes"],
-    "regression: a failed stat refresh still counts as cleared once the lyrics are removed"
-  );
-  assert.deepEqual(
-    cleared,
-    { count: 0, size: 0 },
-    "regression: the clear returns the cleared stats even when saving them fails"
-  );
-  assert.deepEqual(
-    sync.cacheInfo,
-    { count: 1, size: 99 },
-    "the stale saved copy is why callers render the returned stats"
-  );
-
-  seed({ "blyrics_abcdefghijk_yt-lyrics": entry });
-  failures.syncSet = true;
-  const current = await refreshCacheInfo();
-  failures.syncSet = false;
-  assert.deepEqual(
-    current,
-    { count: 1, size: JSON.stringify(entry).length },
-    "a refresh returns the computed stats when saving them fails"
-  );
-
   seed({ "blyrics_abcdefghijk_yt-lyrics": entry });
   failures.localRemove = true;
   await assert.rejects(clearLyricCache(), /local remove failed/, "a failed removal rejects");
   failures.localRemove = false;
+}
+
+{
+  seed({ blyrics_stale: { ...entry, expiry: Date.now() - 1 }, blyrics_current: entry });
+  failures.full = true;
+  const before = fullReads;
+  const a = "blyricsOffset_song_lrclib-synced";
+  const b = "blyricsOffset_song_bLyrics-synced";
+  await Promise.all([
+    setPersistentEntries([
+      [a, 1.8],
+      [b, 0],
+    ]),
+    setPersistentStorage("pin", { key: "yt-lyrics" }),
+    saveProviderPin("song", { key: "lrclib-synced", unisonLyricsId: null }),
+    saveProviderPin("song", null),
+  ]);
+  failures.full = false;
+  assert.equal(fullReads, before + 1, "writes at quota share one purge before retrying");
+  assert.equal(await loadProviderPin("song"), null, "a quota retry never restores a pin removed during the purge");
+  assert.deepEqual(await Promise.all([a, b].map(getTransientStorage)), [1.8, 0], "both source edits survive the retry");
+  assert.equal(await clearAllOffsets(), 2);
+  assert.deepEqual(await getTransientStorage("pin"), { key: "yt-lyrics" });
+  assert.equal(local.blyrics_current, entry);
 }
 
 // -- Storage categories --------------------------
@@ -170,7 +189,7 @@ const seed = (items: Record<string, unknown>): void => {
   const lyric = (body: object) => ({ type: "transient", value: compressString(JSON.stringify(body)), expiry: 0 });
   const missing = lyric({ version: 1, missing: true });
   const found = lyric({ version: 1, lyrics: [{ words: "hi", startTimeMs: 0, durationMs: 1 }] });
-  const summary = summarizeLyricCache({
+  const summary = await summarizeLyricCache({
     "blyrics_aaaaaaaaaaa_bLyrics-richsynced": missing,
     "blyrics_aaaaaaaaaaa_lrclib-synced": found,
     blyrics_aaaaaaaaaaa_metadata: found,
@@ -193,29 +212,36 @@ const seed = (items: Record<string, unknown>): void => {
 {
   const body = JSON.stringify({ version: 1, lyrics: [] });
   assert.equal(
-    summarizeLyricCache({
-      "blyrics_aaaaaaaaaaa_lrclib-synced": { type: "transient", value: body, expiry: Date.now() - 1 },
-    }).songs,
+    (
+      await summarizeLyricCache({
+        "blyrics_aaaaaaaaaaa_lrclib-synced": { type: "transient", value: body, expiry: Date.now() - 1 },
+      })
+    ).songs,
     0,
     "regression: expired entries waiting for the purge are not cached lyrics"
   );
   assert.equal(
-    summarizeLyricCache({
-      "blyrics_aaaaaaaaaaa_lrclib-synced": { type: "transient", value: body, expiry: Date.now() + 60_000 },
-    }).songs,
+    (
+      await summarizeLyricCache({
+        "blyrics_aaaaaaaaaaa_lrclib-synced": { type: "transient", value: body, expiry: Date.now() + 60_000 },
+      })
+    ).songs,
     1,
     "unexpired entries count"
   );
-  assert.deepEqual(summarizeLyricCache({}), { songs: 0, bySyncType: { syllable: 0, word: 0, line: 0, unsynced: 0 } });
+  assert.deepEqual(await summarizeLyricCache({}), {
+    songs: 0,
+    bySyncType: { syllable: 0, word: 0, line: 0, unsynced: 0 },
+  });
   const legacy = { type: "transient", value: "not json", expiry: 0 };
   assert.equal(
-    summarizeLyricCache({ "blyrics_aaaaaaaaaaa_lrclib-synced": legacy }).songs,
+    (await summarizeLyricCache({ "blyrics_aaaaaaaaaaa_lrclib-synced": legacy })).songs,
     1,
     "unreadable entries still count as lyrics"
   );
   const missingPlain = { type: "transient", value: JSON.stringify({ missing: true }), expiry: 0 };
   assert.equal(
-    summarizeLyricCache({ "blyrics_aaaaaaaaaaa_lrclib-synced": missingPlain }).songs,
+    (await summarizeLyricCache({ "blyrics_aaaaaaaaaaa_lrclib-synced": missingPlain })).songs,
     0,
     "uncompressed misses are misses too"
   );
@@ -231,7 +257,7 @@ const seed = (items: Record<string, unknown>): void => {
   const found = (syncType: string, format: string) =>
     unison({ found: true, data: { syncType, format, lyrics: "<tt></tt>" } });
   const lrc = { type: "transient", value: compressString(JSON.stringify({ version: 1, lyrics: [] })), expiry: 0 };
-  const summary = summarizeLyricCache({
+  const summary = await summarizeLyricCache({
     blyrics_aaaaaaaaaaa_unison: found("richsync", "ttml"),
     "blyrics_aaaaaaaaaaa_portato-richsynced": lrc,
     "blyrics_aaaaaaaaaaa_lrclib-synced": lrc,
@@ -284,6 +310,39 @@ const seed = (items: Record<string, unknown>): void => {
   assert.equal(empty.lyrics.songs, 0);
 }
 
+// A song can expire or be removed while the popup is counting the initial snapshot.
+{
+  const key = "blyrics_aaaaaaaaaaa_lrclib-synced";
+  seed({ [key]: entry });
+  const stats = new StorageStats();
+  const pending = getStorageBreakdown(stats);
+  delete local[key];
+  stats.update({ [key]: { oldValue: entry } });
+  await pending;
+  assert.equal((await getStorageBreakdown(stats)).lyrics.songs, 0, "a stale read cannot restore a removed song");
+}
+// An incremental refresh keeps provider priority, expiry and Unison format.
+{
+  const key = "blyrics_aaaaaaaaaaa_unison";
+  const other = "blyrics_aaaaaaaaaaa_yt-lyrics";
+  seed({ [other]: entry });
+  const stats = new StorageStats();
+  await getStorageBreakdown(stats);
+  const before = fullReads;
+  for (const expiry of [Date.now() + 10_000, Date.now() - 5, 0]) {
+    const lookup = { found: true, data: { syncType: "richsync", format: "ttml", lyrics: "<tt></tt>" } };
+    const newValue = { ...entry, expiry, value: compressString(JSON.stringify({ lookup })) };
+    local[key] = newValue;
+    stats.update({ [key]: { newValue } });
+    const info = await getStorageBreakdown(stats);
+    assert.equal(info.lyrics.songs, 1);
+    assert.equal(info.lyrics.bySyncType.syllable, expiry && expiry < Date.now() ? 0 : 1);
+  }
+  assert.equal(fullReads, before, "a changed provider does not reread the store");
+  await clearSongCache("aaaaaaaaaaa");
+  assert.deepEqual(local, {});
+}
+
 // -- Startup purge --------------------------
 {
   seed({
@@ -305,6 +364,15 @@ const seed = (items: Record<string, unknown>): void => {
     ],
     "drops cached lyrics from providers that no longer exist, keeps everything else"
   );
+}
+
+{
+  const key = "blyrics_aaaaaaaaaaa_yt-lyrics";
+  seed({ [key]: { ...entry, expiry: Date.now() - 1 } });
+  const cleanup = purgeExpiredKeys();
+  local[key] = entry;
+  await cleanup;
+  assert.equal(local[key], entry, "do not delete a song refreshed during the initial scan");
 }
 
 console.log("storage self-check passed");

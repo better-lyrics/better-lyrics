@@ -7,7 +7,13 @@ import {
 } from "@constants";
 import { getLocalStorage } from "@core/storage";
 import { LRCParser, parseLRC, parseQRC, PlainParser, QRCParser } from "@braccato/parsers";
-import { type LyricSourceKey, type LyricSourceResult, type ProviderParameters, saveLyricsToCache } from "./shared";
+import {
+  type LyricSourceKey,
+  type LyricSourceResult,
+  type ProviderParameters,
+  saveLyricsToCache,
+  waitForProvider,
+} from "./shared";
 import { fillTtml } from "@modules/lyrics/providers/ttmlSource";
 import {
   beginUnisonStream,
@@ -223,7 +229,7 @@ interface SpicyAttribution {
 }
 
 // Managed keys for this provider
-const MANAGED_KEYS = [
+export const MANAGED_KEYS = [
   "lrclib-synced",
   "lrclib-plain",
   "legato-synced",
@@ -274,51 +280,55 @@ function findIsrc(value: unknown, visited = new Set<unknown>(), depth = 0): stri
   return null;
 }
 
-// Active streams map: videoId -> Promise that resolves when stream ends/fails
-const activeStreams = new Map<string, Promise<void>>();
+// Prefetch and playback can ask for the same song with different source maps.
+interface Stream {
+  controller: AbortController;
+  params: ProviderParameters;
+  waiters: Map<LyricSourceKey, Set<() => void>>;
+  done: Promise<void>;
+}
 
-// Waiters map: videoId -> sourceKey -> resolve function
-const waiters = new Map<string, Map<string, () => void>>();
+const activeStreams = new Map<string, Stream>();
 
 export function awaitUnifiedStream(videoId: string): Promise<void> {
-  return activeStreams.get(videoId) ?? Promise.resolve();
+  return activeStreams.get(videoId)?.done ?? Promise.resolve();
 }
 
 export function resetUnifiedStream(videoId: string): void {
+  const stream = activeStreams.get(videoId);
+  if (!stream) return;
   activeStreams.delete(videoId);
-  waiters.delete(videoId);
+  stream.controller.abort();
+  for (const waiting of stream.waiters.values()) for (const resolve of waiting) resolve();
+  stream.waiters.clear();
+  endUnisonStream(videoId);
 }
 
-function resolveWaiter(params: ProviderParameters, sourceKey: LyricSourceKey) {
-  saveLyricsToCache(params, sourceKey).then(() => {
-    const videoWaiters = waiters.get(params.videoId);
-    if (videoWaiters) {
-      const resolve = videoWaiters.get(sourceKey);
-      if (resolve) {
-        resolve();
-        videoWaiters.delete(sourceKey);
-      }
-    }
-  });
-}
-
-function resolveAllWaiters(videoId: string) {
-  const videoWaiters = waiters.get(videoId);
-  if (videoWaiters) {
-    for (const resolve of videoWaiters.values()) {
-      resolve();
-    }
-    waiters.delete(videoId);
+function publish(params: ProviderParameters, ...keys: LyricSourceKey[]): void {
+  const stream = activeStreams.get(params.videoId);
+  if (stream?.params !== params || params.signal.aborted) return;
+  // Start the storage write before notifying consumers. The result is already available in memory.
+  void saveLyricsToCache(params, keys);
+  for (const key of keys) {
+    const waiting = stream.waiters.get(key);
+    if (!waiting) continue;
+    stream.waiters.delete(key);
+    for (const resolve of waiting) resolve();
   }
 }
 
-async function startStream(providerParameters: ProviderParameters, retryCount = 0): Promise<void> {
-  const { song, artist, duration, album, alwaysFetchMetadata, signal, audioTrackData, videoId } = providerParameters;
+function finishProviders(params: ProviderParameters): void {
+  for (const key of MANAGED_KEYS) params.sourceMap[key].filled = true;
+  publish(params, ...MANAGED_KEYS);
+}
 
-  let jwt = await getAuthenticationToken(retryCount > 0);
+async function startStream(providerParameters: ProviderParameters, signal: AbortSignal, retryCount = 0): Promise<void> {
+  const { song, artist, duration, album, alwaysFetchMetadata, audioTrackData, videoId } = providerParameters;
+
+  const jwt = await getAuthenticationToken(retryCount > 0);
+  if (signal.aborted) return;
   if (!jwt) {
     errorCore("Could not obtain authentication token. Aborting stream.");
-    resolveAllWaiters(videoId);
     return;
   }
 
@@ -342,7 +352,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
   }
   body.append("token", jwt);
 
-  let completedNormally = false;
+  if (signal.aborted) return;
   if (streamsUnison) beginUnisonStream(videoId);
   try {
     const response = await fetch(CUBEY_LYRICS_API_URL + "v2/lyrics", {
@@ -353,20 +363,18 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
 
     if (response.status === 403 && retryCount < 1) {
       warnCore("Request blocked (403), retrying with new token.");
-      await startStream(providerParameters, retryCount + 1);
+      if (!signal.aborted) await startStream(providerParameters, signal, retryCount + 1);
       return;
     }
 
     if (!response.ok) {
       errorCore(`Stream API request failed: ${response.status}`);
-      resolveAllWaiters(videoId);
       return;
     }
 
     const reader = response.body?.getReader();
     if (!reader) {
       errorCore("No response body reader available.");
-      resolveAllWaiters(videoId);
       return;
     }
 
@@ -375,6 +383,10 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
 
     while (true) {
       const { done, value } = await reader.read();
+      if (signal.aborted) {
+        await reader.cancel();
+        return;
+      }
 
       if (value) {
         buffer += decoder.decode(value, { stream: true });
@@ -384,6 +396,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
         buffer = messages.pop() || "";
 
         for (const message of messages) {
+          if (signal.aborted) return;
           await parseSSEMessage(message, providerParameters);
         }
       }
@@ -393,7 +406,7 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
         if (buffer.trim()) {
           await parseSSEMessage(buffer, providerParameters);
         }
-        completedNormally = true;
+        if (!signal.aborted) finishProviders(providerParameters);
         break;
       }
     }
@@ -403,17 +416,6 @@ async function startStream(providerParameters: ProviderParameters, retryCount = 
     } else {
       errorCore("Stream error:", err);
     }
-  } finally {
-    // Ensure all waiters are resolved (cleared) when stream ends
-    MANAGED_KEYS.forEach(key => {
-      if (completedNormally && !providerParameters.sourceMap[key].filled) {
-        providerParameters.sourceMap[key].filled = true;
-      }
-      resolveWaiter(providerParameters, key);
-    });
-    resolveAllWaiters(videoId);
-    activeStreams.delete(videoId);
-    if (streamsUnison) endUnisonStream(videoId);
   }
 }
 
@@ -450,10 +452,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
 
   // Every provider has reported; Unison events can still follow before the stream closes.
   if (event === "done") {
-    for (const key of MANAGED_KEYS) {
-      if (!sourceMap[key].filled) sourceMap[key].filled = true;
-      resolveWaiter(params, key);
-    }
+    finishProviders(params);
     return;
   }
 
@@ -463,7 +462,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
     if (data.artist && params.artist !== data.artist) params.artist = data.artist;
     if (data.duration && params.duration !== Number(data.duration)) params.duration = Number(data.duration);
 
-    sourceMap["metadata"].lyricSourceResult = {
+    sourceMap.metadata.lyricSourceResult = {
       lyrics: null,
       source: "Metadata",
       sourceHref: "",
@@ -473,8 +472,8 @@ async function processStreamData(event: string, data: any, params: ProviderParam
       duration: Number(data.duration),
       cacheAllowed: true,
     };
-    sourceMap["metadata" as LyricSourceKey].filled = true;
-    resolveWaiter(params, "metadata");
+    sourceMap.metadata.filled = true;
+    publish(params, "metadata");
     return;
   }
 
@@ -502,7 +501,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
           musicVideoSynced: false,
         };
         sourceMap["lrclib-synced"].filled = true;
-        resolveWaiter(params, "lrclib-synced");
+        publish(params, "lrclib-synced");
       }
 
       if (results.plain) {
@@ -515,7 +514,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
           cacheAllowed: false,
         };
         sourceMap["lrclib-plain"].filled = true;
-        resolveWaiter(params, "lrclib-plain");
+        publish(params, "lrclib-plain");
       }
     }
 
@@ -532,7 +531,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
           musicVideoSynced: false,
         };
         sourceMap["legato-synced"].filled = true;
-        resolveWaiter(params, "legato-synced");
+        publish(params, "legato-synced");
       }
     }
 
@@ -555,7 +554,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
           };
         }
         sourceMap["portato-richsynced"].filled = true;
-        resolveWaiter(params, "portato-richsynced");
+        publish(params, "portato-richsynced");
       }
     }
 
@@ -572,8 +571,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
         }
         fillTtml(ttml, params);
         // fillTtml marks filled and updates sourceMap directly
-        resolveWaiter(params, "bLyrics-synced");
-        resolveWaiter(params, "bLyrics-richsynced");
+        publish(params, "bLyrics-synced", "bLyrics-richsynced");
       }
     }
 
@@ -586,8 +584,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
           source: "BiniLyrics",
           sourceHref: "https://binimum.org/",
         });
-        resolveWaiter(params, "binimum-richsynced");
-        resolveWaiter(params, "binimum-synced");
+        publish(params, "binimum-richsynced", "binimum-synced");
       }
     }
 
@@ -610,48 +607,41 @@ async function processStreamData(event: string, data: any, params: ProviderParam
             : undefined,
         });
 
-        resolveWaiter(params, "spicy-richsynced");
-        resolveWaiter(params, "spicy-synced");
+        publish(params, "spicy-richsynced", "spicy-synced");
       }
     }
   }
 }
 
-/**
- * Unified provider entry point.
- * Ensures the stream is running and waits for the specific source to be filled.
- */
-export default async function unified(
-  providerParameters: ProviderParameters,
-  targetSource: LyricSourceKey
-): Promise<void> {
-  const { videoId } = providerParameters;
-
-  // If already filled, return immediately (should be handled by getLyrics, but good for safety)
-  if (providerParameters.sourceMap[targetSource].filled) {
-    return;
+export default async function unified(params: ProviderParameters, key: LyricSourceKey): Promise<void> {
+  const { videoId, sourceMap, signal } = params;
+  if (sourceMap[key].filled || signal.aborted) return;
+  let stream = activeStreams.get(videoId);
+  if (!stream) {
+    const controller = new AbortController();
+    signal.addEventListener("abort", () => resetUnifiedStream(videoId), { once: true, signal: controller.signal });
+    const done = startStream(params, controller.signal)
+      .catch(error => errorCore("Stream error:", error))
+      .finally(() => {
+        // A refresh may have already replaced this stream, even with the same parameters.
+        if (activeStreams.get(videoId)?.controller === controller) resetUnifiedStream(videoId);
+      });
+    stream = { params, controller, waiters: new Map(), done };
+    activeStreams.set(videoId, stream);
   }
 
-  // Ensure stream is running
-  if (!activeStreams.has(videoId)) {
-    const streamPromise = startStream(providerParameters);
-    activeStreams.set(videoId, streamPromise);
-    // Note: We don't await the stream promise itself, as it resolves when the stream *ends*
+  const source = stream.params.sourceMap[key];
+  if (!source.filled) {
+    const waiting = stream.waiters.get(key) ?? new Set();
+    stream.waiters.set(key, waiting);
+    await waitForProvider(waiting, signal === stream.params.signal ? undefined : signal);
   }
-
-  // Register waiter
-  return new Promise<void>(resolve => {
-    // Double check if it got filled while we were setting up
-    if (providerParameters.sourceMap[targetSource].filled) {
-      resolve();
-      return;
-    }
-
-    let videoWaiters = waiters.get(videoId);
-    if (!videoWaiters) {
-      videoWaiters = new Map();
-      waiters.set(videoId, videoWaiters);
-    }
-    videoWaiters.set(targetSource, resolve);
-  });
+  if (signal.aborted || source === sourceMap[key]) return;
+  // Prefetch may be cancelled as this song starts. Continue on the player's own signal.
+  if (!source.filled && stream.params.signal.aborted) return unified(params, key);
+  if (source.filled) {
+    sourceMap[key].filled = true;
+    sourceMap[key].resultCached = source.resultCached;
+    sourceMap[key].lyricSourceResult = source.lyricSourceResult;
+  }
 }

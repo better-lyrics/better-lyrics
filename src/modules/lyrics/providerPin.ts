@@ -74,13 +74,21 @@ export async function loadProviderPin(videoId: string): Promise<ProviderPin | nu
   return saved && typeof saved.key === "string" && isLyricSourceKey(saved.key) ? (saved as ProviderPin) : null;
 }
 
+// A quota purge can outlast the next pick or unpin. Only retry the latest choice for this song.
+const pendingPins = new Map<string, ProviderPin>();
+
 export async function saveProviderPin(videoId: string, pin: ProviderPin | null): Promise<void> {
+  const key = pinKey(videoId);
   if (pin) {
-    await setPersistentStorage(pinKey(videoId), pin);
+    pendingPins.set(key, pin);
+    const current = () => pendingPins.get(key) === pin;
+    await setPersistentStorage(key, pin, current);
+    if (current()) pendingPins.delete(key);
     return;
   }
+  pendingPins.delete(key);
   try {
-    await chrome.storage.local.remove(pinKey(videoId));
+    await chrome.storage.local.remove(key);
   } catch (error) {
     logError(error);
   }

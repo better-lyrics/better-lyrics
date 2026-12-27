@@ -1,6 +1,6 @@
 import { UNISON_API_BASE_URL } from "@constants";
 import { getIdentity, isKeyRegistered, markKeyRegistered, signPayload } from "@/core/keyIdentity";
-import { fetchWithTimeout } from "@/options/store/themeStoreService";
+import { fetchWithTimeout } from "@utils";
 import { IS_DEV, devFixtures } from "@modules/unison/devFixtures";
 import { UnisonErrorCode } from "./errorCodes";
 import { DEFAULT_FEED_FILTERS } from "./types";
@@ -21,7 +21,6 @@ import type {
   UnisonRequestSuccess,
   UnisonSearchEntry,
   UnisonSubmission,
-  UnisonSupporter,
   VoteValue,
 } from "./types";
 import { warnUnison } from "@core/logger";
@@ -207,21 +206,6 @@ export async function getMySubmissions(
     const error = err instanceof Error ? err.message : "Network error";
     warnUnison("My submissions failed:", error);
     return { success: false, data: { entries: [] }, error };
-  }
-}
-
-export async function getSupporters(): Promise<UnisonSupporter[]> {
-  try {
-    const response = await fetchWithTimeout(`${UNISON_API_BASE_URL}/supporters`);
-    if (!response.ok) {
-      warnUnison("Supporters failed:", response.status);
-      return [];
-    }
-    const json: UnisonApiResponse<{ supporters?: UnisonSupporter[] }> = await response.json();
-    return json.success && Array.isArray(json.data?.supporters) ? json.data.supporters : [];
-  } catch (err) {
-    warnUnison("Supporters failed:", err);
-    return [];
   }
 }
 
