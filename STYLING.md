@@ -655,7 +655,7 @@ Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the
 
 Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default when WebGPU is available. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
 
-Open **Display → Background → Background settings** to adjust the defaults. A setting in a theme takes priority and locks that control until you switch themes or remove the declaration. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values.
+Open **Display → Background → Background settings** to adjust the defaults. A setting in a theme takes priority and locks that control until you switch themes or remove the declaration. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import settings JSON** to bring over a Shaders settings file. Only supported, unlocked options in the file change. Your active theme stays in place.
 
 ```css
 @lyrics {

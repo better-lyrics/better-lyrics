@@ -5150,6 +5150,10 @@
     "message": "Auto",
     "description": "Animated player background settings. auto"
   },
+  "background_import": {
+    "message": "Import settings JSON",
+    "description": "Import a settings file exported by Better Lyrics Shaders"
+  },
   "background_resetAll": {
     "message": "Reset all",
     "description": "Animated player background settings. resetAll"

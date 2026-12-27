@@ -56,6 +56,21 @@ function importJson(apply: (data: unknown) => Promise<void>) {
   input.click();
 }
 
+function readShaderSettings(data: unknown) {
+  if (!data || typeof data !== "object") throw Error("Invalid Shaders settings");
+  // Shaders 2.0 exports use settings. Older files may be wrapped or flat.
+  const raw = "settings" in data ? data.settings : "gradientSettings" in data ? data.gradientSettings : data;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw Error("Invalid Shaders settings");
+  const source = raw as Record<string, unknown>;
+  const settings = readBackgroundValues(source);
+  const flags: Record<string, boolean> = {};
+  if (typeof source.enabled === "boolean") flags.isGpuBackgroundEnabled = source.enabled;
+  if (typeof source.enableAnimatedArt === "boolean") flags.isAnimatedAlbumArtEnabled = source.enableAnimatedArt;
+  if (typeof source.hdr === "boolean") flags.isGpuBackgroundHdrEnabled = source.hdr;
+  if (!Object.keys(settings).length && !Object.keys(flags).length) throw Error("No supported Shaders settings");
+  return { settings, flags };
+}
+
 function cachePanel(panel: HTMLElement) {
   const stats = note("cache");
   const actions = document.createElement("div");
@@ -283,6 +298,17 @@ function createSettingsDialog() {
     }
     if (changes.customCSS || changes.cssStorageType || changes.customCSS_chunk_0 || changes.themeName) void load();
   });
+  document.getElementById("background-import")!.onclick = () => {
+    flush();
+    importJson(async data => {
+      const { settings, flags } = readShaderSettings(data);
+      const next = { ...values };
+      for (const [name, value] of Object.entries(settings)) {
+        if (!(name in locks)) next[name] = value;
+      }
+      await save(next, flags);
+    });
+  };
   document.getElementById("background-reset")!.onclick = async () => {
     if (!(await confirmAction("resetAll"))) return;
     window.clearTimeout(pending);

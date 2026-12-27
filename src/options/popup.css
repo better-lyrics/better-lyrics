@@ -1287,6 +1287,8 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
         scrollbar-gutter: stable;
     }
 
+    #background-import { margin-inline-end: auto; }
+
     .background-note {
         margin: var(--row-pad);
         color: var(--text-muted);
