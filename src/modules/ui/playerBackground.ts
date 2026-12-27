@@ -15,6 +15,8 @@ import { playbackTheme, type PlaybackTheme } from "@core/lyricsTheme/program";
 import { isPlayerPageClosed } from "@modules/ui/lyricsHostState";
 import { getThemeArtwork } from "@modules/ui/mediaColors";
 
+declare const __BL_WEBGL_BACKGROUND__: boolean;
+
 type Background = {
   setSource(source: HTMLVideoElement | HTMLImageElement | null, playback?: HTMLVideoElement | null): void;
   destroy(): void;
@@ -34,6 +36,10 @@ type Module = {
       onError(error: unknown): void;
     }
   ): Promise<Background>;
+};
+
+type WebGLModule = {
+  createWebGLBackground(canvas: HTMLCanvasElement, options: Parameters<Module["createBackground"]>[2]): Background;
 };
 
 let onTheme: ((theme: PlaybackTheme) => void) | undefined;
@@ -67,7 +73,8 @@ function browseHost() {
 const preferences = ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled", "backgroundSettings"];
 export function watchPlayerBackground(rendererReady: Promise<void>) {
   const acquire = (load as typeof load & { acquireBackground?: Acquire }).acquireBackground;
-  if (!acquire || !navigator.gpu) return () => {};
+  let webgl = !acquire || !navigator.gpu;
+  if (webgl && !__BL_WEBGL_BACKGROUND__) return () => {};
   let version = 0;
   let timer: number | undefined;
   let canvas: HTMLCanvasElement | undefined;
@@ -81,6 +88,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   let pending = false;
   let hdr = false;
   let enabled = false;
+  let wantsPalette = false;
   let palette = false;
   let drawing = false;
   let overrides: BackgroundValues = {};
@@ -137,7 +145,12 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   function fail(error: unknown) {
     logCore("GPU background unavailable", error);
     release();
-    if (++retries > 1) stop();
+    if (!webgl && __BL_WEBGL_BACKGROUND__) {
+      // A canvas that has acquired a WebGPU context cannot switch to WebGL2.
+      // Recreate it and leave live video colors to the shared WebGPU device.
+      webgl = true;
+      void configure();
+    } else if (++retries > 1) stop();
   }
   function animatedCover() {
     if (overrides.videoEnabled === false || document.hidden) return;
@@ -250,7 +263,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       }
       return;
     }
-    if (!isLoaded() || !acquire || (!getThemeArtwork() && !isVideoModeShown(document) && !animatedCover())) return;
+    if ((!webgl && !isLoaded()) || (!getThemeArtwork() && !isVideoModeShown(document) && !animatedCover())) return;
     const token = version;
     pending = true;
     const element = owner.createElement("canvas");
@@ -264,12 +277,14 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       ? "position:fixed;pointer-events:none;z-index:-1;inset:0;width:100vw;height:100vh"
       : "position:absolute;pointer-events:none;z-index:-1;top:calc(-1 * var(--ytmusic-nav-bar-height,64px));left:-240px;width:calc(100% + 240px);height:calc(100% + var(--ytmusic-nav-bar-height,64px) + var(--ytmusic-player-bar-height,72px))";
     try {
-      const module: Module = await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background.js"));
+      const module: WebGLModule | Module = webgl
+        ? await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background-gl.js"))
+        : await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background.js"));
       if (token !== version) return;
       const onError = (error: unknown) => {
         if (token === version) fail(error);
       };
-      const result = await module.createBackground(acquire, element, {
+      const options = {
         hdr,
         render,
         batch: render,
@@ -277,13 +292,17 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         overrides,
         beat: overrides.audioResponsive ? beat.sample : undefined,
         onError,
-      });
+      };
+      const result =
+        "createWebGLBackground" in module
+          ? module.createWebGLBackground(element, options)
+          : await module.createBackground(acquire!, element, options);
       if (token !== version) {
         result.destroy();
         return;
       }
       backdrop = result;
-      if (separatePalette) {
+      if (separatePalette && "createBackground" in module && acquire) {
         const colors = await module.createBackground(acquire, element, {
           hdr: false,
           render: false,
@@ -316,6 +335,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       if (token !== version) return;
       overrides = { ...readBackgroundValues(prefs.backgroundSettings), ...themeValues };
       enabled = prefs.isGpuBackgroundEnabled !== false;
+      palette = wantsPalette && !webgl;
       if (!enabled && !palette) return;
       await rendererReady;
       if (disposed || token !== version) return;
@@ -339,7 +359,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     const key = JSON.stringify([video, next]);
     if (key !== previousTheme) {
       previousTheme = key;
-      palette = video;
+      wantsPalette = video;
       themeValues = next;
       void configure();
     }

@@ -1,3 +1,4 @@
+declare const __BL_WEBGL_BACKGROUND__: boolean;
 declare const __BL_GPU_BACKGROUND__: boolean;
 // Function to save user options
 
@@ -473,11 +474,14 @@ const setOptionsInForm = (items: Options): void => {
   syncVideoQualityControls(document);
   (document.getElementById("logs") as HTMLInputElement).checked = items.isLogsEnabled;
   (document.getElementById("albumArt") as HTMLInputElement).checked = items.isAlbumArtEnabled;
-  if (!__BL_GPU_BACKGROUND__ || !navigator.gpu) {
-    for (const id of ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled"]) {
-      const row = document.getElementById(id)?.closest<HTMLElement>(".ui-row");
-      if (row) row.style.display = "none";
-    }
+  const webgpu = __BL_GPU_BACKGROUND__ && !!navigator.gpu;
+  const webgl = __BL_WEBGL_BACKGROUND__ && "WebGL2RenderingContext" in window;
+  for (const [id, available] of Object.entries({
+    isGpuBackgroundEnabled: webgpu || webgl,
+    isGpuBackgroundHdrEnabled: webgpu,
+  })) {
+    const row = document.getElementById(id)?.closest<HTMLElement>(".ui-row");
+    if (row) row.style.display = available ? "" : "none";
   }
   (document.getElementById("isAnimatedAlbumArtEnabled") as HTMLInputElement).checked = items.isAnimatedAlbumArtEnabled;
   (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked = items.isGpuBackgroundEnabled;

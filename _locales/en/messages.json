@@ -259,7 +259,7 @@
     "description": "Privacy disclosure for the optional animated album art lookup."
   },
   "options_display_gpuBackground": {
-    "message": "Animated player background (experimental WebGPU)",
+    "message": "Animated player background",
     "description": "Enable the built-in animated player background."
   },
   "options_display_gpuBackgroundHdr": {

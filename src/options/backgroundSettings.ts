@@ -188,6 +188,7 @@ function createSettingsDialog() {
     const panel = section(group);
     panel.append(note(group + "Hint"));
     for (const [name, control] of Object.entries(controls)) {
+      if (!navigator.gpu && (name === "highlightGain" || name === "videoHdrDitheringScale")) continue;
       const row = document.createElement("div");
       row.className = "ui-row background-control";
       const caption = document.createElement("label");

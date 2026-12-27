@@ -139,6 +139,7 @@ const defaultThemePath = join(projectRoot, "public/css/themes/Default.rics");
 const emitRendererStyles = {
   apply: compiler => {
     new compiler.webpack.DefinePlugin({
+      __BL_WEBGL_BACKGROUND__: JSON.stringify(rendererAssets.some(([name]) => name === "wasm/background-gl.js")),
       __BL_GPU_BACKGROUND__: JSON.stringify(rendererAssets.some(([name]) => name === "wasm/background.js")),
     }).apply(compiler);
     compiler.hooks.thisCompilation.tap("EmitRendererStyles", compilation => {
