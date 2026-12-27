@@ -1,4 +1,6 @@
-import { resolveTokens, sourceSettings, type Rule } from "@core/lyricsTheme/program";
+import { logError } from "@core/logger";
+import { truncateSource } from "@utils";
+import { resolveTokens, sourceSettings, type Rule, type PlaybackTheme } from "@core/lyricsTheme/program";
 import { compileWithDetails, defaultConfig, ErrorCode, type CompileError, type CompileWarning } from "rics";
 import { default as init, compile_lyrics, complete_lyrics, describe_lyrics } from "@braccato/theme-compiler/web";
 
@@ -56,6 +58,16 @@ interface Result {
   css: string;
   errors: (CompileError & { report?: Report })[];
   warnings: CompileWarning[];
+}
+
+let previousEditorTheme: { source: string; result: Result } | undefined;
+
+export async function compileEditorTheme(source: string) {
+  if (previousEditorTheme?.source === source) return previousEditorTheme.result;
+  await prepareTheme(source);
+  const result = compileTheme(source);
+  previousEditorTheme = { source, result };
+  return result;
 }
 
 export function compileTheme(source: string): Result {
@@ -147,4 +159,35 @@ export function compileTheme(source: string): Result {
 function location(source: string, offset: number) {
   const lines = source.slice(0, offset).split("\n");
   return { offset, line: lines.length, column: lines[lines.length - 1].length };
+}
+
+const HARD_TIMEOUT = 5000;
+
+export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackTheme | null> {
+  try {
+    await prepareTheme(sourceCode);
+    const startTime = performance.now();
+    const result = compileTheme(sourceCode);
+    const elapsed = performance.now() - startTime;
+
+    if (elapsed > HARD_TIMEOUT) {
+      logError(`rics compilation timeout: took ${elapsed.toFixed(0)}ms\nSource:\n${truncateSource(sourceCode)}`);
+      return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
+    }
+
+    if (result.errors.length > 0) {
+      logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
+      return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
+    }
+    const source = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "");
+    return {
+      css: result.css,
+      rules: result.rules ?? [],
+      usesAlbum: /--blyrics-album-|\balbum[.-](?:primary|secondary|dominant)\b/.test(source),
+    };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    logError(`rics compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
+    return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
+  }
 }

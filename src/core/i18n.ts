@@ -22,10 +22,9 @@ function getNativeName(code: string): string {
   }
 }
 
-export const SUPPORTED_LOCALES = LOCALE_CODES.map(code => ({
-  code,
-  nativeName: getNativeName(code),
-}));
+export function localeOptions() {
+  return LOCALE_CODES.map(value => ({ value, label: getNativeName(value) }));
+}
 
 const RETIRED_LOCALES: Record<string, string> = { pt: "pt_BR" };
 
@@ -47,33 +46,28 @@ export function uiLocale(): string {
   return overrideLocale?.replace("_", "-") ?? navigator.language;
 }
 
-export async function loadLocaleOverride(): Promise<void> {
+// A slow catalog must not overwrite a newer language choice.
+let latestLocaleRead = 0;
+
+export async function loadLocaleOverride(settings?: Promise<{ uiLanguage: string }>): Promise<boolean> {
+  const read = ++latestLocaleRead;
+  let locale: string | null = null;
+  let messages: Record<string, MessageEntry> | null = null;
   try {
-    const items = await chrome.storage.sync.get({ uiLanguage: "auto" });
-    const locale = resolveUiLanguage(items.uiLanguage as string);
-
-    if (!locale || locale === "auto") {
-      overrideMessages = null;
-      overrideLocale = null;
-      return;
+    const items = await (settings ?? chrome.storage.sync.get<{ uiLanguage: string }>({ uiLanguage: "auto" }));
+    locale = resolveUiLanguage(items.uiLanguage);
+    if (locale && locale !== "auto" && read === latestLocaleRead) {
+      const response = await fetch(chrome.runtime.getURL(`_locales/${locale}/messages.json`));
+      if (response.ok) messages = await response.json();
+      else warnCore(`Failed to load locale "${locale}": ${response.status}`);
     }
-
-    const url = chrome.runtime.getURL(`_locales/${locale}/messages.json`);
-    const response = await fetch(url);
-    if (!response.ok) {
-      warnCore(`Failed to load locale "${locale}": ${response.status}`);
-      overrideMessages = null;
-      overrideLocale = null;
-      return;
-    }
-
-    overrideMessages = await response.json();
-    overrideLocale = locale;
   } catch (e) {
-    warnCore(`Failed to load locale override:`, e);
-    overrideMessages = null;
-    overrideLocale = null;
+    warnCore("Failed to load locale override", e);
   }
+  if (read !== latestLocaleRead) return false;
+  overrideMessages = messages;
+  overrideLocale = messages ? locale : null;
+  return true;
 }
 
 function resolveMessage(entry: MessageEntry, substitutions?: string | string[]): string {
@@ -103,11 +97,16 @@ export function t(key: string, substitutions?: string | string[]): string {
   return message || key;
 }
 
+let languageNames: { locale: string; names: Intl.DisplayNames } | undefined;
+
 export function getLanguageDisplayName(langCode: string): string {
   try {
     const displayCode = DISPLAY_CODE_MAP[langCode] ?? langCode;
-    const displayNames = new Intl.DisplayNames([uiLocale()], { type: "language", fallback: "none" });
-    return displayNames.of(displayCode) ?? langCode;
+    const locale = uiLocale();
+    if (languageNames?.locale !== locale) {
+      languageNames = { locale, names: new Intl.DisplayNames([locale], { type: "language", fallback: "none" }) };
+    }
+    return languageNames.names.of(displayCode) ?? langCode;
   } catch (e) {
     warnCore(`Failed to get display name for "${langCode}":`, e);
     return langCode;
@@ -116,13 +115,15 @@ export function getLanguageDisplayName(langCode: string): string {
 
 // Consumers that cache resolved strings rather than calling t() at render time have to
 // republish here, once the override has actually swapped, not from their own storage listener.
-export function subscribeToLocaleChanges(onLocaleApplied?: () => void): void {
-  chrome.storage.onChanged.addListener(async (changes, area) => {
+export function subscribeToLocaleChanges(signal: AbortSignal, onLocaleApplied: () => void): void {
+  const changed = async (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
     if (area !== "sync" || !changes.uiLanguage) return;
-    await loadLocaleOverride();
+    if (!(await loadLocaleOverride()) || signal.aborted) return;
     injectI18nCssVars();
-    onLocaleApplied?.();
-  });
+    onLocaleApplied();
+  };
+  chrome.storage.onChanged.addListener(changed);
+  signal.addEventListener("abort", () => chrome.storage.onChanged.removeListener(changed), { once: true });
 }
 
 export function injectI18nCssVars(): void {

@@ -449,6 +449,7 @@ export function initializeLyrics(): void {
 
     syncPlayback();
   });
+  document.dispatchEvent(new Event("blyrics-request-player-time"));
 }
 
 /**

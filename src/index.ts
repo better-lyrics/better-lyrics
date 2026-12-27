@@ -1,31 +1,17 @@
 import { INITIALIZE_LOG } from "@constants";
-import { AppState } from "@core/appState";
 import { guardContentScriptGpu } from "@core/browser";
-import { injectI18nCssVars, loadLocaleOverride, subscribeToLocaleChanges } from "@core/i18n";
-import { purgeExpiredKeys, saveCacheInfo } from "@core/storage";
+import { injectI18nCssVars, subscribeToLocaleChanges } from "@core/i18n";
 import { prewarmAuthenticationToken } from "@modules/lyrics/providers/unified";
+import { initializeOffsets } from "@modules/ui/lyricsDock/offset";
 import { initProviders } from "@modules/lyrics/providers/shared";
 import { disposeKaraoke, syncKaraoke } from "@modules/karaoke/karaokeView";
-import { loadKaraokeSettings } from "@modules/karaoke/settings";
 import { setupRequestSniffer } from "@modules/lyrics/requestSniffer/requestSniffer";
-import {
-  handleSettings,
-  hideCursorOnIdle,
-  hideDockOnIdleInFullscreen,
-  listenForPopupMessages,
-  loadDockSettings,
-  loadEndTimeModeSetting,
-  loadLyricOffsetSettings,
-  loadPassiveScrollSetting,
-  loadTranslationSettings,
-  onAlbumArtEnabled,
-} from "@modules/settings/settings";
+import { applyPlaybackSettings, listenForPopupMessages, loadInitialPlaybackSettings } from "@modules/settings/settings";
 import {
   cleanup as cleanupLyrics,
   injectHeadTags,
   hideDockWhenLyricsUnavailable,
   observeLyricsPageType,
-  reloadAlbumArt,
   setupAdObserver,
   setupFullscreenPlayerBarReveal,
   unmountDock,
@@ -53,8 +39,7 @@ import { disposeThemeTransitions } from "@modules/ui/themeTransitions";
 import { watchAnimatedArtwork } from "@modules/ui/animatedArtwork";
 import { watchPlayerBackground } from "@modules/ui/playerBackground";
 import { loadLyricsRenderer } from "@modules/ui/rendererWasm";
-import { applyLoggingSetting } from "@modules/settings/settings";
-import { logCore, logError } from "@core/logger";
+import { logCore } from "@core/logger";
 import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityBridge";
 
 /**
@@ -62,57 +47,34 @@ import { startVideoQualitySettingsBridge } from "@modules/settings/videoQualityB
  * This method orchestrates the setup of logging, DOM injection, observers, settings,
  * storage, and lyric providers.
  */
-async function modify(isDisposed: () => boolean, rendererReady: Promise<void>): Promise<void> {
-  applyLoggingSetting();
-  await Promise.all([injectHeadTags(), rendererReady]);
-  if (isDisposed()) return;
+async function modify(signal: AbortSignal, rendererReady: Promise<void>): Promise<void> {
+  const settings = await loadInitialPlaybackSettings(signal, Promise.all([injectHeadTags(), rendererReady]));
+  if (signal.aborted) return;
   document.documentElement.toggleAttribute("data-lyrics-ytmusic", true);
   observeThemeSong();
-  await loadLocaleOverride();
-  if (isDisposed()) return;
   injectI18nCssVars();
-  subscribeToLocaleChanges(publishPictureInPictureResources);
+  subscribeToLocaleChanges(signal, publishPictureInPictureResources);
   publishPictureInPictureResources();
   setupAdObserver();
   enableLyricsTab();
   observeLyricsPageType();
   hideDockWhenLyricsUnavailable();
   setupHomepageFullscreenHandler();
-  hideCursorOnIdle();
-  handleSettings();
   setupWakeLockForFullscreen();
-  loadTranslationSettings();
-  loadEndTimeModeSetting();
-  loadLyricOffsetSettings();
-  loadPassiveScrollSetting();
-  loadKaraokeSettings(syncKaraoke);
+  applyPlaybackSettings(settings);
+  initProviders(settings.preferredProviderList);
   onFullscreenChange(syncKaraoke, syncKaraoke);
-  loadDockSettings(hideDockOnIdleInFullscreen);
   subscribeToCustomStyles();
-  await purgeExpiredKeys();
-  await saveCacheInfo().catch(error => logError("Failed to save cache info:", error));
   listenForPopupMessages();
   lyricReloader();
   initializeLyrics();
   disableInertWhenFullscreen();
   setupAltHoverHandler();
-  initProviders();
   prewarmAuthenticationToken();
   setUpVideoModeListener();
   logCore(
     INITIALIZE_LOG,
     "background: rgba(10,11,12,1) ; color: rgba(214, 250, 214,1) ; padding: 0.5rem 0.75rem; border-radius: 0.5rem; font-size: 1rem; "
-  );
-
-  onAlbumArtEnabled(
-    () => {
-      AppState.shouldInjectAlbumArt = true;
-      reloadAlbumArt();
-    },
-    () => {
-      AppState.shouldInjectAlbumArt = false;
-      reloadAlbumArt();
-    }
   );
 }
 
@@ -127,12 +89,13 @@ function init(): () => void {
   const stopBackground = watchPlayerBackground(rendererReady);
   const stopAlbumFallback = watchAlbumFallback();
   const cleanupVideoQualitySettings = startVideoQualitySettingsBridge();
-  let disposed = false;
+  const controller = new AbortController();
+  initializeOffsets(controller.signal);
   let modifyStarted = false;
   const runModify = (): void => {
-    if (modifyStarted || disposed) return;
+    if (modifyStarted || controller.signal.aborted) return;
     modifyStarted = true;
-    void modify(() => disposed, rendererReady);
+    void modify(controller.signal, rendererReady);
   };
 
   initializePictureInPictureAutoRestore();
@@ -146,7 +109,7 @@ function init(): () => void {
   const cleanupRequestSniffer = setupRequestSniffer();
   const cleanupPlayerBarReveal = setupFullscreenPlayerBarReveal();
   return () => {
-    disposed = true;
+    controller.abort();
     cleanupVideoQualitySettings();
     document.removeEventListener("DOMContentLoaded", runModify);
     cleanupRequestSniffer();
