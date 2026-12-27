@@ -33,6 +33,7 @@ import {
   createStatusChip,
   messageText,
 } from "@/options/unison/revisions/revisionUi";
+import { element } from "@/ui/element";
 
 // -- Types --------------------------
 
@@ -81,8 +82,7 @@ export function renderRevisionsPage(
   isOwner: boolean,
   openRevNo: number | null
 ): void {
-  const list = document.createElement("div");
-  list.className = "unison-rev-table";
+  const list = element("div", "unison-rev-table");
   const notice = document.createElement("div");
   root.replaceChildren(createPageHead(entry, host, isOwner), list, notice);
   void loadList(entry, host, isOwner, list, notice, { openRevNo, reverted: null });
@@ -93,19 +93,13 @@ function createPageHead(entry: UnisonLyricsEntry, host: RevisionHost, isOwner: b
 
   const back = createBackButton(t("unison_back"), () => host.leave({ id }));
 
-  const title = document.createElement("h2");
-  title.className = "unison-section-title";
-  title.textContent = t("unison_rev_revisions");
-
-  const song = document.createElement("p");
-  song.className = "unison-submit-desc";
-  song.textContent = `${entry.song} · ${entry.artist}`;
+  const title = element("h2", "unison-section-title", t("unison_rev_revisions"));
+  const song = element("p", "unison-submit-desc", `${entry.song} · ${entry.artist}`);
 
   const intro = document.createElement("div");
   intro.append(back, title, song);
 
-  const head = document.createElement("div");
-  head.className = "unison-rev-history-head";
+  const head = element("div", "unison-rev-history-head");
   head.appendChild(intro);
 
   if (isOwner) {
@@ -117,8 +111,7 @@ function createPageHead(entry: UnisonLyricsEntry, host: RevisionHost, isOwner: b
 }
 
 function createTableHead(): HTMLElement {
-  const row = document.createElement("div");
-  row.className = "unison-rev-table__row ui-section-label unison-rev-table__head";
+  const row = element("div", "unison-rev-table__row ui-section-label unison-rev-table__head");
   for (const key of COLUMN_KEYS) {
     const cell = document.createElement("span");
     cell.textContent = t(key);
@@ -177,49 +170,33 @@ async function loadList(
 function createRevisionItem(rev: RevisionSummary, ctx: ListContext, open: boolean): HTMLElement {
   const panelId = `unison-rev-panel-${rev.id}`;
 
-  const num = document.createElement("span");
-  num.className = "unison-rev-num";
-  num.textContent = String(rev.revNo);
+  const num = element("span", "unison-rev-num", String(rev.revNo));
 
-  const chips = document.createElement("span");
-  chips.className = "unison-rev-chips";
+  const chips = element("span", "unison-rev-chips");
   chips.appendChild(createStatusChip(rev.status));
   if (rev.isAnchor && ctx.revisions.length > 1) chips.appendChild(createAnchorChip());
 
   const driftMessage = revisionDrift(rev);
-  const drift = document.createElement("span");
-  drift.className = "unison-rev-table__cell-muted";
-  drift.textContent = driftMessage ? messageText(driftMessage) : "";
-
-  const reason = document.createElement("span");
-  reason.className = "unison-rev-table__cell-sub";
-  reason.textContent = messageText(revisionReason(rev));
-
-  const when = document.createElement("span");
-  when.className = "unison-rev-table__cell-muted";
-  when.textContent = formatTimeAgo(rev.createdAt * 1000);
+  const drift = element("span", "unison-rev-table__cell-muted", driftMessage ? messageText(driftMessage) : "");
+  const reason = element("span", "unison-rev-table__cell-sub", messageText(revisionReason(rev)));
+  const when = element("span", "unison-rev-table__cell-muted", formatTimeAgo(rev.createdAt * 1000));
 
   const chevron = svgIcon("chevron");
   chevron.classList.add("ui-row__chevron");
 
-  const row = document.createElement("button");
+  const row = element("button", "unison-rev-table__row");
   row.type = "button";
-  row.className = "unison-rev-table__row";
   row.setAttribute("aria-controls", panelId);
   row.append(num, chips, drift, reason, when, chevron);
 
-  const detail = document.createElement("div");
-  detail.className = "unison-rev-table__detail";
-  const inner = document.createElement("div");
-  inner.className = "unison-rev-table__panel-inner";
+  const detail = element("div", "unison-rev-table__detail");
+  const inner = element("div", "unison-rev-table__panel-inner");
   inner.appendChild(detail);
-  const panel = document.createElement("div");
-  panel.className = "unison-rev-table__panel";
+  const panel = element("div", "unison-rev-table__panel");
   panel.id = panelId;
   panel.appendChild(inner);
 
-  const item = document.createElement("div");
-  item.className = "unison-rev-table__item";
+  const item = element("div", "unison-rev-table__item");
   item.append(row, panel);
 
   let filled = false;
@@ -355,21 +332,13 @@ function renderConfirm(
 }
 
 function createDetailHead(sub: string | null, actions: HTMLElement[]): HTMLElement {
-  const heading = document.createElement("div");
-  heading.className = "unison-rev-diff-heading";
-  if (sub) {
-    const subEl = document.createElement("p");
-    subEl.className = "unison-rev-diff-sub";
-    subEl.textContent = sub;
-    heading.appendChild(subEl);
-  }
+  const heading = element("div", "unison-rev-diff-heading");
+  if (sub) heading.appendChild(element("p", "unison-rev-diff-sub", sub));
 
-  const actionBox = document.createElement("div");
-  actionBox.className = "unison-rev-diff-actions";
+  const actionBox = element("div", "unison-rev-diff-actions");
   actionBox.append(...actions);
 
-  const head = document.createElement("div");
-  head.className = "unison-rev-diff-head";
+  const head = element("div", "unison-rev-diff-head");
   head.append(heading, actionBox);
   return head;
 }

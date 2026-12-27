@@ -35,6 +35,7 @@
         "theme:test": "npm run --silent theme:build && tsx tooling/check-theme.ts",
         "preselfcheck": "npm run --silent theme:build",
         "selfcheck": "tsx tooling/run-selfchecks.ts",
+        "check:provider-streams": "npm run --silent theme:build && npm run --silent generate:locales && tsx tooling/check-provider-streams.ts",
         "check:i18n-brand": "tsx tooling/check-i18n-brand.ts",
         "knip": "npm run --silent theme:build && knip --cache",
         "knip:fix": "npm run --silent theme:build && knip --fix",

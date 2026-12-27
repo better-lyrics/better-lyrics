@@ -5,22 +5,17 @@ import { createDropdown, type Dropdown, type DropdownOption } from "@/ui/dropdow
 import { parseSvgMarkup } from "@/options/unison/icons";
 import {
   ORIGINAL_VIEW,
-  type PreviewLine,
   parseLyrics,
   previewDisplayLines,
   ROMANIZATION_VIEW,
   translationLanguages,
 } from "@/options/unison/lyricsPreviewLines";
 
-// -- Format --------------------------
-
-// -- Preview --------------------------
-
 const PREVIEW_LINE_LIMIT = 100;
 
 interface PreviewState {
   text: string;
-  showEmpty: boolean;
+  lyrics: Lyric[];
   view: string;
   select?: Dropdown;
 }
@@ -55,55 +50,59 @@ function renderPreviewEmpty(container: HTMLElement): void {
   container.appendChild(empty);
 }
 
-function renderLine(container: HTMLElement, line: PreviewLine): void {
-  const div = document.createElement("div");
-  div.className = `unison-preview-line${line.isBackground ? " unison-preview-line--bg" : ""}`;
-  div.textContent = line.text;
-  container.appendChild(div);
+function renderLines(container: HTMLElement, { text, lyrics }: PreviewState, view: string): void {
+  const lines = previewDisplayLines(text, lyrics, view);
+  const rows = container.children;
+  let index = 0;
+  function showLine(content: string, modifier = ""): void {
+    const row = rows[index++] ?? container.appendChild(document.createElement("div"));
+    const className = "unison-preview-line" + modifier;
+    if (row.className !== className) row.className = className;
+    if (row.textContent !== content) row.textContent = content;
+  }
+
+  for (const line of lines.slice(0, PREVIEW_LINE_LIMIT)) {
+    showLine(line.text, line.isBackground ? " unison-preview-line--bg" : "");
+  }
+  if (lines.length > PREVIEW_LINE_LIMIT) {
+    showLine(`... ${lines.length - PREVIEW_LINE_LIMIT} more lines`, " unison-preview-line--truncated");
+  }
+  while (rows.length > index) rows[rows.length - 1].remove();
 }
 
-function renderPreview(container: HTMLElement, head: HTMLElement | undefined, state: PreviewState): void {
-  container.replaceChildren();
-  const { text } = state;
+export function renderPreviewInto(container: HTMLElement, text: string, showEmpty = false, head?: HTMLElement): void {
+  const state: PreviewState = previewStates.get(container) ?? { text: "", lyrics: [], view: ORIGINAL_VIEW };
+  previewStates.set(container, state);
   if (!text.trim()) {
-    if (state.showEmpty) renderPreviewEmpty(container);
-    if (state.select) state.select.setHidden(true);
+    state.text = "";
+    state.lyrics = [];
+    state.view = ORIGINAL_VIEW;
+    state.select?.setHidden(true);
+    container.replaceChildren();
+    if (showEmpty) renderPreviewEmpty(container);
     return;
   }
 
-  const lyrics = parseLyrics(text);
-  const options = viewOptions(lyrics);
+  if (state.text !== text) {
+    if (!state.text) container.replaceChildren();
+    state.text = text;
+    state.lyrics = parseLyrics(text);
+  }
+  const options = viewOptions(state.lyrics);
   const view = options.some(option => option.value === state.view) ? state.view : ORIGINAL_VIEW;
   if (head && options.length > 1) {
     state.select ??= createDropdown({
       label: t("unison_preview"),
       onChange: value => {
         state.view = value;
-        renderPreview(container, head, state);
+        renderLines(container, state, value);
       },
     });
     if (state.select.root.parentElement !== head) head.appendChild(state.select.root);
     state.select.setOptions(options, view);
     state.select.setHidden(false);
-  } else if (state.select) {
-    state.select.setHidden(true);
+  } else {
+    state.select?.setHidden(true);
   }
-
-  const shown = previewDisplayLines(text, lyrics, view);
-  for (const line of shown.slice(0, PREVIEW_LINE_LIMIT)) renderLine(container, line);
-  if (shown.length > PREVIEW_LINE_LIMIT) {
-    const more = document.createElement("div");
-    more.className = "unison-preview-line unison-preview-line--truncated";
-    more.textContent = `... ${shown.length - PREVIEW_LINE_LIMIT} more lines`;
-    container.appendChild(more);
-  }
-}
-
-export function renderPreviewInto(container: HTMLElement, text: string, showEmpty = false, head?: HTMLElement): void {
-  const state = previewStates.get(container) ?? { text, showEmpty, view: ORIGINAL_VIEW };
-  state.text = text;
-  state.showEmpty = showEmpty;
-  if (!text.trim()) state.view = ORIGINAL_VIEW;
-  previewStates.set(container, state);
-  renderPreview(container, head, state);
+  renderLines(container, state, view);
 }

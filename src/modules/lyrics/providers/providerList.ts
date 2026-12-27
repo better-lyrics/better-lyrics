@@ -1,7 +1,8 @@
 const stripDisabledPrefix = (id: string): string => (id.startsWith("d_") ? id.slice(2) : id);
 
 export function mergePreferredProviders(stored: readonly string[], defaults: readonly string[]): string[] {
-  const merged = [...stored];
+  if (!Array.isArray(stored)) return [...defaults];
+  const merged: string[] = stored.filter(id => typeof id === "string");
   const indexOfKey = (key: string): number => merged.findIndex(id => stripDisabledPrefix(id) === key);
 
   defaults.forEach((key, defaultIndex) => {

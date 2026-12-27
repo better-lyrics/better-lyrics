@@ -1,69 +1,15 @@
 import { editableTheme } from "@core/lyricsTheme/defaults";
-import { decompressString, isCompressed } from "@core/compression";
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
-import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, loadChunkedStyles } from "@core/storage";
+import { customCSSChanged, getAppliedStoreThemeId, loadCustomCSS } from "@core/storage";
 import { compatibilityMessage } from "@/options/store/compatibility";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { setActiveStoreTheme } from "@/options/store/themeStoreManager";
 import type { InstalledStoreTheme } from "@/options/store/types";
 import { editorStateManager } from "../core/state";
-import { compileEditorTheme } from "@/options/editor/features/compiler";
 import { setThemeName, showThemeName, themeSourceToEditorSource } from "./themes";
 import { t } from "@core/i18n";
 import { errorEditor, logEditor, warnEditor } from "@core/logger";
 import { toast } from "@/ui/toast";
-
-interface CSSStorageData {
-  cssStorageType?: "sync" | "local" | "chunked";
-  customCSS?: string | null;
-  cssCompressed?: boolean;
-}
-
-async function loadCustomCSS(): Promise<string> {
-  let css: string | null = null;
-  let compressed = false;
-
-  try {
-    const syncData = await getSyncStorage<CSSStorageData>(["cssStorageType", "customCSS", "cssCompressed"]);
-
-    if (syncData.cssStorageType === "chunked") {
-      css = await loadChunkedStyles();
-      compressed = syncData.cssCompressed || false;
-    } else if (syncData.cssStorageType === "local") {
-      const localData = await getLocalStorage<CSSStorageData>(["customCSS", "cssCompressed"]);
-      css = localData.customCSS ?? null;
-      compressed = localData.cssCompressed || false;
-    } else {
-      css = syncData.customCSS ?? null;
-      compressed = syncData.cssCompressed || false;
-    }
-  } catch (error) {
-    console.error("Error loading CSS:", error);
-    try {
-      const chunkedStyles = await loadChunkedStyles();
-      if (chunkedStyles) {
-        css = chunkedStyles;
-        const syncCompressedData = await getSyncStorage<CSSStorageData>(["cssCompressed"]);
-        compressed = syncCompressedData.cssCompressed || false;
-      } else {
-        const localData = await getLocalStorage<CSSStorageData>(["customCSS", "cssCompressed"]);
-        if (localData.customCSS) {
-          css = localData.customCSS;
-          compressed = localData.cssCompressed || false;
-        } else {
-          const fallbackSyncData = await getSyncStorage<CSSStorageData>(["customCSS", "cssCompressed"]);
-          css = fallbackSyncData.customCSS ?? null;
-          compressed = fallbackSyncData.cssCompressed || false;
-        }
-      }
-    } catch (fallbackError) {
-      console.error("Fallback loading failed:", fallbackError);
-    }
-  }
-
-  if (css && (compressed || isCompressed(css))) css = decompressString(css);
-  return editableTheme(css ?? "");
-}
 
 const SAVE_TOAST_ID = "editor-save";
 let saveToastOpen = false;
@@ -76,6 +22,12 @@ export function showSyncSaving(): number {
     toast.loading(t("options_editor_saving"), { id: SAVE_TOAST_ID });
   }
   return latestSave;
+}
+
+export function finishSyncSave(save: number): void {
+  editorStateManager.setIsSaving(false);
+  // A later edit may already be waiting for its debounce.
+  if (save === latestSave) editorStateManager.setIsUserTyping(false);
 }
 
 export function showSyncSuccess(save: number): void {
@@ -98,36 +50,6 @@ export function showSyncError(error: unknown, save: number): void {
   toast.error(t(storageFull ? "editor_alert_storageFull" : "editor_alert_saveFailed"), { id: SAVE_TOAST_ID });
 }
 
-export async function broadcastRICSToTabs(ricsSource: string, strategy: "local" | "sync" | "chunked"): Promise<void> {
-  logEditor(`Broadcasting RICS to tabs, source length: ${ricsSource.length}, strategy: ${strategy}`);
-
-  const { errors, lyrics } = await compileEditorTheme(ricsSource);
-  if (errors.length) {
-    if (lyrics) {
-      warnEditor("Keeping the last valid lyrics theme", errors);
-      return;
-    }
-    warnEditor("RICS validation failed, broadcasting anyway:", errors);
-  }
-
-  try {
-    chrome.runtime
-      .sendMessage({
-        action: "applyStyles",
-        ricsSource,
-        storageType: strategy,
-      })
-      .then(() => {
-        logEditor("Broadcast sent to background successfully");
-      })
-      .catch(error => {
-        logEditor("Error broadcasting to background:", error);
-      });
-  } catch (err) {
-    logEditor("broadcastRICSToTabs exception:", err);
-  }
-}
-
 export async function applyStoreThemeComplete(theme: InstalledStoreTheme): Promise<boolean> {
   if (!isThemeCompatible(theme)) {
     toast.error(compatibilityMessage(theme.minVersion));
@@ -137,8 +59,6 @@ export async function applyStoreThemeComplete(theme: InstalledStoreTheme): Promi
   const themeContent = buildStoreThemeContent(title, creators, css);
 
   try {
-    editorStateManager.incrementSaveCount();
-
     await chrome.storage.sync.set({ themeName: `store:${themeId}` });
     await setActiveStoreTheme(themeId);
 
@@ -151,8 +71,6 @@ export async function applyStoreThemeComplete(theme: InstalledStoreTheme): Promi
       detail: { themeId, css: themeContent, title, source },
     });
     document.dispatchEvent(event);
-
-    await broadcastRICSToTabs(themeContent, saveResult.strategy || "sync");
 
     return true;
   } catch (err) {
@@ -175,18 +93,8 @@ class StorageManager {
     chrome.storage.onChanged.addListener(async (changes, namespace) => {
       logEditor(`Storage changed in ${namespace}:`, Object.keys(changes));
 
-      if (Object.hasOwn(changes, "customCSS")) {
-        await this.handleCSSChange(changes.customCSS);
-      }
-
-      if (Object.hasOwn(changes, "themeName")) {
-        await this.handleThemeNameChange();
-      }
-
-      if (Object.hasOwn(changes, "customCSS_chunk_0")) {
-        logEditor("Chunked CSS detected, handling as CSS change");
-        await this.handleCSSChange(changes.customCSS_chunk_0);
-      }
+      const renamed = namespace === "sync" && Object.hasOwn(changes, "themeName");
+      if (renamed || customCSSChanged(changes, namespace)) await this.refreshEditor(renamed);
 
       if (namespace === "local") {
         for (const key of Object.keys(changes)) {
@@ -205,55 +113,23 @@ class StorageManager {
     logEditor("Storage listeners initialized");
   }
 
-  private async handleCSSChange(_change: any): Promise<void> {
-    if (editorStateManager.getIsSaving()) {
-      logEditor("Skipping CSS reload (save in progress)");
-      return;
-    }
-
-    if (editorStateManager.getIsUserTyping()) {
-      logEditor("Skipping CSS reload (user is typing)");
-      return;
-    }
-
-    const saveCount = editorStateManager.getSaveCount();
-    logEditor(`CSS change detected, saveCount: ${saveCount}`);
-
-    if (saveCount > 0) {
-      logEditor("Skipping CSS reload (saveCount > 0)");
-      editorStateManager.decrementSaveCount();
-      return;
-    }
-
-    logEditor("Loading CSS from storage");
+  private async refreshEditor(renamed: boolean): Promise<void> {
+    if (editorStateManager.getIsSaving()) return;
+    const revision = latestSave;
+    if (renamed) await setThemeName();
+    if (editorStateManager.getIsUserTyping()) return;
 
     await editorStateManager.queueOperation("storage", async () => {
-      const css = await loadCustomCSS();
-      logEditor(`CSS loaded from storage: ${css.length} bytes`);
-
-      await editorStateManager.setEditorContent(css, "storage-change");
-    });
-  }
-
-  private async handleThemeNameChange(): Promise<void> {
-    if (editorStateManager.getIsSaving()) {
-      logEditor("Skipping theme reload (save in progress)");
-      return;
-    }
-
-    if (editorStateManager.getIsUserTyping()) {
-      logEditor("Skipping theme reload (user is typing)");
-      await setThemeName();
-      return;
-    }
-
-    logEditor("Theme name changed, reloading CSS");
-    await setThemeName();
-
-    await editorStateManager.queueOperation("storage", async () => {
-      const css = await loadCustomCSS();
-      logEditor(`CSS loaded from theme change: ${css.length} bytes`);
-      await editorStateManager.setEditorContent(css, "theme-name-change", false);
+      const source = await loadCustomCSS();
+      // Another edit may have started while a large theme was decompressing.
+      if (
+        source === null ||
+        revision !== latestSave ||
+        editorStateManager.getIsSaving() ||
+        editorStateManager.getIsUserTyping()
+      )
+        return;
+      await editorStateManager.setEditorContent(editableTheme(source), "storage-change", !renamed);
     });
   }
 
@@ -296,8 +172,7 @@ class StorageManager {
       showThemeName(displayName, editorSource);
 
       const result = await saveCustomCss(themeContent);
-      if (result.success && result.strategy) {
-        await broadcastRICSToTabs(themeContent, result.strategy);
+      if (result.success) {
         logEditor("Store theme update synced to customCSS");
       }
     });
@@ -307,7 +182,7 @@ class StorageManager {
     logEditor("Loading initial CSS");
 
     await editorStateManager.queueOperation("init", async () => {
-      const css = await loadCustomCSS();
+      const css = editableTheme((await loadCustomCSS()) ?? "");
       logEditor(`Initial CSS loaded: ${css.length} bytes`);
 
       await editorStateManager.setEditorContent(css, "initial-load", false);

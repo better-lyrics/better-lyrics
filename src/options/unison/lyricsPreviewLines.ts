@@ -14,7 +14,7 @@ export function detectFormat(text: string): UnisonFormat {
 export const ORIGINAL_VIEW = "original";
 export const ROMANIZATION_VIEW = "romanization";
 
-export interface PreviewLine {
+interface PreviewLine {
   text: string;
   isBackground: boolean;
 }
@@ -31,40 +31,49 @@ export function parseLyrics(text: string): Lyric[] {
 }
 
 function translationOf(line: Lyric, lang: string): string | undefined {
+  if (lang === ORIGINAL_VIEW) return undefined;
+  if (lang === ROMANIZATION_VIEW) return line.romanization;
   return line.translations?.[lang] ?? (line.translation?.lang === lang ? line.translation.text : undefined);
 }
 
 export function translationLanguages(lyrics: Lyric[]): string[] {
   const languages = new Set<string>();
   for (const line of lyrics) {
-    for (const lang of Object.keys(line.translations ?? {})) languages.add(lang);
+    if (line.translations) {
+      for (const lang of Object.keys(line.translations)) languages.add(lang);
+    }
     if (line.translation) languages.add(line.translation.lang);
   }
   return [...languages];
 }
 
 export function previewLines(lyrics: Lyric[], view: string): PreviewLine[] {
-  return lyrics.flatMap(line => {
-    const parts = line.parts ?? [];
-    const background = parts.filter(part => part.isBackground);
-    const main = background.length > 0 ? parts.filter(part => !part.isBackground) : [];
-    const original = (main.length > 0 ? main.map(part => part.words).join("") : line.words)
-      .replace(LRC_TIMESTAMPS, "")
-      .trim();
-    if (view === ROMANIZATION_VIEW) return [{ text: line.romanization ?? original, isBackground: false }];
-    if (view !== ORIGINAL_VIEW) return [{ text: translationOf(line, view) ?? original, isBackground: false }];
-    const lines: PreviewLine[] = [{ text: original, isBackground: false }];
+  const lines: PreviewLine[] = [];
+  for (const line of lyrics) {
+    const translated = translationOf(line, view);
+    if (translated !== undefined && translated !== null) {
+      lines.push({ text: translated, isBackground: false });
+      continue;
+    }
+
+    const parts = line.parts?.some(part => part.isBackground) ? line.parts : undefined;
+    const main = parts?.filter(part => !part.isBackground);
+    const words = main?.length ? main.map(part => part.words).join("") : line.words;
+    lines.push({ text: words.replace(LRC_TIMESTAMPS, "").trim(), isBackground: false });
+    if (!parts || view !== ORIGINAL_VIEW) continue;
+
     const groups = new Map<number, string>();
-    for (const part of background) {
+    for (const part of parts) {
+      if (!part.isBackground) continue;
       const group = part.backgroundGroup ?? 0;
       groups.set(group, (groups.get(group) ?? "") + part.words);
     }
-    for (const [, words] of [...groups].sort(([a], [b]) => a - b)) {
-      const backgroundText = words.trim();
-      if (backgroundText) lines.push({ text: backgroundText, isBackground: true });
+    for (const [, value] of [...groups].sort(([a], [b]) => a - b)) {
+      const text = value.trim();
+      if (text) lines.push({ text, isBackground: true });
     }
-    return lines;
-  });
+  }
+  return lines;
 }
 
 type XmlNode = Record<string, XmlNode[] | string>;

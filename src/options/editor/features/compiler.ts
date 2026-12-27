@@ -4,29 +4,14 @@ import { type CompletionContext } from "@codemirror/autocomplete";
 import { hoverTooltip } from "@codemirror/view";
 import { type Diagnostic, linter } from "@codemirror/lint";
 import { toDiagnostics } from "codemirror-lang-rics";
-import {
-  compileTheme,
-  completeTheme,
-  describeTheme,
-  prepareTheme,
-  type ThemeDocumentation,
-} from "@core/lyricsTheme/compile";
-
-let previous: { source: string; result: ReturnType<typeof compileTheme> } | undefined;
-
-export async function compileEditorTheme(source: string) {
-  if (previous?.source === source) return previous.result;
-  await prepareTheme(source);
-  const result = compileTheme(source);
-  previous = { source, result };
-  return result;
-}
+import type { ThemeDocumentation } from "@core/lyricsTheme/compile";
 
 export const themeLinter = linter(
   async view => {
     const doc = view.state.doc;
     try {
       const sourceText = doc.toString();
+      const { compileEditorTheme } = await import("@core/lyricsTheme/compile");
       const result = await compileEditorTheme(sourceText);
       const diagnostics: Diagnostic[] = toDiagnostics(
         [...result.errors.filter(e => !e.report), ...result.warnings],
@@ -116,6 +101,7 @@ export const themeHover = hoverTooltip(
     const doc = view.state.doc;
     const source = doc.toString();
     if (!source.includes("@lyrics")) return null;
+    const { prepareTheme, describeTheme } = await import("@core/lyricsTheme/compile");
     await prepareTheme(source);
     if (view.state.doc !== doc) return null;
     const hit = describeTheme(source, side < 0 ? Math.max(0, pos - 1) : pos);
@@ -128,6 +114,7 @@ export const themeHover = hoverTooltip(
 export async function themeCompletions(context: CompletionContext) {
   const token = context.matchBefore(/(?:line:|word:)?[@a-zA-Z0-9_.-]*/);
   if (!token || (!token.text && !context.explicit)) return null;
+  const { prepareTheme, completeTheme, describeTheme } = await import("@core/lyricsTheme/compile");
   if (token.text.startsWith("@") && "@lyrics".startsWith(token.text)) {
     await prepareTheme("@lyrics");
     const hit = describeTheme("@lyrics", 0);

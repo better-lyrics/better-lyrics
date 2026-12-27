@@ -19,12 +19,9 @@ class EditorStateManager {
   private currentThemeName: string | null = null;
   private isCustomTheme = false;
   private isStoreTheme = false;
-  private saveCount = 0;
   private isUserTyping = false;
   private isProgrammaticChange = false;
   private isSaving = false;
-  private saveTimeout: number | null = null;
-  private saveCustomThemeTimeout: number | null = null;
 
   setEditor(editor: EditorView): void {
     this.editor = editor;
@@ -76,25 +73,6 @@ class EditorStateManager {
     this.isStoreTheme = value;
   }
 
-  incrementSaveCount(): void {
-    this.saveCount++;
-    logEditor(`Save count incremented to: ${this.saveCount}`);
-  }
-
-  decrementSaveCount(): void {
-    this.saveCount = Math.max(0, this.saveCount - 1);
-    logEditor(`Save count decremented to: ${this.saveCount}`);
-  }
-
-  getSaveCount(): number {
-    return this.saveCount;
-  }
-
-  resetSaveCount(): void {
-    this.saveCount = 0;
-    logEditor("Save count reset to 0");
-  }
-
   getIsUserTyping(): boolean {
     return this.isUserTyping;
   }
@@ -114,36 +92,6 @@ class EditorStateManager {
   setIsSaving(value: boolean): void {
     this.isSaving = value;
     logEditor(`isSaving set to: ${value}`);
-  }
-
-  getSaveTimeout(): number | null {
-    return this.saveTimeout;
-  }
-
-  setSaveTimeout(timeout: number): void {
-    this.saveTimeout = timeout;
-  }
-
-  clearSaveTimeout(): void {
-    if (this.saveTimeout !== null) {
-      clearTimeout(this.saveTimeout);
-      this.saveTimeout = null;
-    }
-  }
-
-  getSaveCustomThemeTimeout(): number | null {
-    return this.saveCustomThemeTimeout;
-  }
-
-  setSaveCustomThemeTimeout(timeout: number): void {
-    this.saveCustomThemeTimeout = timeout;
-  }
-
-  clearSaveCustomThemeTimeout(): void {
-    if (this.saveCustomThemeTimeout !== null) {
-      clearTimeout(this.saveCustomThemeTimeout);
-      this.saveCustomThemeTimeout = null;
-    }
   }
 
   private async processQueue(): Promise<void> {

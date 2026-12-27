@@ -3,7 +3,7 @@ import { JSDOM } from "jsdom";
 import initializeRequestInterceptor from "../../../../public/earlyInject.js";
 import { createQueueReader } from "../../../../public/script.js";
 
-type RequestSnifferModule = typeof import("./requestSniffer");
+type RequestSnifferModule = typeof import("@modules/lyrics/requestSniffer/requestSniffer");
 
 const VIDEO_ID = "replay-video";
 const BROWSE_ID = "MPLYt_replay-video";
@@ -16,8 +16,13 @@ function requestSnifferGeneration(generation: string): Promise<RequestSnifferMod
   return import(moduleUrl.href) as Promise<RequestSnifferModule>;
 }
 
-function nextResponse() {
+function nextResponse(artist = "Replay Artist", browseId = BROWSE_ID) {
   return {
+    playerOverlays: {
+      playerOverlayRenderer: {
+        browserMediaSession: { browserMediaSessionRenderer: { album: { runs: [{ text: "Replay Album" }] } } },
+      },
+    },
     contents: {
       singleColumnMusicWatchNextResultsRenderer: {
         tabbedRenderer: {
@@ -37,7 +42,7 @@ function nextResponse() {
                                 longBylineText: {
                                   runs: [
                                     {
-                                      text: "Replay Artist",
+                                      text: artist,
                                       navigationEndpoint: {
                                         browseEndpoint: {
                                           browseId: "UC-replay-artist",
@@ -66,7 +71,7 @@ function nextResponse() {
               },
               {
                 tabRenderer: {
-                  endpoint: { browseEndpoint: { browseId: BROWSE_ID } },
+                  endpoint: { browseEndpoint: { browseId } },
                 },
               },
             ],
@@ -111,15 +116,13 @@ Object.assign(globalThis, {
   Event: testWindow.Event,
 });
 
+const english = Promise.withResolvers<Response>();
 let networkRequestCount = 0;
 const originalFetch = async (request: string | URL | Request): Promise<Response> => {
   networkRequestCount += 1;
   const url = typeof request === "string" ? request : request instanceof URL ? request.href : request.url;
-  const responseJson = url.includes("/next") ? nextResponse() : browseResponse();
-  return new Response(JSON.stringify(responseJson), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  if (url.endsWith("hl=en")) return english.promise;
+  return Response.json(url.includes("/next") ? nextResponse("아티스트") : browseResponse());
 };
 testWindow.fetch = originalFetch as typeof fetch;
 
@@ -127,22 +130,35 @@ const firstInterceptorCleanup = initializeRequestInterceptor();
 const firstSniffer = await requestSnifferGeneration("before-hot-reload");
 const firstSnifferCleanup = firstSniffer.setupRequestSniffer();
 
-await testWindow.fetch("https://music.youtube.com/youtubei/v1/next", {
+const pendingMetadata = firstSniffer.getSongMetadata(VIDEO_ID);
+await testWindow.fetch("https://music.youtube.com/youtubei/v1/next?hl=ko", {
   method: "POST",
-  body: JSON.stringify({ videoId: VIDEO_ID, context: { client: { hl: "en" } } }),
+  body: JSON.stringify({ videoId: VIDEO_ID, context: { client: { hl: "ko" } } }),
 });
 await testWindow.fetch("https://music.youtube.com/youtubei/v1/browse", {
   method: "POST",
   body: JSON.stringify({ browseId: BROWSE_ID }),
 });
 await settleRequestProcessing();
+assert.equal(
+  (await firstSniffer.getLyrics(VIDEO_ID, 0)).lyrics,
+  LYRICS,
+  "Native lyrics do not wait for English metadata"
+);
+english.resolve(Response.json(nextResponse("Replay Artist", "english-only-id")));
+const metadata = await pendingMetadata;
+assert.deepEqual(
+  [metadata?.artist, metadata?.displayByline, metadata?.durationMs],
+  ["Replay Artist", "아티스트", 180_000],
+  "A late English queue supplies matching metadata while the page keeps its localized byline"
+);
 
 assert.deepEqual(
   await firstSniffer.getLyrics(VIDEO_ID, 0),
   { hasLyrics: true, lyrics: LYRICS, sourceText: SOURCE },
   "Given intercepted requests, When the first content-script generation reads lyrics, Then its parsed cache is populated"
 );
-assert.equal(networkRequestCount, 2);
+assert.equal(networkRequestCount, 3);
 
 const row = (videoId: string) => ({ playlistPanelVideoRenderer: { videoId } });
 const items = [row(VIDEO_ID), row("original-next"), row(VIDEO_ID), row("inserted")];
@@ -164,27 +180,31 @@ assert.deepEqual(
 );
 
 const insert = (artist: string) => ({
-  queueDatas: [
-    {
-      content: {
-        playlistPanelVideoRenderer: {
-          videoId: "inserted",
-          title: { runs: [{ text: "Song" }] },
-          shortBylineText: { runs: [{ text: artist }] },
-          thumbnail: { thumbnails: [{ url: "https://example.com/song.jpg", width: 128, height: 128 }] },
-        },
+  queueDatas: ["inserted", VIDEO_ID].map(videoId => ({
+    content: {
+      playlistPanelVideoRenderer: {
+        videoId,
+        title: { runs: [{ text: "Song" }] },
+        shortBylineText: { runs: [{ text: artist }] },
+        thumbnail: { thumbnails: [{ url: "https://example.com/song.jpg", width: 128, height: 128 }] },
       },
     },
-  ],
+  })),
 });
 document.dispatchEvent(
   new CustomEvent("blyrics-send-response", {
     detail: {
       url: "https://music.youtube.com/youtubei/v1/music/get_queue",
+      sequence: 2,
       responseJson: insert("Artist"),
       localizedResponseJson: insert("아티스트"),
     },
   })
+);
+assert.equal(
+  await firstSniffer.getSongAlbum(VIDEO_ID),
+  "Replay Album",
+  "A queue insert without an album keeps the player overlay"
 );
 const added = firstSniffer.getPrefetchSong("inserted");
 assert.deepEqual(
@@ -208,7 +228,7 @@ assert.deepEqual(
 );
 assert.equal(
   networkRequestCount,
-  2,
+  3,
   "Given a replay after hot reload, When the fresh sniffer is restored, Then no YouTube request is repeated"
 );
 

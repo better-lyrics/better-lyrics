@@ -38,6 +38,7 @@ import {
   setButtonContent,
 } from "@/options/unison/revisions/revisionUi";
 import type { Dropdown } from "@/ui/dropdown";
+import { element } from "@/ui/element";
 import { attachScrollFade } from "@/ui/scrollFade";
 import { attachEditor } from "@braccato/highlight";
 
@@ -89,8 +90,7 @@ export function renderRevisionEditor(entry: UnisonLyricsEntry, surface: EditorSu
   const liveRevNo = entry.revision?.revNo ?? 1;
 
   const textarea = createLyricsTextarea(entry.lyrics);
-  const frame = document.createElement("div");
-  frame.className = "ui-frame ui-frame--field unison-rev-lyrics-frame";
+  const frame = element("div", "ui-frame ui-frame--field unison-rev-lyrics-frame");
   surface.lyrics.replaceChildren(frame);
   frame.appendChild(textarea);
   const editor = attachEditor(textarea);
@@ -117,10 +117,10 @@ export function renderRevisionEditor(entry: UnisonLyricsEntry, surface: EditorSu
       onChange: () => schedulePreview(),
     }),
     isrcInput: createIsrcInput(entry.isrc),
-    isrcError: createFieldError(),
+    isrcError: hiddenSpan("unison-rev-field-error"),
     albumInput: createAlbumInput(entry.album),
-    albumError: createFieldError(),
-    rate: createRateLine(),
+    albumError: hiddenSpan("unison-rev-field-error"),
+    rate: hiddenSpan("unison-rev-rate"),
   };
   const formatCell = renderSidebar(entry, surface.meta, host, controls);
   const isrcField = bindDetectedInput(controls.isrcInput);
@@ -325,30 +325,19 @@ function renderSidebar(
 ): HTMLTableCellElement {
   const back = createBackButton(t("options_modal_cancel"), () => host.leave({ id: String(entry.id) }));
 
-  const title = document.createElement("h2");
-  title.className = "unison-detail-title";
-  title.textContent = entry.song;
+  const title = element("h2", "unison-detail-title", entry.song);
+  const artist = element("p", "unison-detail-artist", entry.artist);
 
-  const artist = document.createElement("p");
-  artist.className = "unison-detail-artist";
-  artist.textContent = entry.artist;
-
-  const table = document.createElement("table");
-  table.className = "unison-detail-table";
+  const table = element("table", "unison-detail-table");
   const formatCell = appendMetaRow(table, t("unison_format"), t(`unison_format_${entry.format}`));
   appendMetaRow(table, t("unison_rev_revision"), String(entry.revision?.revNo ?? 1));
 
-  const locked = document.createElement("div");
-  locked.className = "ui-callout";
+  const locked = element("div", "ui-callout");
   const lockedIcon = svgIcon("lock");
   lockedIcon.classList.add("ui-callout__icon");
-  const lockedText = document.createElement("span");
-  lockedText.className = "ui-callout__text";
-  lockedText.textContent = t("unison_rev_locked");
-  locked.append(lockedIcon, lockedText);
+  locked.append(lockedIcon, element("span", "ui-callout__text", t("unison_rev_locked")));
 
-  const fields = document.createElement("div");
-  fields.className = "unison-rev-sidebar-fields";
+  const fields = element("div", "unison-rev-sidebar-fields");
   fields.append(
     createField(t("unison_language"), controls.language.root),
     createField(t("unison_isrc"), controls.isrcInput, controls.isrcError),
@@ -360,12 +349,8 @@ function renderSidebar(
 }
 
 function createField(label: string, ...controls: HTMLElement[]): HTMLElement {
-  const field = document.createElement(controls[0] instanceof HTMLInputElement ? "label" : "div");
-  field.className = "unison-field";
-  const name = document.createElement("span");
-  name.className = "ui-section-label";
-  name.textContent = label;
-  field.append(name, ...controls);
+  const field = element(controls[0] instanceof HTMLInputElement ? "label" : "div", "unison-field");
+  field.append(element("span", "ui-section-label", label), ...controls);
   return field;
 }
 
@@ -373,16 +358,14 @@ function createUploadButton(textarea: HTMLTextAreaElement, onLoad: (text: string
   const input = createLyricsFileInput(textarea, onLoad);
   const button = createButton({ label: t("options_editor_importFile"), icon: "upload" });
   button.addEventListener("click", () => input.click());
-  const wrap = document.createElement("div");
-  wrap.className = "unison-rev-upload";
+  const wrap = element("div", "unison-rev-upload");
   wrap.append(button, input);
   return wrap;
 }
 
 function createIsrcInput(current: string | undefined): HTMLInputElement {
-  const input = document.createElement("input");
+  const input = element("input", "ui-field unison-input--mono");
   input.type = "text";
-  input.className = "ui-field unison-input--mono";
   input.value = current ?? "";
   input.placeholder = t("unison_placeholder_isrc");
   input.spellcheck = false;
@@ -390,32 +373,22 @@ function createIsrcInput(current: string | undefined): HTMLInputElement {
 }
 
 function createAlbumInput(current: string | undefined): HTMLInputElement {
-  const input = document.createElement("input");
+  const input = element("input", "ui-field");
   input.type = "text";
-  input.className = "ui-field";
   input.value = current ?? "";
   input.placeholder = t("unison_placeholder_album");
   input.maxLength = 500;
   return input;
 }
 
-function createFieldError(): HTMLElement {
-  const error = document.createElement("span");
-  error.className = "unison-rev-field-error";
-  error.hidden = true;
-  return error;
-}
-
-function createRateLine(): HTMLElement {
-  const rate = document.createElement("span");
-  rate.className = "unison-rev-rate";
-  rate.hidden = true;
-  return rate;
+function hiddenSpan(className: string): HTMLSpanElement {
+  const span = element("span", className);
+  span.hidden = true;
+  return span;
 }
 
 function createLyricsTextarea(lyrics: string): HTMLTextAreaElement {
-  const textarea = document.createElement("textarea");
-  textarea.className = "unison-rev-inline-textarea";
+  const textarea = element("textarea", "unison-rev-inline-textarea");
   textarea.rows = 24;
   textarea.spellcheck = false;
   textarea.value = lyrics;
@@ -426,16 +399,13 @@ function createLyricsTextarea(lyrics: string): HTMLTextAreaElement {
 // -- Save Bar --------------------------
 
 function createSaveBar(): SaveBar {
-  const top = document.createElement("div");
-  top.className = "unison-rev-savebar__top";
+  const top = element("div", "unison-rev-savebar__top");
   top.hidden = true;
 
-  const issues = document.createElement("ul");
-  issues.className = "unison-rev-savebar__issues";
+  const issues = element("ul", "unison-rev-savebar__issues");
   issues.hidden = true;
 
-  const outcome = document.createElement("div");
-  outcome.className = "unison-rev-outcome";
+  const outcome = element("div", "unison-rev-outcome");
   outcome.setAttribute("aria-live", "polite");
 
   const viewChanges = createLink(t("unison_rev_viewChanges"));
@@ -446,46 +416,36 @@ function createSaveBar(): SaveBar {
   const save = createButton({ label: t("options_nickname_save"), icon: "upload", primary: true });
   save.disabled = true;
 
-  const actions = document.createElement("div");
-  actions.className = "unison-rev-actions-right";
+  const actions = element("div", "unison-rev-actions-right");
   actions.append(cancel, save);
 
-  const foot = document.createElement("div");
-  foot.className = "unison-rev-savebar__foot";
+  const foot = element("div", "unison-rev-savebar__foot");
   foot.append(outcome, actions);
 
-  const root = document.createElement("div");
-  root.className = "unison-rev-savebar";
+  const root = element("div", "unison-rev-savebar");
   root.append(top, issues, foot);
 
   return { root, top, issues, outcome, viewChanges, tryAgain, cancel, save };
 }
 
 function createLink(label: string): HTMLButtonElement {
-  const link = document.createElement("button");
+  const link = element("button", "unison-rev-link", label);
   link.type = "button";
-  link.className = "unison-rev-link";
-  link.textContent = label;
   link.hidden = true;
   return link;
 }
 
 function createPills(preview: PreviewResult): HTMLElement {
-  const pills = document.createElement("div");
-  pills.className = "unison-rev-pills";
+  const pills = element("div", "unison-rev-pills");
   const byField = new Map(preview.checks.map(check => [check.field, check]));
   for (const field of CHECK_FIELDS) {
     const check = byField.get(field);
     const status = !check || preview.noChanges ? "idle" : check.status;
-    const pill = document.createElement("span");
-    pill.className = `ui-badge ${CHECK_TONE[status]}`;
+    const pill = element("span", `ui-badge ${CHECK_TONE[status]}`);
     pill.append(svgIcon(CHECK_ICON[status]), messageText(checkFieldLabel(field)));
     if (check) {
       pill.dataset.tooltip = check.message;
-      const description = document.createElement("span");
-      description.className = "ui-visually-hidden";
-      description.textContent = `: ${check.message}`;
-      pill.append(description);
+      pill.append(element("span", "ui-visually-hidden", `: ${check.message}`));
     }
     pills.appendChild(pill);
   }
@@ -497,8 +457,7 @@ function renderIssues(list: HTMLUListElement, preview: PreviewResult | null): vo
   list.hidden = issues.length === 0;
   list.replaceChildren(
     ...issues.map(check => {
-      const item = document.createElement("li");
-      item.className = `unison-rev-issue--${check.status}`;
+      const item = element("li", `unison-rev-issue--${check.status}`);
       const text = document.createElement("span");
       text.textContent = messageText(checkIssue(check));
       item.append(svgIcon(check.status === "bad" ? "bad" : "warn"), text);
@@ -547,13 +506,9 @@ const OUTCOME_TONE: Record<ReturnType<typeof editorOutcome>["kind"], string> = {
 
 function renderOutcome(bar: SaveBar, outcome: ReturnType<typeof editorOutcome>): void {
   bar.outcome.className = `ui-callout ${OUTCOME_TONE[outcome.kind]} unison-rev-outcome`;
-  const text = document.createElement("div");
-  text.className = "ui-callout__body";
-  const title = document.createElement("span");
-  title.className = "ui-callout__title";
-  title.textContent = messageText(outcome.title);
-  const hint = document.createElement("span");
-  hint.className = "ui-callout__text unison-rev-outcome__hint";
+  const text = element("div", "ui-callout__body");
+  const title = element("span", "ui-callout__title", messageText(outcome.title));
+  const hint = element("span", "ui-callout__text unison-rev-outcome__hint");
   const hintText = messagesText(outcome.hint);
   if (hintText) hint.append(hintText, " ");
   hint.append(bar.viewChanges, " ", bar.tryAgain);

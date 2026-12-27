@@ -95,12 +95,10 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
 
 export async function loadLyricsRenderer(): Promise<void> {
   try {
-    const initialize: (
-      bytes: ArrayBuffer,
-      fonts: ReturnType<typeof rendererFonts>,
-      webglModule?: string
-    ) => Promise<void> = load;
-    await initialize(await rendererBytes(), rendererFonts(), chrome.runtime.getURL("wasm/braccato_gl.js"));
+    // Gecko shares the fetched bytes with the page-world Picture-in-Picture host.
+    // Elsewhere wasm-bindgen can compile the response as it arrives.
+    const source = "wrappedJSObject" in window ? await rendererBytes() : chrome.runtime.getURL("wasm/renderer.wasm");
+    await load(source, rendererFonts(), chrome.runtime.getURL("wasm/braccato_gl.js"));
   } catch (error) {
     logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
   }

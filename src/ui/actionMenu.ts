@@ -1,3 +1,5 @@
+import { element } from "@/ui/element";
+import { menuFocusIndex } from "@/ui/menuNavigation";
 import { positionMenu, triggerBox } from "@/ui/menuPlacement";
 import { prefersReducedMotion, quickDurationMs } from "@/ui/motion";
 import { attachScrollFade } from "@/ui/scrollFade";
@@ -32,15 +34,13 @@ export function createActionMenu(
   trigger: HTMLElement,
   { label, items, emptyLabel = "", className, signal }: ActionMenuConfig
 ): ActionMenu {
-  const menu = document.createElement("div");
-  menu.className = className ? `ui-menu ${className}` : "ui-menu";
-  const list = document.createElement("div");
-  list.className = "ui-menu__options";
+  const menu = element("div", className ? `ui-menu ${className}` : "ui-menu");
+  const list = element("div", "ui-menu__options");
   list.setAttribute("role", "menu");
   list.setAttribute("aria-label", label);
   list.id = `ui-action-menu-${++menuCount}`;
   menu.appendChild(list);
-  attachScrollFade(list);
+  const listFade = attachScrollFade(list);
 
   trigger.setAttribute("aria-haspopup", "menu");
   trigger.setAttribute("aria-expanded", "false");
@@ -51,45 +51,45 @@ export function createActionMenu(
   let openSeq = 0;
   let destroyed = false;
 
-  const menuItems = (): HTMLButtonElement[] => Array.from(list.querySelectorAll<HTMLButtonElement>("[role=menuitem]"));
+  let buttons: HTMLButtonElement[] = [];
+  let tabStop: HTMLButtonElement | undefined;
 
   const focusItem = (target: HTMLButtonElement | undefined): void => {
-    for (const item of menuItems()) item.tabIndex = item === target ? 0 : -1;
+    if (target !== tabStop) {
+      if (tabStop) tabStop.tabIndex = -1;
+      if (target) target.tabIndex = 0;
+      tabStop = target;
+    }
     target?.focus({ preventScroll: false });
   };
 
-  function createItem(text: string, disabled: boolean): HTMLButtonElement {
-    const item = document.createElement("button");
+  function createItem(entry?: ActionMenuItem): HTMLButtonElement {
+    const item = element("button", "ui-menu__option");
     item.type = "button";
-    item.className = "ui-menu__option";
     item.setAttribute("role", "menuitem");
     item.tabIndex = -1;
-    if (disabled) item.setAttribute("aria-disabled", "true");
-    item.textContent = text;
+    if (!entry || entry.disabled) item.setAttribute("aria-disabled", "true");
+    if (entry?.key) item.dataset.key = entry.key;
+    if (entry?.content) {
+      item.setAttribute("aria-label", entry.label);
+      item.appendChild(entry.content);
+    } else {
+      item.textContent = entry?.label ?? emptyLabel;
+    }
+    if (entry) {
+      item.addEventListener("click", () => {
+        if (entry.disabled) return;
+        close(true);
+        entry.onSelect();
+      });
+    }
     return item;
   }
 
   function render(entries: ActionMenuItem[]): void {
-    if (!entries.length) {
-      list.replaceChildren(createItem(emptyLabel, true));
-      return;
-    }
-    list.replaceChildren(
-      ...entries.map(entry => {
-        const item = createItem(entry.label, Boolean(entry.disabled));
-        if (entry.key) item.dataset.key = entry.key;
-        if (entry.content) {
-          item.setAttribute("aria-label", entry.label);
-          item.replaceChildren(entry.content);
-        }
-        item.addEventListener("click", () => {
-          if (entry.disabled) return;
-          close(true);
-          entry.onSelect();
-        });
-        return item;
-      })
-    );
+    tabStop = undefined;
+    buttons = entries.length ? entries.map(createItem) : [createItem()];
+    list.replaceChildren(...buttons);
   }
 
   const onOutsidePointer = (event: PointerEvent): void => {
@@ -117,8 +117,9 @@ export function createActionMenu(
     menu.classList.remove("is-closing");
     render(entries);
     document.body.appendChild(menu);
-    menu.style.minWidth = `${triggerBox(trigger).width}px`;
-    positionMenu(menu, trigger);
+    const rect = triggerBox(trigger);
+    menu.style.minWidth = `${rect.width}px`;
+    positionMenu(menu, trigger, rect);
     if (state !== "open") {
       state = "open";
       trigger.setAttribute("aria-expanded", "true");
@@ -129,16 +130,14 @@ export function createActionMenu(
       window.addEventListener("resize", onViewportChange);
       window.addEventListener("scroll", onViewportChange, { capture: true, passive: true });
     }
-    const all = menuItems();
-    focusItem(focus === "last" ? all.at(-1) : all[0]);
+    focusItem(focus === "last" ? buttons.at(-1) : buttons[0]);
   }
 
   async function refresh(): Promise<void> {
     if (state !== "open") return;
-    const all = menuItems();
     const focused = document.activeElement as HTMLButtonElement;
     const focusWasInList = list.contains(focused);
-    const index = all.indexOf(focused);
+    const index = buttons.indexOf(focused);
     const key = focused?.dataset?.key;
     const seq = ++openSeq;
     const entries = await items();
@@ -146,9 +145,8 @@ export function createActionMenu(
     render(entries);
     positionMenu(menu, trigger);
     if (!focusWasInList) return;
-    const next = menuItems();
     focusItem(
-      next.find(item => key && item.dataset.key === key) ?? next[Math.min(Math.max(index, 0), next.length - 1)]
+      buttons.find(item => key && item.dataset.key === key) ?? buttons[Math.min(Math.max(index, 0), buttons.length - 1)]
     );
   }
 
@@ -189,36 +187,21 @@ export function createActionMenu(
   trigger.addEventListener("keydown", onTriggerKeydown);
 
   menu.addEventListener("keydown", event => {
-    const all = menuItems();
-    const index = all.indexOf(document.activeElement as HTMLButtonElement);
-    const last = all.length - 1;
-    switch (event.key) {
-      case "Escape":
-        event.preventDefault();
-        event.stopPropagation();
-        close(true);
-        return;
-      case "Tab":
-        close(false);
-        trigger.focus();
-        return;
-      case "ArrowDown":
-        event.preventDefault();
-        focusItem(all[index < 0 || index === last ? 0 : index + 1]);
-        return;
-      case "ArrowUp":
-        event.preventDefault();
-        focusItem(all[index <= 0 ? last : index - 1]);
-        return;
-      case "Home":
-        event.preventDefault();
-        focusItem(all[0]);
-        return;
-      case "End":
-        event.preventDefault();
-        focusItem(all[last]);
-        return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.stopPropagation();
+      close(true);
+      return;
     }
+    if (event.key === "Tab") {
+      close(false);
+      trigger.focus();
+      return;
+    }
+    const next = menuFocusIndex(event.key, buttons);
+    if (next === undefined) return;
+    event.preventDefault();
+    focusItem(buttons[next]);
   });
 
   function destroy(): void {
@@ -226,6 +209,7 @@ export function createActionMenu(
     close(false);
     destroyed = true;
     clearTimeout(closeTimer);
+    listFade.destroy();
     menu.remove();
     trigger.removeEventListener("click", onTriggerClick);
     trigger.removeEventListener("keydown", onTriggerKeydown);

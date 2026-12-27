@@ -10,8 +10,9 @@ import {
 } from "@constants";
 import { t } from "@core/i18n";
 import { warnCore } from "@core/logger";
+import { fetchWithTimeout } from "@utils";
 import type { SupportStage } from "@/options/supportStage";
-import type { UnisonSupporter } from "@modules/unison/types";
+import type { UnisonApiResponse, UnisonSupporter } from "@modules/unison/types";
 import { linkListParts } from "@/ui/linkList";
 
 const LINK_MARKER = "\u2063";
@@ -39,6 +40,7 @@ function createLink({ href, text, avatar, avatarRound }: Link): HTMLAnchorElemen
   if (avatar) {
     const img = document.createElement("img");
     img.className = avatarRound ? "about__avatar about__avatar--round" : "about__avatar";
+    img.loading = "lazy";
     img.src = avatar;
     img.alt = "";
     anchor.append(img);
@@ -116,8 +118,14 @@ function supporterLinks(supporters: UnisonSupporter[]): HTMLAnchorElement[] {
 export async function renderSupporters(root: ParentNode): Promise<void> {
   const about = root.querySelector<HTMLElement>("#about-content .about");
   if (!about) return;
-  const { getSupporters } = await import("@modules/unison/unisonApi");
-  const links = supporterLinks(await getSupporters());
+  const response = await fetchWithTimeout(`${UNISON_API_BASE_URL}/supporters`);
+  if (!response.ok) {
+    warnCore("Supporters failed:", response.status);
+    return;
+  }
+  const json: UnisonApiResponse<{ supporters?: UnisonSupporter[] }> = await response.json();
+  if (!json.success || !Array.isArray(json.data?.supporters)) return;
+  const links = supporterLinks(json.data.supporters);
   if (links.length === 0) return;
   const section = document.createElement("div");
   section.className = "about__section";

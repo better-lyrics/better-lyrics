@@ -1,4 +1,3 @@
-import { type PlaybackTheme, sourceSettings } from "@core/lyricsTheme/program";
 import {
   LYRIC_SOURCE_KEYS,
   OFFSET_STORAGE_PREFIX,
@@ -8,22 +7,31 @@ import {
   type SyncType,
 } from "@constants";
 import { syncTypeForLyric } from "@modules/unison/syncType";
-import { truncateSource } from "@utils";
-import { compileTheme, prepareTheme } from "@core/lyricsTheme/compile";
-import { compressString, decompressString, isCompressed } from "./compression";
-import { errorCore, logCore, logError } from "@core/logger";
+import { compressString, decompressPayload, decompressString, isCompressed } from "@core/compression";
+import { logCore, logError } from "@core/logger";
 
 /**
  * Keys that should NEVER be deleted by any bulk delete operation.
  * These keys contain critical user data that must persist across cache clears.
  */
-const PROTECTED_STORAGE_KEYS = ["userIdentity", "identityRegistered", "userThemeRatings", "keyCertificate"] as const;
+const PROTECTED_STORAGE_KEYS = new Set(["userIdentity", "identityRegistered", "userThemeRatings", "keyCertificate"]);
 
 /**
  * Typed wrapper for chrome.storage.local.get that casts results to expected type.
  */
 export async function getLocalStorage<T>(keys: string | string[] | null): Promise<T> {
   return (await chrome.storage.local.get(keys as string[])) as unknown as T;
+}
+
+async function localStorageKeys(): Promise<string[]> {
+  const local = chrome.storage.local;
+  return typeof local.getKeys === "function" ? local.getKeys() : Object.keys(await local.get(null));
+}
+
+export async function removeLocalKeysMatching(matches: (key: string) => boolean): Promise<number> {
+  const keys = (await localStorageKeys()).filter(key => matches(key) && !PROTECTED_STORAGE_KEYS.has(key));
+  if (keys.length) await chrome.storage.local.remove(keys);
+  return keys.length;
 }
 
 /**
@@ -52,38 +60,7 @@ function isExpired(expiry: number | undefined, now = Date.now()): boolean {
   return Boolean(expiry && now >= expiry);
 }
 
-const HARD_TIMEOUT = 5000;
-
-export async function compileRicsToStyles(sourceCode: string): Promise<PlaybackTheme | null> {
-  try {
-    await prepareTheme(sourceCode);
-    const startTime = performance.now();
-    const result = compileTheme(sourceCode);
-    const elapsed = performance.now() - startTime;
-
-    if (elapsed > HARD_TIMEOUT) {
-      logError(`rics compilation timeout: took ${elapsed.toFixed(0)}ms\nSource:\n${truncateSource(sourceCode)}`);
-      return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
-    }
-
-    if (result.errors.length > 0) {
-      logError(`rics compilation errors: ${JSON.stringify(result.errors)}\nSource:\n${truncateSource(sourceCode)}`);
-      return result.lyrics ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
-    }
-    const source = sourceCode.replace(/\/\*[\s\S]*?\*\//g, "");
-    return {
-      css: result.css,
-      rules: result.rules ?? [],
-      usesAlbum: /--blyrics-album-|\balbum[.-](?:primary|secondary|dominant)\b/.test(source),
-    };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    logError(`rics compilation failed: ${message}\nSource:\n${truncateSource(sourceCode)}`);
-    return sourceCode.includes("@lyrics") ? null : { css: sourceCode, rules: sourceSettings(sourceCode) };
-  }
-}
-
-export async function loadChunkedStyles(): Promise<string | null> {
+async function loadChunkedStyles(): Promise<string | null> {
   const metadata = await getLocalStorage<{ customCSS_chunked?: boolean; customCSS_chunkCount?: number }>([
     "customCSS_chunked",
     "customCSS_chunkCount",
@@ -109,6 +86,48 @@ export async function loadChunkedStyles(): Promise<string | null> {
   return chunks.join("");
 }
 
+interface StoredStyles {
+  cssStorageType?: "sync" | "local" | "chunked";
+  customCSS?: string;
+}
+
+// A deterministic gzip stream can keep every chunk except the edited tail.
+// Listen once per batch, ignoring cleanup of the previous storage strategy.
+export function customCSSChanged(changes: Record<string, chrome.storage.StorageChange>, area: string): boolean {
+  if (area === "sync") return !!(changes.customCSS || changes.cssStorageType);
+  if (area !== "local") return false;
+  return (
+    !!changes.customCSS ||
+    Object.keys(changes).some(key => key.startsWith("customCSS_chunk") && changes[key].newValue !== undefined)
+  );
+}
+
+/** An empty theme selects the defaults. A failed read should leave the current theme alone. */
+export async function loadCustomCSS(): Promise<string | null> {
+  let css: string | null | undefined;
+  try {
+    const data = await getSyncStorage<StoredStyles>(["cssStorageType", "customCSS"]);
+    if (data.cssStorageType === "chunked") css = await loadChunkedStyles();
+    else if (data.cssStorageType === "local") css = (await getLocalStorage<StoredStyles>("customCSS")).customCSS;
+    else css = data.customCSS;
+  } catch (error) {
+    logError(error);
+    try {
+      css =
+        (await loadChunkedStyles()) ||
+        (await getLocalStorage<StoredStyles>("customCSS")).customCSS ||
+        (await getSyncStorage<StoredStyles>("customCSS")).customCSS;
+      if (!css) return null;
+    } catch (fallbackError) {
+      logError(fallbackError);
+      return null;
+    }
+  }
+
+  // The value's own prefix identifies compressed data, even across storage migrations.
+  return css === null ? null : decompressPayload(css ?? "");
+}
+
 /**
  * Cross-browser storage getter that works with both Chrome and Firefox.
  *
@@ -131,17 +150,21 @@ export function setStorage(items: { [key: string]: any }): void {
   chrome.storage.sync.set(items);
 }
 
-export async function peekTransientStorage(key: string): Promise<{ value: any; expired: boolean } | null> {
+export async function peekTransientStorage(
+  key: string,
+  includeExpired = true,
+  entries?: Promise<Record<string, unknown>>
+): Promise<{ value: any; expired: boolean } | null> {
   try {
-    const result = await chrome.storage.local.get(key);
+    const result = await (entries ?? chrome.storage.local.get(key));
     const item = result[key] as TransientStorageItem | undefined;
 
     if (!item) return null;
 
-    const { value, expiry } = item;
-    const decoded = typeof value === "string" && isCompressed(value) ? decompressString(value) : value;
-
-    return { value: decoded, expired: isExpired(expiry) };
+    const expired = isExpired(item.expiry);
+    if (expired && !includeExpired) return null;
+    const { value } = item;
+    return { value: typeof value === "string" ? await decompressPayload(value) : value, expired };
   } catch (error) {
     logError(error);
     return null;
@@ -149,83 +172,78 @@ export async function peekTransientStorage(key: string): Promise<{ value: any; e
 }
 
 export async function getTransientStorage(key: string): Promise<any | null> {
-  const item = await peekTransientStorage(key);
+  return (await peekTransientStorage(key, false))?.value ?? null;
+}
 
-  if (!item) return null;
+function storageItem(value: unknown, expiry: number): TransientStorageItem {
+  // A gzip header and base64 padding alone can outweigh a missing-provider marker.
+  if (typeof value === "string" && (value.length >= 64 || isCompressed(value))) value = compressString(value);
+  return { type: "transient", value, expiry };
+}
 
-  if (item.expired) {
+export type TransientEntry = [key: string, value: unknown, ttl: number];
+
+export function setTransientStorage(...entry: TransientEntry): Promise<void> {
+  return setTransientEntries([entry]);
+}
+
+export async function setTransientEntries(entries: TransientEntry[]): Promise<void> {
+  if (!entries.length) return;
+  try {
+    const now = Date.now();
+    const updates: Record<string, TransientStorageItem> = {};
+    for (const [key, value, ttl] of entries) updates[key] = storageItem(value, now + ttl);
+    await chrome.storage.local.set(updates);
+    for (const [key] of entries) logCore(STORAGE_TRANSIENT_SET_LOG, key);
+  } catch (error) {
+    logError(error);
+  }
+}
+
+export async function setPersistentEntries(
+  entries: Iterable<[string, unknown]>,
+  current?: () => boolean
+): Promise<void> {
+  try {
+    const items: Record<string, TransientStorageItem> = {};
+    for (const [key, value] of entries) items[key] = storageItem(value, 0);
     try {
-      await chrome.storage.local.remove(key);
+      await chrome.storage.local.set(items);
     } catch (error) {
-      logError(error);
+      // An offset or pin must not wait for the next scheduled purge.
+      if (!/quota/i.test(String(error))) throw error;
+      await purgeExpiredKeys();
+      if (current && !current()) return;
+      await chrome.storage.local.set(items);
     }
-    return null;
-  }
-
-  return item.value;
-}
-
-/**
- * Stores a value in transient storage with automatic expiry.
- * Automatically compresses string values to save storage space.
- *
- * @param {string} key - Storage key
- * @param {*} value - Value to store
- * @param {number} ttl - Time to live in milliseconds
- */
-export async function setTransientStorage(key: string, value: any, ttl: number): Promise<void> {
-  try {
-    const expiry = Date.now() + ttl;
-    const storedValue = typeof value === "string" ? compressString(value) : value;
-
-    await chrome.storage.local.set({
-      [key]: {
-        type: "transient",
-        value: storedValue,
-        expiry,
-      },
-    });
-    logCore(STORAGE_TRANSIENT_SET_LOG, key);
-    if (isLyricCacheKey(key)) await saveCacheInfo();
   } catch (error) {
     logError(error);
   }
 }
 
-/**
- * Stores a value in local storage with no expiry, so it survives cache purges.
- * Used for durable per-song data such as saved lyric offsets.
- *
- * @param {string} key - Storage key
- * @param {*} value - Value to store
- */
-export async function setPersistentStorage(key: string, value: any): Promise<void> {
-  try {
-    const storedValue = typeof value === "string" ? compressString(value) : value;
-    await chrome.storage.local.set({
-      [key]: { type: "transient", value: storedValue, expiry: 0 },
-    });
-  } catch (error) {
-    logError(error);
-  }
+export function setPersistentStorage(key: string, value: unknown, current?: () => boolean): Promise<void> {
+  return setPersistentEntries([[key, value]], current);
 }
 
 const LYRIC_CACHE_PREFIX = "blyrics_";
 // Unison keeps one entry per song for its four sources.
-const LYRIC_CACHE_SUFFIXES = [...LYRIC_SOURCE_KEYS, "metadata", "unison"].map(sourceKey => `_${sourceKey}`);
+const CACHE_SOURCES = new Set<string>([...LYRIC_SOURCE_KEYS, "metadata", "unison"]);
 
-function parseLyricCacheKey(key: string): { videoId: string; source: string } | null {
-  if (!key.startsWith(LYRIC_CACHE_PREFIX)) return null;
-  const withoutPrefix = key.slice(LYRIC_CACHE_PREFIX.length);
-  for (const suffix of LYRIC_CACHE_SUFFIXES) {
-    if (withoutPrefix.length > suffix.length && withoutPrefix.endsWith(suffix)) {
-      return { videoId: withoutPrefix.slice(0, -suffix.length), source: suffix.slice(1) };
-    }
-  }
-  return null;
+interface LyricCacheKey {
+  videoId: string;
+  source: string;
 }
 
-export function isLyricCacheKey(key: string): boolean {
+function parseLyricCacheKey(key: string): LyricCacheKey | null {
+  if (!key.startsWith(LYRIC_CACHE_PREFIX)) return null;
+  // Video IDs may include underscores. Provider keys never do.
+  const split = key.lastIndexOf("_");
+  if (split <= LYRIC_CACHE_PREFIX.length) return null;
+  const source = key.slice(split + 1);
+  return CACHE_SOURCES.has(source) ? { videoId: key.slice(LYRIC_CACHE_PREFIX.length, split), source } : null;
+}
+
+function isLyricCacheKey(key: string): boolean {
   return parseLyricCacheKey(key) !== null;
 }
 
@@ -252,8 +270,8 @@ const THEME_STORAGE_KEYS = new Set([
 ]);
 const THEME_STORAGE_PREFIXES = ["storeTheme:", "customCSS_chunk_"];
 
-export function storageCategoryForKey(key: string): StorageCategory {
-  if (isLyricCacheKey(key)) return "lyrics";
+export function storageCategoryForKey(key: string, lyric = parseLyricCacheKey(key)): StorageCategory {
+  if (lyric) return "lyrics";
   if (THEME_STORAGE_KEYS.has(key) || THEME_STORAGE_PREFIXES.some(prefix => key.startsWith(prefix))) return "themes";
   if (key.startsWith(OFFSET_STORAGE_PREFIX)) return "offsets";
   return "other";
@@ -262,11 +280,14 @@ export function storageCategoryForKey(key: string): StorageCategory {
 const PROVIDER_BY_KEY = new Map<string, ProviderConfig>(PROVIDER_CONFIGS.map(config => [config.key, config]));
 const MISS_PAYLOAD_MAX_CHARS = 512;
 
-function isMissEntry(item: unknown): boolean {
+function isMissEntry(item: unknown, misses: Set<string>): boolean {
   const value = (item as { value?: unknown } | null)?.value;
   if (typeof value !== "string" || value.length > MISS_PAYLOAD_MAX_CHARS) return false;
   try {
-    return JSON.parse(decompressString(value))?.missing === true;
+    if (misses.has(value)) return true;
+    if (JSON.parse(decompressString(value))?.missing !== true) return false;
+    misses.add(value);
+    return true;
   } catch {
     return false;
   }
@@ -285,27 +306,27 @@ function unisonCacheProvider(item: unknown): ProviderConfig | undefined {
   }
 }
 
-function cachedProvider(source: string, item: unknown): ProviderConfig | undefined {
-  if (source === "unison") return unisonCacheProvider(item);
-  return isMissEntry(item) ? undefined : PROVIDER_BY_KEY.get(source);
+interface CachedSong {
+  videoId: string;
+  provider: ProviderConfig;
+  expiry?: number;
 }
 
-export interface LyricCacheSummary {
-  songs: number;
-  bySyncType: Record<SyncType, number>;
+function cachedSong({ videoId, source }: LyricCacheKey, item: unknown, misses: Set<string>): CachedSong | undefined {
+  const expiry = (item as Partial<TransientStorageItem> | null)?.expiry;
+  if (isExpired(expiry)) return;
+  const provider = source === "unison" ? unisonCacheProvider(item) : PROVIDER_BY_KEY.get(source);
+  if (!provider || (source !== "unison" && isMissEntry(item, misses))) return;
+  return { videoId, provider, expiry };
 }
 
-export function summarizeLyricCache(items: Record<string, unknown>): LyricCacheSummary {
-  const best = new Map<string, { priority: number; syncType: SyncType }>();
-  for (const [key, item] of Object.entries(items)) {
-    const parsed = parseLyricCacheKey(key);
-    if (!parsed || isExpired((item as { expiry?: number } | null)?.expiry)) continue;
-    const provider = cachedProvider(parsed.source, item);
-    if (!provider) continue;
-    const current = best.get(parsed.videoId);
-    if (!current || provider.priority < current.priority) {
-      best.set(parsed.videoId, { priority: provider.priority, syncType: provider.syncType });
-    }
+function summarize(songs: Iterable<CachedSong>) {
+  const best = new Map<string, ProviderConfig>();
+  const now = Date.now();
+  for (const { videoId, provider, expiry } of songs) {
+    if (isExpired(expiry, now)) continue;
+    const current = best.get(videoId);
+    if (!current || provider.priority < current.priority) best.set(videoId, provider);
   }
   const bySyncType: Record<SyncType, number> = { syllable: 0, word: 0, line: 0, unsynced: 0 };
   for (const { syncType } of best.values()) bySyncType[syncType]++;
@@ -313,132 +334,116 @@ export function summarizeLyricCache(items: Record<string, unknown>): LyricCacheS
 }
 
 export interface StorageBreakdown {
-  lyrics: LyricCacheSummary;
+  lyrics: ReturnType<typeof summarize>;
   bytes: Record<StorageCategory, number>;
   totalBytes: number;
 }
 
 const STORAGE_CATEGORIES: StorageCategory[] = ["lyrics", "themes", "offsets", "other"];
 
-function estimateBytes(items: Record<string, unknown>, keys: string[]): number {
-  return keys.reduce((sum, key) => sum + key.length + JSON.stringify(items[key]).length, 0);
-}
-
-export async function getStorageBreakdown(): Promise<StorageBreakdown> {
-  const items = await chrome.storage.local.get(null);
-  const keysByCategory = Object.fromEntries(STORAGE_CATEGORIES.map(category => [category, [] as string[]])) as Record<
-    StorageCategory,
-    string[]
-  >;
-  for (const key of Object.keys(items)) keysByCategory[storageCategoryForKey(key)].push(key);
-  const canMeasure = typeof chrome.storage.local.getBytesInUse === "function";
-  const sizes = await Promise.all(
-    STORAGE_CATEGORIES.map(category => {
-      const keys = keysByCategory[category];
-      if (!keys.length) return 0;
-      return canMeasure ? chrome.storage.local.getBytesInUse(keys) : estimateBytes(items, keys);
-    })
-  );
-  const bytes = Object.fromEntries(STORAGE_CATEGORIES.map((category, i) => [category, sizes[i]])) as Record<
-    StorageCategory,
-    number
-  >;
-  return {
-    lyrics: summarizeLyricCache(items),
-    bytes,
-    totalBytes: sizes.reduce((sum, size) => sum + size, 0),
+function storageIndex(canMeasure: boolean) {
+  const keys = {
+    lyrics: new Map<string, number>(),
+    themes: new Map<string, number>(),
+    offsets: new Map<string, number>(),
+    other: new Map<string, number>(),
   };
-}
-
-/**
- * Calculates current cache information including count and size of stored lyrics.
- * Count represents unique songs (by video ID), not individual cache entries.
- *
- * @returns {Promise<{count: number, size: number}>} Cache statistics
- */
-export async function getUpdatedCacheInfo(): Promise<{ count: number; size: number }> {
-  const result = await chrome.storage.local.get(null);
-  const lyricsKeys = Object.keys(result).filter(isLyricCacheKey);
-
-  const uniqueVideoIds = new Set<string>();
-  for (const key of lyricsKeys) {
-    const videoId = parseLyricCacheKey(key)?.videoId;
-    if (videoId) {
-      uniqueVideoIds.add(videoId);
+  const songs = new Map<string, CachedSong>();
+  const sizes: Partial<Record<StorageCategory, number>> = {};
+  function set(key: string, value: unknown, misses: Set<string>) {
+    const lyric = parseLyricCacheKey(key);
+    const group = storageCategoryForKey(key, lyric);
+    const entries = keys[group];
+    const estimate = canMeasure || value === undefined ? 0 : key.length + JSON.stringify(value).length;
+    if (canMeasure) delete sizes[group];
+    else sizes[group] = (sizes[group] ?? 0) + estimate - (entries.get(key) ?? 0);
+    if (value === undefined) entries.delete(key);
+    else entries.set(key, estimate);
+    if (lyric) {
+      const song = value === undefined ? undefined : cachedSong(lyric, value, misses);
+      if (song) songs.set(key, song);
+      else songs.delete(key);
     }
   }
-
-  const totalSize = lyricsKeys.reduce((acc, key) => {
-    const item = result[key];
-    return acc + JSON.stringify(item).length;
-  }, 0);
-
-  return {
-    count: uniqueVideoIds.size,
-    size: totalSize,
-  };
+  return { keys, songs, sizes, set };
 }
 
-/**
- * Updates and saves current cache information to sync storage.
- */
-export async function saveCacheInfo(): Promise<void> {
-  const cacheInfo = await getUpdatedCacheInfo();
-  await chrome.storage.sync.set({ cacheInfo: cacheInfo });
+// Retain keys, expiry and byte counts in the visible popup. A change during a read invalidates that read.
+export class StorageStats {
+  index?: ReturnType<typeof storageIndex>;
+  revision = 0;
+
+  update(changes: Record<string, chrome.storage.StorageChange>): void {
+    this.revision++;
+    if (!this.index) return;
+    const misses = new Set<string>();
+    for (const [key, { newValue }] of Object.entries(changes)) this.index.set(key, newValue, misses);
+  }
 }
 
-export async function refreshCacheInfo(): Promise<{ count: number; size: number }> {
-  const cacheInfo = await getUpdatedCacheInfo();
-  await chrome.storage.sync.set({ cacheInfo }).catch(error => errorCore("Failed to save cache info:", error));
-  return cacheInfo;
+/** The options page measures the live local store and refreshes on local changes. */
+export async function getStorageBreakdown(stats?: StorageStats): Promise<StorageBreakdown> {
+  const local = chrome.storage.local;
+  const canMeasure = typeof local.getBytesInUse === "function";
+  const start = stats?.revision;
+  const index = stats?.index ?? storageIndex(canMeasure);
+  if (!stats?.index) {
+    const items = await local.get(null);
+    const misses = new Set<string>();
+    for (const key of Object.keys(items)) index.set(key, items[key], misses);
+  }
+  const bytes = { lyrics: 0, themes: 0, offsets: 0, other: 0 };
+  const lyrics = summarize(index.songs.values());
+  await Promise.all(
+    STORAGE_CATEGORIES.map(async group => {
+      const entries = index.keys[group];
+      if (entries.size) bytes[group] = index.sizes[group] ?? (await local.getBytesInUse([...entries.keys()]));
+    })
+  );
+  if (stats && start === stats.revision) {
+    Object.assign(index.sizes, bytes);
+    stats.index = index;
+  }
+  return { lyrics, bytes, totalBytes: Object.values(bytes).reduce((a, b) => a + b, 0) };
 }
 
-export async function clearLyricCache(): Promise<{ count: number; size: number }> {
-  const result = await chrome.storage.local.get(null);
-  await chrome.storage.local.remove(Object.keys(result).filter(isLyricCacheKey));
-  return refreshCacheInfo();
+export function clearLyricCache(): Promise<number> {
+  return removeLocalKeysMatching(isLyricCacheKey);
 }
 
 export async function clearSongCache(videoId: string): Promise<void> {
   if (!videoId) return;
   try {
-    const prefix = `blyrics_${videoId}_`;
-    const result = await chrome.storage.local.get(null);
-    const songKeys = Object.keys(result).filter(
-      key => key.startsWith(prefix) && !PROTECTED_STORAGE_KEYS.includes(key as (typeof PROTECTED_STORAGE_KEYS)[number])
-    );
-    await chrome.storage.local.remove(songKeys);
-    await saveCacheInfo();
+    const prefix = `${LYRIC_CACHE_PREFIX}${videoId}_`;
+    await removeLocalKeysMatching(key => key.startsWith(prefix));
   } catch (error) {
     logError(error);
   }
 }
 
-/**
- * Removes expired cache entries from local storage.
- * Scans all BetterLyrics cache keys and removes those past their expiry time.
- */
-export async function purgeExpiredKeys(): Promise<void> {
-  try {
-    const now = Date.now();
-    const result = await chrome.storage.local.get(null);
-    const keysToRemove: string[] = [];
+let purging: Promise<void> | undefined;
 
-    Object.keys(result).forEach(key => {
-      if (key.startsWith("blyrics_")) {
-        const item = result[key] as TransientStorageItem;
-        if (isExpired(item.expiry, now) || isRetiredLyricCacheKey(key)) {
-          keysToRemove.push(key);
-        }
-      }
-    });
+export function purgeExpiredKeys(): Promise<void> {
+  return (purging ??= removeExpiredKeys()
+    .catch(logError)
+    .finally(() => {
+      purging = undefined;
+    }));
+}
 
-    if (keysToRemove.length) {
-      await chrome.storage.local.remove(keysToRemove);
-    }
-  } catch (error) {
-    logError(error);
-  }
+async function removeExpiredKeys(): Promise<void> {
+  const now = Date.now();
+  const expiredKeys = (items: Record<string, unknown>) =>
+    Object.keys(items).filter(
+      key =>
+        key.startsWith(LYRIC_CACHE_PREFIX) &&
+        (isExpired((items[key] as TransientStorageItem | null)?.expiry, now) || isRetiredLyricCacheKey(key))
+    );
+  const candidates = expiredKeys(await chrome.storage.local.get(null));
+  if (!candidates.length) return;
+  // A playing tab may have refreshed a result while the full store was being read.
+  const expired = expiredKeys(await chrome.storage.local.get(candidates));
+  if (expired.length) await chrome.storage.local.remove(expired);
 }
 
 /**
@@ -448,9 +453,8 @@ export async function purgeExpiredKeys(): Promise<void> {
  */
 export async function getOffsetInfo(): Promise<{ count: number }> {
   try {
-    const result = await chrome.storage.local.get(null);
-    const offsetKeys = Object.keys(result).filter(key => key.startsWith(OFFSET_STORAGE_PREFIX));
-    return { count: offsetKeys.length };
+    const keys = await localStorageKeys();
+    return { count: keys.filter(key => key.startsWith(OFFSET_STORAGE_PREFIX)).length };
   } catch (error) {
     logError(error);
     return { count: 0 };
@@ -464,10 +468,7 @@ export async function getOffsetInfo(): Promise<{ count: number }> {
  */
 export async function clearAllOffsets(): Promise<number> {
   try {
-    const result = await chrome.storage.local.get(null);
-    const offsetKeys = Object.keys(result).filter(key => key.startsWith(OFFSET_STORAGE_PREFIX));
-    await chrome.storage.local.remove(offsetKeys);
-    return offsetKeys.length;
+    return await removeLocalKeysMatching(key => key.startsWith(OFFSET_STORAGE_PREFIX));
   } catch (error) {
     logError(error);
     return 0;

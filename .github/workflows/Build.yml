@@ -47,6 +47,9 @@ jobs:
           NODE_COMPILE_CACHE: ${{ runner.temp }}/node-compile-cache
         run: npm run selfcheck
 
+      - name: Check provider stream integration
+        run: npm run check:provider-streams
+
       - name: Update version in files
         run: npm run update-version -- "${{ env.NIGHTLY_VERSION }}"
 

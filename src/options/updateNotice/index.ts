@@ -12,7 +12,7 @@ import { getStorage, peekTransientStorage, setStorage, setTransientStorage } fro
 import { parseSvgString } from "@modules/ui/lyricsDock/icons";
 import { svgIcon } from "@/options/unison/icons";
 import { isCanaryVersion } from "../store/themeBuildResolver";
-import { fetchWithTimeout } from "../store/themeStoreService";
+import { fetchWithTimeout } from "@utils";
 import { normalizeTag, shouldNotifyStableRelease } from "./decision";
 
 const CACHE_KEY = "blyrics_stableReleaseCheck";

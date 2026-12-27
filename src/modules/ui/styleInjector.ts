@@ -5,14 +5,9 @@ import { observeRendererCompatibility } from "@modules/ui/lyricsRenderer";
 import { type PlaybackTheme, playbackTheme, setPlaybackTheme } from "@core/lyricsTheme/program";
 import { CUSTOM_THEME_STYLE_ID } from "@braccato/core/constants";
 import { reloadLyrics } from "@core/appState";
-import { decompressString, isCompressed } from "@core/compression";
-import {
-  compileRicsToStyles,
-  getAppliedStoreThemeId,
-  getLocalStorage,
-  getSyncStorage,
-  loadChunkedStyles,
-} from "@core/storage";
+import { decompressPayload } from "@core/compression";
+import { compileRicsToStyles } from "@core/lyricsTheme/compile";
+import { customCSSChanged, getAppliedStoreThemeId, loadCustomCSS } from "@core/storage";
 import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
 import { mainView } from "@modules/ui/mainLyricsView";
@@ -25,10 +20,15 @@ let hasSubscribedToStyles = false;
 
 let revision = 0;
 
-export async function applyThemeSource(source: string): Promise<void> {
+async function applyThemeSource(input: string | Promise<string | null>): Promise<void> {
+  // A new edit can arrive while the old theme is still loading or decompressing.
   const current = ++revision;
+  const source = typeof input === "string" ? input : await input;
+  if (source === null || current !== revision) return;
   const theme = await compileForPlayback(source, compileRicsToStyles);
-  if (current === revision && theme) applyCustomStyles({ ...theme, stylized: playbackTheme.stylized });
+  if (current !== revision || !theme) return;
+  applyCustomStyles({ ...theme, stylized: playbackTheme.stylized });
+  if (mainView.renderer) mainView.relayout();
 }
 
 export function setStylizedAnimations(enabled: boolean) {
@@ -91,81 +91,6 @@ function applyCustomStyles(source: PlaybackTheme): void {
   }
 }
 
-interface CSSStorageData {
-  cssStorageType?: "sync" | "local" | "chunked";
-  customCSS?: string;
-  cssCompressed?: boolean;
-}
-
-function decompressStyles(css: string): string {
-  return decompressString(css);
-}
-
-export async function getAndApplyCustomStyles(): Promise<void> {
-  try {
-    const syncData = await getSyncStorage<CSSStorageData>(["cssStorageType", "customCSS", "cssCompressed"]);
-
-    let css: string | null = null;
-    let compressed = false;
-
-    if (syncData.cssStorageType === "chunked") {
-      css = await loadChunkedStyles();
-      compressed = syncData.cssCompressed || false;
-    } else if (syncData.cssStorageType === "local") {
-      const localData = await getLocalStorage<CSSStorageData>(["customCSS", "cssCompressed"]);
-      css = localData.customCSS ?? null;
-      compressed = localData.cssCompressed || false;
-    } else {
-      css = syncData.customCSS ?? null;
-      compressed = syncData.cssCompressed || false;
-    }
-
-    if (css) {
-      if (compressed || isCompressed(css)) {
-        css = decompressStyles(css);
-      }
-      await applyThemeSource(css);
-    } else {
-      await applyThemeSource("");
-    }
-  } catch (error) {
-    logError(error);
-    try {
-      const chunkedStyles = await loadChunkedStyles();
-      if (chunkedStyles) {
-        const syncCompressedData = await getSyncStorage<CSSStorageData>(["cssCompressed"]);
-        let css = chunkedStyles;
-        if (syncCompressedData.cssCompressed || isCompressed(css)) {
-          css = decompressStyles(css);
-        }
-        await applyThemeSource(css);
-        return;
-      }
-
-      const localData = await getLocalStorage<CSSStorageData>(["customCSS", "cssCompressed"]);
-      if (localData.customCSS) {
-        let css = localData.customCSS;
-        if (localData.cssCompressed || isCompressed(css)) {
-          css = decompressStyles(css);
-        }
-        await applyThemeSource(css);
-        return;
-      }
-
-      const syncData = await getSyncStorage<CSSStorageData>(["customCSS", "cssCompressed"]);
-      if (syncData.customCSS) {
-        let css = syncData.customCSS;
-        if (syncData.cssCompressed || isCompressed(css)) {
-          css = decompressStyles(css);
-        }
-        await applyThemeSource(css);
-      }
-    } catch (fallbackError) {
-      logError(fallbackError);
-    }
-  }
-}
-
 async function handleStoreThemeChange(key: string, change: { oldValue?: any; newValue?: any }): Promise<void> {
   const themeId = key.replace("storeTheme:", "");
 
@@ -187,18 +112,11 @@ export function subscribeToCustomStyles(): void {
   hasSubscribedToStyles = true;
 
   chrome.storage.onChanged.addListener(async (changes, area) => {
-    if ((area === "sync" || area === "local") && changes.customCSS) {
-      if (changes.customCSS.newValue) {
-        let css = changes.customCSS.newValue as string;
-        if (isCompressed(css)) {
-          css = decompressStyles(css);
-        }
-        await applyThemeSource(css);
-      } else {
-        // Emptied, or moved to chunks: whatever is stored now is the theme, nothing included, so a
-        // setting the last theme declared does not outlive it.
-        await getAndApplyCustomStyles();
-      }
+    if (customCSSChanged(changes, area)) {
+      // Each tab receives the save directly, including edits to an existing chunked theme.
+      const value = changes.customCSS?.newValue;
+      const source = typeof value === "string" && value ? decompressPayload(value) : loadCustomCSS();
+      await applyThemeSource(source).catch(logError);
     }
 
     if (area === "local") {
@@ -209,5 +127,5 @@ export function subscribeToCustomStyles(): void {
       }
     }
   });
-  getAndApplyCustomStyles();
+  void applyThemeSource(loadCustomCSS()).catch(logError);
 }

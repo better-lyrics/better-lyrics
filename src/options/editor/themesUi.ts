@@ -5,7 +5,6 @@ import {
   handleSaveTheme,
   initStoreThemeListener,
   openThemeModal,
-  preloadInstalledThemeImages,
   setThemeName,
 } from "@/options/editor/features/themes";
 import { deleteThemeBtn, editThemeBtn, themeNameText, themeSelectorBtn } from "@/options/editor/ui/dom";
@@ -34,5 +33,4 @@ export async function initializeThemes(): Promise<void> {
 
   logEditor("Loading theme name and initial CSS");
   await Promise.allSettled([setThemeName(), storageManager.loadInitialCSS()]);
-  preloadInstalledThemeImages();
 }

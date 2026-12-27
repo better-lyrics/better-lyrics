@@ -4,10 +4,9 @@ import {
   fetchFullTheme,
   fetchSingleStoreTheme,
   fetchThemeCSS,
-  fetchThemeMetadata,
   resolveRegistryInstallUrls,
 } from "@/options/store/themeStoreService";
-import type { InstalledStoreTheme, StoreTheme, ThemeSource } from "./types";
+import type { InstalledStoreTheme, StoreTheme, StoreThemeMetadata, ThemeSource } from "@/options/store/types";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { logStore, warnStore } from "@core/logger";
 
@@ -30,6 +29,15 @@ const THEME_PREFIX = "storeTheme:";
 const ACTIVE_STORE_THEME_KEY = "activeStoreTheme";
 
 const LEGACY_STORAGE_KEY = "installedStoreThemes";
+
+export function onStoreThemesChanged(invalidate: () => void): void {
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === "sync" && changes[ACTIVE_STORE_THEME_KEY]) invalidate();
+    if (area === "local" && Object.keys(changes).some(key => key === THEME_INDEX_KEY || key.startsWith(THEME_PREFIX))) {
+      invalidate();
+    }
+  });
+}
 
 interface ThemeIndex {
   themeIds: string[];
@@ -217,26 +225,6 @@ export async function installMarketplaceTheme(id: string): Promise<InstalledStor
   return installTheme(theme, { source: "marketplace" });
 }
 
-async function checkForThemeUpdates(
-  installed: InstalledStoreTheme[],
-  storeThemes: StoreTheme[]
-): Promise<Map<string, StoreTheme>> {
-  const updates = new Map<string, StoreTheme>();
-
-  for (const installedTheme of installed) {
-    const storeTheme = storeThemes.find(t => t.id === installedTheme.id);
-    if (
-      storeTheme &&
-      isThemeCompatible(storeTheme) &&
-      (storeTheme.version !== installedTheme.version || !isThemeCompatible(installedTheme))
-    ) {
-      updates.set(installedTheme.id, storeTheme);
-    }
-  }
-
-  return updates;
-}
-
 async function updateTheme(theme: StoreTheme, previous: InstalledStoreTheme): Promise<InstalledStoreTheme> {
   return installTheme(theme, {
     source: previous.source,
@@ -260,20 +248,25 @@ async function syncAppliedThemeCss(theme: InstalledStoreTheme): Promise<void> {
   logStore(`Re-applied active theme after update: ${theme.title}`);
 }
 
+function shouldUpdate(previous: InstalledStoreTheme, next: StoreThemeMetadata, refreshCover = false): boolean {
+  return isThemeCompatible(next) && (refreshCover || next.version !== previous.version || !isThemeCompatible(previous));
+}
+
 export async function performSilentUpdates(storeThemes: StoreTheme[]): Promise<string[]> {
-  const installed = (await getInstalledStoreThemes()).filter(theme => theme.source !== "url");
-  const updates = await checkForThemeUpdates(installed, storeThemes);
+  if (!storeThemes.length) return [];
+  const available = new Map<string, StoreTheme>();
+  for (const theme of storeThemes) {
+    if (!available.has(theme.id)) available.set(theme.id, theme);
+  }
   const updatedIds: string[] = [];
 
-  if (updates.size === 0) return updatedIds;
-
-  const installedById = new Map(installed.map(theme => [theme.id, theme]));
-
-  for (const [themeId, storeTheme] of updates) {
+  for (const previous of await getInstalledStoreThemes()) {
+    if (previous.source === "url") continue;
+    const themeId = previous.id;
+    const storeTheme = available.get(themeId);
+    if (!storeTheme || !shouldUpdate(previous, storeTheme)) continue;
+    available.delete(themeId);
     try {
-      const previous = installedById.get(themeId);
-      if (!previous) continue;
-
       const updated = await updateTheme(storeTheme, previous);
       updatedIds.push(themeId);
       logStore(`Auto-updated theme: ${storeTheme.title} to v${storeTheme.version}`);
@@ -287,28 +280,18 @@ export async function performSilentUpdates(storeThemes: StoreTheme[]): Promise<s
   return updatedIds;
 }
 
-export async function performUrlThemeUpdates(): Promise<string[]> {
-  const installed = await getInstalledStoreThemes();
-  const urlThemes = installed.filter(t => t.source === "url");
+async function updateUrlThemes(installed: InstalledStoreTheme[], refreshCovers: boolean): Promise<string[]> {
   const updatedIds: string[] = [];
 
-  if (urlThemes.length === 0) return updatedIds;
-
-  for (const theme of urlThemes) {
+  for (const theme of installed) {
+    if (theme.source !== "url" || (refreshCovers && theme.coverUrl)) continue;
     try {
-      const metadata = await fetchThemeMetadata(theme.repo, theme.branch);
-      if (!isThemeCompatible(metadata) || (metadata.version === theme.version && isThemeCompatible(theme))) continue;
-
-      const fullTheme = await fetchFullTheme(theme.repo, theme.branch);
-      if (!isThemeCompatible(fullTheme)) continue;
-      const updated = await installTheme(fullTheme, {
-        source: "url",
-        sourceUrl: theme.sourceUrl,
-        branch: theme.branch,
-      });
-
+      const fullTheme = await fetchFullTheme(theme.repo, theme.branch, metadata =>
+        shouldUpdate(theme, metadata, refreshCovers)
+      );
+      if (!fullTheme) continue;
+      const updated = await updateTheme(fullTheme, theme);
       updatedIds.push(theme.id);
-
       await syncAppliedThemeCss(updated);
     } catch (err) {
       warnStore(`Failed to check/update URL theme ${theme.id}:`, err);
@@ -318,27 +301,10 @@ export async function performUrlThemeUpdates(): Promise<string[]> {
   return updatedIds;
 }
 
-export async function refreshUrlThemesMetadata(): Promise<number> {
-  const installed = await getInstalledStoreThemes();
-  const urlThemesNeedingRefresh = installed.filter(t => t.source === "url" && !t.coverUrl);
-  let refreshedCount = 0;
+export async function performUrlThemeUpdates(): Promise<string[]> {
+  return updateUrlThemes(await getInstalledStoreThemes(), false);
+}
 
-  for (const theme of urlThemesNeedingRefresh) {
-    try {
-      const fullTheme = await fetchFullTheme(theme.repo, theme.branch);
-      if (!isThemeCompatible(fullTheme)) continue;
-      const updated = await installTheme(fullTheme, {
-        source: "url",
-        sourceUrl: theme.sourceUrl,
-        branch: theme.branch,
-      });
-      refreshedCount++;
-
-      await syncAppliedThemeCss(updated);
-    } catch (err) {
-      warnStore(`Failed to refresh URL theme ${theme.id}:`, err);
-    }
-  }
-
-  return refreshedCount;
+export async function refreshUrlThemesMetadata(installed: InstalledStoreTheme[]): Promise<number> {
+  return (await updateUrlThemes(installed, true)).length;
 }

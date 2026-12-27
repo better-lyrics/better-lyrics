@@ -1,5 +1,5 @@
-import { compressString } from "./compression";
-import { getLocalStorage, isLyricCacheKey } from "@core/storage";
+import { compressPayload } from "@core/compression";
+import { getLocalStorage, clearLyricCache, removeLocalKeysMatching } from "@core/storage";
 import { errorCore, logCore } from "@core/logger";
 
 const SYNC_STORAGE_LIMIT = 7000;
@@ -8,17 +8,13 @@ const LOCAL_STORAGE_TOTAL = 5 * 1024 * 1024;
 const CHUNK_SIZE = 100 * 1024;
 const COMPRESSION_THRESHOLD = 50000;
 const SPACE_HEADROOM = 1.2;
-const MAX_RETRY_ATTEMPTS = 3;
+
+type StorageStrategy = "local" | "sync" | "chunked";
 
 interface SaveResult {
   success: boolean;
-  strategy?: "local" | "sync" | "chunked";
+  strategy?: StorageStrategy;
   error?: any;
-}
-
-interface ChunkMetadata {
-  customCSS_chunked?: boolean;
-  customCSS_chunkCount?: number;
 }
 
 /** Theme records come from unvalidated metadata.json, so creators may be absent or not an array. */
@@ -30,161 +26,91 @@ export function buildStoreThemeContent(title: string, creators: string[] | undef
   return `/* ${title}, a marketplace theme by ${formatCreators(creators)} */\n\n${css}\n`;
 }
 
-// -- Space Reclamation --------------------------
-
-async function getStorageUsage(): Promise<{ used: number; total: number }> {
-  const bytesInUse = await chrome.storage.local.getBytesInUse();
-  return { used: bytesInUse, total: LOCAL_STORAGE_TOTAL };
-}
-
-async function clearCSSChunks(): Promise<void> {
-  const allData = await chrome.storage.local.get(null);
-  const chunkKeys = Object.keys(allData).filter(key => key.startsWith("customCSS_chunk_"));
-  if (chunkKeys.length > 0) {
-    await chrome.storage.local.remove(chunkKeys);
+async function reserveLocalSpace(bytes: number): Promise<void> {
+  const { local } = chrome.storage;
+  if (
+    typeof local.getBytesInUse === "function" &&
+    (await local.getBytesInUse()) + bytes * SPACE_HEADROOM > LOCAL_STORAGE_TOTAL
+  ) {
+    const removed = await clearLyricCache();
+    logCore("Removed cached lyrics to make room for CSS:", removed);
   }
 }
 
-async function clearLyricsCacheIfNeeded(requiredSpace: number): Promise<void> {
-  const usage = await getStorageUsage();
-  const availableSpace = usage.total - usage.used;
+async function storeCSS(css: string, bytes: number, cssCompressed: boolean, strategy: StorageStrategy) {
+  const { local, sync } = chrome.storage;
+  const metadata = { cssStorageType: strategy, cssCompressed };
+  // An interrupted save in an older version can leave chunks without a count.
+  const keys = ["customCSS_chunkCount", "customCSS_chunked", "customCSS_chunk_0"];
+  if (strategy === "sync") keys.push("customCSS", "cssCompressed");
+  const [previous] = await Promise.all([
+    getLocalStorage<{ customCSS_chunkCount?: number }>(strategy === "chunked" ? "customCSS_chunkCount" : keys),
+    strategy !== "sync" && reserveLocalSpace(bytes),
+  ]);
 
-  logCore(`Available space: ${availableSpace} bytes, Required: ${requiredSpace} bytes`);
-
-  if (availableSpace < requiredSpace) {
-    logCore("Not enough space, clearing lyrics cache...");
-    const allData = await chrome.storage.local.get(null);
-    const lyricsKeys = Object.keys(allData).filter(isLyricCacheKey);
-
-    if (lyricsKeys.length > 0) {
-      logCore(`Removing ${lyricsKeys.length} cached lyrics entries`);
-      await chrome.storage.local.remove(lyricsKeys);
-
-      const newUsage = await getStorageUsage();
-      logCore(`Storage after cache clear: ${newUsage.used} / ${newUsage.total} bytes`);
+  if (strategy === "chunked") {
+    const count = Math.ceil(css.length / CHUNK_SIZE);
+    const chunks: Record<string, string> = {};
+    for (let i = 0; i < count; i++) {
+      chunks[`customCSS_chunk_${i}`] = css.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
     }
-  }
-}
-
-// -- Write Strategies --------------------------
-
-async function saveChunkedCSS(css: string): Promise<void> {
-  logCore(`Saving CSS in chunks. Total size: ${css.length} bytes`);
-
-  const storageUsage = await getStorageUsage();
-  logCore(`Storage usage before save: ${storageUsage.used} / ${storageUsage.total} bytes`);
-
-  await clearLyricsCacheIfNeeded(css.length * SPACE_HEADROOM);
-
-  const chunks: string[] = [];
-  for (let i = 0; i < css.length; i += CHUNK_SIZE) {
-    chunks.push(css.substring(i, i + CHUNK_SIZE));
-  }
-
-  logCore(`Splitting into ${chunks.length} chunks of ~${CHUNK_SIZE} bytes each`);
-
-  const oldMetadata = await getLocalStorage<ChunkMetadata>(["customCSS_chunkCount"]);
-  const oldChunkCount = oldMetadata.customCSS_chunkCount || 0;
-
-  for (let i = 0; i < chunks.length; i++) {
-    try {
-      await chrome.storage.local.set({ [`customCSS_chunk_${i}`]: chunks[i] });
-      logCore(`Saved chunk ${i + 1}/${chunks.length} (${chunks[i].length} bytes)`);
-    } catch (error) {
-      errorCore(`Failed to save chunk ${i}:`, error);
-      throw error;
+    // Deliver a consistent set to storage listeners, including readers in other tabs.
+    await local.set({ ...chunks, customCSS_chunked: true, customCSS_chunkCount: count });
+    await sync.set({ ...metadata, customCSS_chunkCount: count });
+    await local.remove(["customCSS", "cssCompressed"]);
+    if ((previous.customCSS_chunkCount ?? 0) > count) {
+      await removeLocalKeysMatching(key => key.startsWith("customCSS_chunk_") && !Object.hasOwn(chunks, key));
     }
-  }
-
-  await chrome.storage.local.set({
-    customCSS_chunked: true,
-    customCSS_chunkCount: chunks.length,
-  });
-  await chrome.storage.sync.set({
-    cssStorageType: "chunked",
-    customCSS_chunkCount: chunks.length,
-  });
-
-  await chrome.storage.local.remove(["customCSS", "cssCompressed"]);
-  await chrome.storage.sync.remove("customCSS");
-
-  if (oldChunkCount > chunks.length) {
-    const extraChunkKeys = Array.from(
-      { length: oldChunkCount - chunks.length },
-      (_, i) => `customCSS_chunk_${chunks.length + i}`
-    );
-    await chrome.storage.local.remove(extraChunkKeys);
-  }
-
-  const finalUsage = await getStorageUsage();
-  logCore(`Storage usage after save: ${finalUsage.used} / ${finalUsage.total} bytes`);
-}
-
-function getStorageStrategy(css: string): "local" | "sync" | "chunked" {
-  const cssSize = new Blob([css]).size;
-  if (cssSize > LOCAL_STORAGE_SAFE_LIMIT) {
-    return "chunked";
-  }
-  return cssSize > SYNC_STORAGE_LIMIT ? "local" : "sync";
-}
-
-export async function saveCustomCss(css: string, retryCount = 0): Promise<SaveResult> {
-  try {
-    const cssSize = new Blob([css]).size;
-    logCore(`Saving CSS: ${cssSize} bytes (${(cssSize / 1024).toFixed(2)} KB)`);
-
-    const shouldCompress = cssSize > COMPRESSION_THRESHOLD;
-    const cssToStore = shouldCompress ? compressString(css) : css;
-    const compressedSize = new Blob([cssToStore]).size;
-
-    if (shouldCompress) {
-      const ratio = ((1 - compressedSize / cssSize) * 100).toFixed(1);
-      logCore(`Compressed: ${compressedSize} bytes (${ratio}% reduction)`);
-    }
-
-    const strategy = getStorageStrategy(cssToStore);
-    logCore(`Selected strategy: ${strategy}`);
-
-    if (strategy === "chunked") {
-      await saveChunkedCSS(cssToStore);
-      await chrome.storage.sync.set({ cssCompressed: shouldCompress });
-      return { success: true, strategy: "chunked" };
-    }
-
-    if (strategy === "local") {
-      await clearLyricsCacheIfNeeded(compressedSize * SPACE_HEADROOM);
-      await chrome.storage.local.set({ customCSS: cssToStore, cssCompressed: shouldCompress });
-      await chrome.storage.sync.set({ cssStorageType: "local", cssCompressed: shouldCompress });
-      await clearCSSChunks();
-      await chrome.storage.sync.remove("customCSS");
-      logCore("Saved to local storage");
+  } else {
+    if (strategy === "sync") {
+      await sync.set({ ...metadata, customCSS: css });
     } else {
-      await chrome.storage.sync.set({ customCSS: cssToStore, cssStorageType: "sync", cssCompressed: shouldCompress });
-      await clearCSSChunks();
-      await chrome.storage.local.remove(["customCSS", "cssCompressed"]);
-      logCore("Saved to sync storage");
+      await local.set({ customCSS: css, cssCompressed });
+      await sync.set(metadata);
     }
 
+    const obsolete = Object.keys(previous);
+    if (obsolete.some(key => key.startsWith("customCSS_chunk"))) {
+      await removeLocalKeysMatching(key => key.startsWith("customCSS_chunk_") || obsolete.includes(key));
+    } else if (obsolete.length) {
+      await local.remove(obsolete);
+    }
+  }
+  if (strategy !== "sync") await sync.remove("customCSS");
+}
+
+let lastWrite: Promise<SaveResult> | undefined;
+
+export function saveCustomCss(css: string): Promise<SaveResult> {
+  // Compression can finish out of order, and the payload and its storage mode must stay together.
+  if (globalThis.navigator?.locks) return navigator.locks.request("blyrics-custom-css", () => writeCSS(css));
+  // Without Web Locks we can still serialize saves within this editor.
+  const write = () => writeCSS(css);
+  lastWrite = lastWrite ? lastWrite.then(write, write) : write();
+  return lastWrite;
+}
+
+async function writeCSS(css: string): Promise<SaveResult> {
+  const utf8 = new TextEncoder().encode(css);
+  const payload = utf8.length > COMPRESSION_THRESHOLD ? await compressPayload(css, utf8) : css;
+  // Compressed values are ASCII. A failed compression returns the original source.
+  const compressed = payload !== css;
+  const bytes = compressed ? payload.length : utf8.length;
+  const strategy = bytes > LOCAL_STORAGE_SAFE_LIMIT ? "chunked" : bytes > SYNC_STORAGE_LIMIT ? "local" : "sync";
+  try {
+    await storeCSS(payload, bytes, compressed, strategy);
     return { success: true, strategy };
-  } catch (error: any) {
-    errorCore("Storage save attempt failed:", error);
-
-    if (error.message?.includes("quota") && retryCount < MAX_RETRY_ATTEMPTS) {
+  } catch (error) {
+    if (strategy !== "chunked" && /quota/i.test(String(error instanceof Error ? error.message : error))) {
       try {
-        logCore("Attempting chunked storage fallback...");
-        const cssSize = new Blob([css]).size;
-        const shouldCompress = cssSize > COMPRESSION_THRESHOLD;
-        const cssToStore = shouldCompress ? compressString(css) : css;
-
-        await saveChunkedCSS(cssToStore);
-        await chrome.storage.sync.set({ cssCompressed: shouldCompress });
+        await storeCSS(payload, bytes, compressed, "chunked");
         return { success: true, strategy: "chunked" };
       } catch (chunkError) {
         errorCore("Chunked storage fallback failed:", chunkError);
         return { success: false, error: chunkError };
       }
     }
-
+    errorCore("Storage save attempt failed:", error);
     return { success: false, error };
   }
 }

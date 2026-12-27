@@ -64,6 +64,7 @@ import { renderRevisionsPage } from "@/options/unison/revisions/revisionList";
 import { type RevisionHost, createBackButton, createButton } from "@/options/unison/revisions/revisionUi";
 import { createActionMenu } from "@/ui/actionMenu";
 import { createDropdown, type Dropdown } from "@/ui/dropdown";
+import { element } from "@/ui/element";
 import { createModal, isAnyModalOpen } from "@/ui/modal";
 import { renderSortChip } from "@/ui/sortIcon";
 import { initTabStrip, type TabStrip } from "@/ui/tabStrip";
@@ -230,16 +231,18 @@ function showView(view: View): void {
   else submitNav?.removeAttribute("aria-current");
 }
 
+function pageHref(params: Record<string, string>): string {
+  const query = new URLSearchParams(params).toString();
+  const path = window.location.origin + window.location.pathname;
+  return query ? `${path}?${query}` : path;
+}
+
 function navigateTo(params: Record<string, string>, options: { replace?: boolean } = {}): void {
-  const base = window.location.pathname;
-  const url = new URL(base, window.location.origin);
-  for (const [key, value] of Object.entries(params)) {
-    url.searchParams.set(key, value);
-  }
+  const href = pageHref(params);
   if (options.replace) {
-    window.history.replaceState(window.history.state, "", url.toString());
+    window.history.replaceState(window.history.state, "", href);
   } else {
-    window.history.pushState({ inApp: true }, "", url.toString());
+    window.history.pushState({ inApp: true }, "", href);
   }
   routeFromParams();
 }
@@ -509,7 +512,7 @@ function clearFeedTabCache(cache: FeedTabCache): void {
   cache.hasMore = true;
   cache.loaded = false;
   cache.scrollY = 0;
-  while (cache.fragment.firstChild) cache.fragment.removeChild(cache.fragment.firstChild);
+  cache.fragment.replaceChildren();
 }
 
 function onFilterChange(): void {
@@ -564,10 +567,6 @@ function setupFilterShortcuts(): void {
   });
 }
 
-function loadActiveTabPage(): Promise<void> {
-  return activeFeedTab === "mine" ? loadMySubmissions() : loadFeed();
-}
-
 function updateSentinel(): void {
   const cache = feedTabCache[activeFeedTab];
   feedMoreBtn.hidden = !cache.hasMore || !cache.loaded;
@@ -582,39 +581,26 @@ function updateSentinel(): void {
   });
 }
 
-function appendToTab(tab: FeedTabName, node: Node): void {
-  if (tab === activeFeedTab && !feedContainer.hidden) {
-    feedContainer.appendChild(node);
-  } else {
-    feedTabCache[tab].fragment.appendChild(node);
-  }
-}
-
 // -- Feed Tabs --------------------------
 
 let feedTabs: TabStrip | undefined;
 let resultsMeta: HTMLElement;
 
 function createFeedTab(name: FeedTabName, label: string): HTMLButtonElement {
-  const tab = document.createElement("button");
+  const tab = element("button", "ui-tabs__tab", label);
   tab.type = "button";
-  tab.className = "ui-tabs__tab";
   tab.dataset.tab = name;
   tab.id = `unison-feed-tab-${name}`;
   tab.setAttribute("aria-controls", "unison-feed");
-  tab.textContent = label;
   return tab;
 }
 
 function setupFeedTabs(): void {
-  const tabsRow = document.createElement("div");
-  tabsRow.className = "unison-feed-tabs";
+  const tabsRow = element("div", "unison-feed-tabs");
 
-  const strip = document.createElement("div");
-  strip.className = "ui-tabs";
+  const strip = element("div", "ui-tabs");
   strip.setAttribute("aria-label", t("unison_feedTabsLabel"));
-  const bar = document.createElement("span");
-  bar.className = "ui-tabs__bar";
+  const bar = element("span", "ui-tabs__bar");
   bar.setAttribute("aria-hidden", "true");
   const tabRecent = createFeedTab("recent", t("unison_tabFeed"));
   tabRecent.setAttribute("aria-selected", String(activeFeedTab === "recent"));
@@ -622,8 +608,7 @@ function setupFeedTabs(): void {
   tabMine.setAttribute("aria-selected", String(activeFeedTab === "mine"));
   strip.append(bar, tabRecent, tabMine);
 
-  resultsMeta = document.createElement("span");
-  resultsMeta.className = "unison-results-meta";
+  resultsMeta = element("span", "unison-results-meta");
   resultsMeta.hidden = true;
 
   tabsRow.append(strip, resultsMeta);
@@ -675,10 +660,8 @@ function isDefaultFilters(filters: FeedFilters): boolean {
 }
 
 function createFeedEmptyState(tab: FeedTabName, filters: FeedFilters): HTMLElement {
-  const wrap = document.createElement("div");
-  wrap.className = "unison-empty-state";
-  const title = document.createElement("p");
-  title.className = "unison-empty-state__title";
+  const wrap = element("div", "unison-empty-state");
+  const title = element("p", "unison-empty-state__title");
   if (!isDefaultFilters(filters)) {
     title.textContent = t("unison_noFilterResults");
     wrap.appendChild(title);
@@ -687,87 +670,43 @@ function createFeedEmptyState(tab: FeedTabName, filters: FeedFilters): HTMLEleme
   title.textContent = tab === "mine" ? t("unison_noSubmissions") : t("unison_noFeedYet");
   wrap.appendChild(title);
   if (tab === "mine") {
-    const hint = document.createElement("p");
-    hint.className = "unison-empty-state__hint";
-    hint.textContent = t("unison_emptyMineHint");
-    const submit = document.createElement("button");
-    submit.type = "button";
-    submit.className = "ui-button ui-button--header";
-    submit.append(svgIcon("submit"), t("unison_submit"));
+    const hint = element("p", "unison-empty-state__hint", t("unison_emptyMineHint"));
+    const submit = createButton({ label: t("unison_submit"), icon: "submit" });
     submit.addEventListener("click", () => navigateTo({ submit: "true" }));
     wrap.append(hint, submit);
   }
   return wrap;
 }
 
-async function loadMySubmissions(): Promise<void> {
-  const cache = feedTabCache.mine;
+async function loadActiveTabPage(): Promise<void> {
+  const tab = activeFeedTab;
+  const cache = feedTabCache[tab];
   if (cache.loading || !cache.hasMore) return;
   cache.loading = true;
-  const token = cache.requestId;
+  const { cursor, requestId } = cache;
   try {
-    const cursor = cache.cursor;
-    const result = await getMySubmissions(cursor, cache.filters);
-    if (token !== cache.requestId) return;
+    const load = tab === "mine" ? getMySubmissions : getFeed;
+    const result = await load(cursor, cache.filters);
+    if (requestId !== cache.requestId) return;
 
-    const realEntries = result.success ? result.data.entries : [];
-    const stubEntries = IS_DEV && cursor === undefined ? [DEV_STUB_SUBMISSION, ...devFixtures.feed()] : [];
-    const entries = [...stubEntries, ...realEntries];
-
-    if (entries.length === 0) {
-      if (cursor === undefined && result.success) {
-        appendToTab("mine", createFeedEmptyState("mine", cache.filters));
-      }
-      cache.hasMore = false;
-      cache.loaded = true;
-      return;
+    const target = tab === activeFeedTab && !feedContainer.hidden ? feedContainer : cache.fragment;
+    let entries = result.success ? result.data.entries : [];
+    if (IS_DEV && tab === "mine" && cursor === undefined) {
+      entries = [DEV_STUB_SUBMISSION, ...devFixtures.feed(), ...entries];
     }
 
-    for (const entry of entries) {
-      appendToTab("mine", createLyricsCard(entry));
+    if (entries.length) {
+      target.append(...entries.map(createLyricsCard));
+      cache.cursor = result.success ? result.data.nextCursor : undefined;
+    } else if (cursor === undefined && result.success) {
+      target.appendChild(createFeedEmptyState(tab, cache.filters));
     }
-
-    cache.cursor = result.success ? result.data.nextCursor : undefined;
-    cache.hasMore = cache.cursor !== undefined;
+    cache.hasMore = entries.length > 0 && cache.cursor !== undefined;
     cache.loaded = true;
   } finally {
-    if (token === cache.requestId) {
+    if (requestId === cache.requestId) {
       cache.loading = false;
-      if (activeFeedTab === "mine") updateSentinel();
-    }
-  }
-}
-
-async function loadFeed(): Promise<void> {
-  const cache = feedTabCache.recent;
-  if (cache.loading || !cache.hasMore) return;
-  cache.loading = true;
-  const token = cache.requestId;
-  try {
-    const cursor = cache.cursor;
-    const result = await getFeed(cursor, cache.filters);
-    if (token !== cache.requestId) return;
-
-    if (!result.success || result.data.entries.length === 0) {
-      if (cursor === undefined && result.success) {
-        appendToTab("recent", createFeedEmptyState("recent", cache.filters));
-      }
-      cache.hasMore = false;
-      cache.loaded = true;
-      return;
-    }
-
-    for (const entry of result.data.entries) {
-      appendToTab("recent", createLyricsCard(entry));
-    }
-
-    cache.cursor = result.data.nextCursor;
-    cache.hasMore = cache.cursor !== undefined;
-    cache.loaded = true;
-  } finally {
-    if (token === cache.requestId) {
-      cache.loading = false;
-      if (activeFeedTab === "recent") updateSentinel();
+      if (tab === activeFeedTab) updateSentinel();
     }
   }
 }
@@ -845,9 +784,7 @@ async function performSearch(query: string, view: AbortSignal): Promise<void> {
     return;
   }
 
-  for (const entry of result.data) {
-    resultsGrid.appendChild(createLyricsCard(entry));
-  }
+  resultsGrid.append(...result.data.map(createLyricsCard));
 }
 
 function renderResultsMeta(query: string, count: number): void {
@@ -866,15 +803,10 @@ function formatScoreNumber(score: number): string {
 // -- Lyrics Card --------------------------
 
 function createLyricsCard(entry: UnisonSearchEntry | UnisonFeedEntry): HTMLElement {
-  const card = document.createElement("a");
-  card.className = "ui-tile unison-card";
+  const card = element("a", "ui-tile unison-card");
 
-  const navParams: Record<string, string> = { id: String(entry.id) };
-  const cardUrl = new URL(window.location.pathname, window.location.origin);
-  for (const [key, value] of Object.entries(navParams)) {
-    cardUrl.searchParams.set(key, value);
-  }
-  card.href = cardUrl.toString();
+  const navParams = { id: String(entry.id) };
+  card.href = pageHref(navParams);
 
   if ("userVote" in entry && entry.userVote === 1) {
     card.classList.add("unison-card--voted-up");
@@ -888,76 +820,37 @@ function createLyricsCard(entry: UnisonSearchEntry | UnisonFeedEntry): HTMLEleme
     navigateTo(navParams);
   });
 
-  const header = document.createElement("div");
-  header.className = "unison-card-header";
+  const header = element("div", "unison-card-header");
+  header.append(element("h3", "unison-card-title", entry.song), element("p", "unison-card-artist", entry.artist));
 
-  const title = document.createElement("h3");
-  title.className = "unison-card-title";
-  title.textContent = entry.song;
+  const badges = element("div", "unison-card-badges");
+  badges.append(
+    element("span", "ui-badge ui-badge--accent", t(`unison_format_${entry.format}`)),
+    createSyncTag(syncTypeForLyric(entry.syncType, entry.format)),
+    createConfidenceBadge(entry.confidence)
+  );
 
-  const artist = document.createElement("p");
-  artist.className = "unison-card-artist";
-  artist.textContent = entry.artist;
-
-  header.appendChild(title);
-  header.appendChild(artist);
-
-  const badges = document.createElement("div");
-  badges.className = "unison-card-badges";
-
-  const formatBadge = document.createElement("span");
-  formatBadge.className = "ui-badge ui-badge--accent";
-  formatBadge.textContent = t(`unison_format_${entry.format}`);
-  badges.appendChild(formatBadge);
-
-  badges.appendChild(createSyncTag(syncTypeForLyric(entry.syncType, entry.format)));
-
-  badges.appendChild(createConfidenceBadge(entry.confidence));
-
-  const footer = document.createElement("div");
-  footer.className = "unison-card-footer";
-
-  const scoreGroup = document.createElement("span");
-  scoreGroup.className = "unison-card-score-group";
-
-  const score = document.createElement("span");
-  score.className = "unison-card-score";
-  score.textContent = `${entry.effectiveScore >= 0 ? "+" : ""}${formatScoreNumber(entry.effectiveScore)}`;
-
-  const sep = document.createElement("span");
-  sep.className = "unison-card-sep";
-  sep.textContent = "\u00B7";
-
-  const votes = document.createElement("span");
-  votes.className = "unison-card-votes";
-  votes.textContent = `${entry.voteCount} ${t("unison_votes")}`;
-
-  scoreGroup.appendChild(score);
-  scoreGroup.appendChild(sep);
-  scoreGroup.appendChild(votes);
+  const footer = element("div", "unison-card-footer");
+  const scoreGroup = element("span", "unison-card-score-group");
+  const score = `${entry.effectiveScore >= 0 ? "+" : ""}${formatScoreNumber(entry.effectiveScore)}`;
+  scoreGroup.append(
+    element("span", "unison-card-score", score),
+    element("span", "unison-card-sep", "\u00B7"),
+    element("span", "unison-card-votes", `${entry.voteCount} ${t("unison_votes")}`)
+  );
   footer.appendChild(scoreGroup);
 
-  const meta = document.createElement("span");
-  meta.className = "unison-card-meta";
-  if (entry.submitter) meta.appendChild(createSubmitterByline(entry.submitter));
-  if ("createdAt" in entry) {
-    if (meta.childElementCount) {
-      const dot = document.createElement("span");
-      dot.className = "unison-card-sep";
-      dot.textContent = "\u00B7";
-      meta.appendChild(dot);
+  if (entry.submitter || "createdAt" in entry) {
+    const meta = element("span", "unison-card-meta");
+    if (entry.submitter) meta.appendChild(createSubmitterByline(entry.submitter));
+    if ("createdAt" in entry) {
+      if (entry.submitter) meta.appendChild(element("span", "unison-card-sep", "\u00B7"));
+      meta.appendChild(element("span", "unison-card-time", formatTimeAgo(entry.createdAt * 1000, "narrow")));
     }
-    const time = document.createElement("span");
-    time.className = "unison-card-time";
-    time.textContent = formatTimeAgo(entry.createdAt * 1000, "narrow");
-    meta.appendChild(time);
+    footer.appendChild(meta);
   }
-  if (meta.childElementCount) footer.appendChild(meta);
 
-  card.appendChild(header);
-  card.appendChild(badges);
-  card.appendChild(footer);
-
+  card.append(header, badges, footer);
   return card;
 }
 
@@ -970,18 +863,15 @@ function renderDetailSkeleton(): void {
   revisionSlot.replaceChildren();
   savebarSlot.replaceChildren();
 
-  const titleSkel = document.createElement("div");
-  titleSkel.className = "ui-skeleton";
+  const titleSkel = element("div", "ui-skeleton");
   titleSkel.style.width = "60%";
   titleSkel.style.height = "1.25rem";
 
-  const artistSkel = document.createElement("div");
-  artistSkel.className = "ui-skeleton";
+  const artistSkel = element("div", "ui-skeleton");
   artistSkel.style.width = "40%";
   artistSkel.style.height = "0.875rem";
 
-  const metaSkel = document.createElement("div");
-  metaSkel.className = "ui-skeleton";
+  const metaSkel = element("div", "ui-skeleton");
   metaSkel.style.width = "100%";
   metaSkel.style.height = "6rem";
 
@@ -990,14 +880,12 @@ function renderDetailSkeleton(): void {
   detailMeta.appendChild(metaSkel);
 
   renderPreviewInto(detailPreview, "", false, detailPreviewHead);
-  const previewSkel = document.createElement("div");
-  previewSkel.className = "ui-skeleton";
+  const previewSkel = element("div", "ui-skeleton");
   previewSkel.style.width = "100%";
   previewSkel.style.height = "50vh";
   detailPreview.appendChild(previewSkel);
 
-  const lyricsSkel = document.createElement("div");
-  lyricsSkel.className = "ui-skeleton";
+  const lyricsSkel = element("div", "ui-skeleton");
   lyricsSkel.style.width = "100%";
   lyricsSkel.style.height = "50vh";
   detailLyrics.appendChild(lyricsSkel);
@@ -1036,16 +924,11 @@ async function renderDetail(entry: UnisonLyricsEntry, view: AbortSignal): Promis
   savebarSlot.replaceChildren();
 
   // -- Meta sidebar
-  const title = document.createElement("h2");
-  title.className = "unison-detail-title";
-  title.textContent = entry.song;
+  const title = element("h2", "unison-detail-title", entry.song);
 
-  const artist = document.createElement("p");
-  artist.className = "unison-detail-artist";
-  artist.textContent = entry.artist;
+  const artist = element("p", "unison-detail-artist", entry.artist);
 
-  const metaTable = document.createElement("table");
-  metaTable.className = "unison-detail-table";
+  const metaTable = element("table", "unison-detail-table");
 
   appendMetaRow(metaTable, t("unison_format"), t(`unison_format_${entry.format}`));
   appendMetaRow(metaTable, t("unison_sync"), createSyncTag(syncTypeForLyric(entry.syncType, entry.format)));
@@ -1055,38 +938,22 @@ async function renderDetail(entry: UnisonLyricsEntry, view: AbortSignal): Promis
   if (entry.submitter) appendMetaRow(metaTable, t("unison_uploadedBy"), createUploaderCell(entry.submitter));
   if (entry.editors?.length) appendMetaRow(metaTable, t("unison_credit_title"), createEditorsCell(entry.editors));
 
-  const scoreRow = document.createElement("div");
-  scoreRow.className = "unison-detail-score-row";
+  const scoreRow = element("div", "unison-detail-score-row");
 
-  const scoreText = document.createElement("span");
-  scoreText.className = "unison-detail-score";
-  scoreText.textContent = formatScoreNumber(entry.effectiveScore);
+  const scoreText = element("span", "unison-detail-score", formatScoreNumber(entry.effectiveScore));
 
-  const voteText = document.createElement("span");
-  voteText.className = "unison-detail-votes";
-  voteText.textContent = `${entry.voteCount} ${t("unison_votes")}`;
+  const voteText = element("span", "unison-detail-votes", `${entry.voteCount} ${t("unison_votes")}`);
 
-  scoreRow.appendChild(scoreText);
-  scoreRow.appendChild(voteText);
-  scoreRow.appendChild(createConfidenceBadge(entry.confidence));
+  scoreRow.append(scoreText, voteText, createConfidenceBadge(entry.confidence));
 
   const votingRow = createDetailVoting(entry.id, view, entry.userVote, isOwn);
 
-  const ytLink = document.createElement("a");
-  ytLink.className = "unison-yt-link";
-  ytLink.href = `https://music.youtube.com/watch?v=${encodeURIComponent(entry.videoId)}`;
-  ytLink.target = "_blank";
-  ytLink.rel = "noreferrer noopener";
-  ytLink.appendChild(svgIcon("externalLink"));
-  ytLink.append(t("unison_openInYTMusic"));
+  const ytLink = createVideoLink("unison-yt-link", entry.videoId);
+  ytLink.append(svgIcon("externalLink"), t("unison_openInYTMusic"));
 
   const backBtn = createBackButton(t("unison_back"), () => window.history.back());
 
-  detailMeta.appendChild(backBtn);
-  detailMeta.appendChild(title);
-  detailMeta.appendChild(artist);
-  detailMeta.appendChild(metaTable);
-  detailMeta.appendChild(scoreRow);
+  detailMeta.append(backBtn, title, artist, metaTable, scoreRow);
   if (entry.fulfilled) detailMeta.appendChild(createFulfilledBlock(entry.submitter));
   detailMeta.appendChild(votingRow);
   if (isOwn) {
@@ -1101,10 +968,8 @@ async function renderDetail(entry: UnisonLyricsEntry, view: AbortSignal): Promis
   renderPreviewInto(detailPreview, entry.lyrics, false, detailPreviewHead);
 
   // -- Raw lyrics column
-  const frame = document.createElement("div");
-  frame.className = "ui-frame";
-  const pre = document.createElement("pre");
-  pre.className = "unison-detail-pre";
+  const frame = element("div", "ui-frame");
+  const pre = element("pre", "unison-detail-pre");
   highlightInto(pre, readableTtml(entry.lyrics).text);
   frame.appendChild(pre);
   detailLyrics.appendChild(frame);
@@ -1120,95 +985,75 @@ const CONFIDENCE_TONE: Record<UnisonConfidence, string> = {
 };
 
 function createConfidenceBadge(confidence: UnisonConfidence): HTMLElement {
-  const badge = document.createElement("span");
-  badge.className = `ui-badge ${CONFIDENCE_TONE[confidence]} unison-badge--confidence`;
+  const badge = element("span", `ui-badge ${CONFIDENCE_TONE[confidence]} unison-badge--confidence`);
 
-  const iconWrap = document.createElement("span");
-  iconWrap.className = "unison-confidence-icon";
+  const iconWrap = element("span", "unison-confidence-icon");
   iconWrap.appendChild(svgIcon(CONFIDENCE_ICON_KEY[confidence]));
 
   const label = document.createElement("span");
   label.textContent = t(`unison_confidence_${confidence}`);
 
-  badge.appendChild(iconWrap);
-  badge.appendChild(label);
+  badge.append(iconWrap, label);
   return badge;
+}
+
+function createExternalLink(className: string, href: string, label?: string): HTMLAnchorElement {
+  const link = element("a", className, label);
+  link.href = href;
+  link.target = "_blank";
+  link.rel = "noreferrer noopener";
+  return link;
+}
+
+function createProfileLink({ displayName, keyId }: UnisonActor): HTMLAnchorElement {
+  return createExternalLink(
+    "unison-uploader-link",
+    profileUrl(displayName, keyId),
+    displayName || generatePetName(keyId)
+  );
 }
 
 const EDITOR_FACES_MAX = 5;
 
 function createEditorsCell(editors: UnisonActor[]): HTMLElement {
-  const cell = document.createElement("span");
-  cell.className = "unison-editors";
+  const cell = element("span", "unison-editors");
 
-  const stack = document.createElement("span");
-  stack.className = "unison-editors__stack";
+  const stack = element("span", "unison-editors__stack");
   for (const editor of editors.slice(0, EDITOR_FACES_MAX)) {
     stack.appendChild(createAvatar(editor.avatarUrl, "unison-editors__face"));
   }
 
-  const names = document.createElement("span");
-  names.className = "unison-editors__names";
-  const links = editors.map(editor => {
-    const link = document.createElement("a");
-    link.className = "unison-uploader-link";
-    link.href = profileUrl(editor.displayName, editor.keyId);
-    link.target = "_blank";
-    link.rel = "noreferrer noopener";
-    link.textContent = editor.displayName || generatePetName(editor.keyId);
-    return link;
-  });
-  names.append(...linkListParts(links));
+  const names = element("span", "unison-editors__names");
+  names.append(...linkListParts(editors.map(createProfileLink)));
 
   cell.append(stack, names);
   return cell;
 }
 
 function createUploaderCell(submitter: UnisonSubmitter): HTMLElement {
-  const cell = document.createElement("span");
-  cell.className = "unison-uploader";
+  const cell = element("span", "unison-uploader");
 
-  const link = document.createElement("a");
-  link.className = "unison-uploader-link";
-  link.href = profileUrl(submitter.displayName, submitter.keyId);
-  link.target = "_blank";
-  link.rel = "noreferrer noopener";
-  link.textContent = submitter.displayName || generatePetName(submitter.keyId);
-
-  appendInlineProfile(cell, link, submitter);
+  appendInlineProfile(cell, createProfileLink(submitter), submitter);
   return cell;
 }
 
 function createFulfilledBlock(submitter?: UnisonSubmitter): HTMLElement {
-  const block = document.createElement("div");
-  block.className = "ui-callout ui-callout--success";
+  const block = element("div", "ui-callout ui-callout--success");
 
   const icon = svgIcon("success");
   icon.classList.add("ui-callout__icon");
-  const body = document.createElement("div");
-  body.className = "ui-callout__body";
+  const body = element("div", "ui-callout__body");
   block.append(icon, body);
 
-  const title = document.createElement("p");
-  title.className = "ui-callout__title";
-  title.textContent = t("unison_fulfilledBadge");
-  body.appendChild(title);
+  body.appendChild(element("p", "ui-callout__title", t("unison_fulfilledBadge")));
 
   const name = submitter ? submitter.displayName || generatePetName(submitter.keyId) : "";
   if (name) {
-    const note = document.createElement("p");
-    note.className = "ui-callout__text";
-    note.textContent = t("unison_fulfilledNote", [name]);
-    body.appendChild(note);
+    body.appendChild(element("p", "ui-callout__text", t("unison_fulfilledNote", [name])));
   }
 
-  const boardLink = document.createElement("a");
-  boardLink.className = "unison-fulfilled-board-link";
-  boardLink.href = `${UNISON_API_BASE_URL}/queue`;
-  boardLink.target = "_blank";
-  boardLink.rel = "noreferrer noopener";
-  boardLink.appendChild(svgIcon("externalLink"));
-  boardLink.append(t("unison_fulfilledBoardLink"));
+  const boardLink = createExternalLink("unison-fulfilled-board-link", `${UNISON_API_BASE_URL}/queue`);
+  boardLink.append(svgIcon("externalLink"), t("unison_fulfilledBoardLink"));
   body.appendChild(boardLink);
 
   return block;
@@ -1230,8 +1075,7 @@ function createDetailVoting(
   userVote?: 1 | -1 | null,
   isOwn: boolean = false
 ): HTMLElement {
-  const row = document.createElement("div");
-  row.className = "unison-detail-voting";
+  const row = element("div", "unison-detail-voting");
 
   const upBtn = createButton({ label: t("unison_upvote"), icon: "upvote" });
   const downBtn = createButton({ label: t("unison_downvote"), icon: "downvote" });
@@ -1380,14 +1224,14 @@ function formatDurationSeconds(seconds: number): string {
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
-function createVideoIdLink(videoId: string): HTMLAnchorElement {
-  const link = document.createElement("a");
-  link.className = "unison-video-id";
-  link.href = `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`;
-  link.target = "_blank";
-  link.rel = "noreferrer noopener";
-  link.textContent = videoId;
-  return link;
+function createVideoLink(className: string, videoId: string, label?: string): HTMLAnchorElement {
+  return createExternalLink(className, `https://music.youtube.com/watch?v=${encodeURIComponent(videoId)}`, label);
+}
+
+function createCompactButton(label?: string): HTMLButtonElement {
+  const button = element("button", "ui-button ui-button--compact", label);
+  button.type = "button";
+  return button;
 }
 
 function renderLinkedVideoList(
@@ -1398,29 +1242,19 @@ function renderLinkedVideoList(
 ): void {
   listEl.replaceChildren();
   if (!videos.length) {
-    const empty = document.createElement("li");
-    empty.className = "unison-video-empty";
-    empty.textContent = t("unison_noLinkedVideos");
-    listEl.appendChild(empty);
+    listEl.appendChild(element("li", "unison-video-empty", t("unison_noLinkedVideos")));
     return;
   }
 
   for (const video of videos) {
-    const row = document.createElement("li");
-    row.className = "unison-video-row";
-    row.appendChild(createVideoIdLink(video.videoId));
+    const row = element("li", "unison-video-row");
+    row.appendChild(createVideoLink("unison-video-id", video.videoId, video.videoId));
 
     if (video.isPrimary) {
-      const badge = document.createElement("span");
-      badge.className = "unison-video-primary";
-      badge.textContent = t("unison_videoPrimary");
-      row.appendChild(badge);
+      row.appendChild(element("span", "unison-video-primary", t("unison_videoPrimary")));
     } else {
-      const removeBtn = document.createElement("button");
-      removeBtn.type = "button";
-      removeBtn.className = "ui-button ui-button--compact";
-      removeBtn.appendChild(svgIcon("trash"));
-      removeBtn.append(t("unison_removeVideo"));
+      const removeBtn = createCompactButton();
+      removeBtn.append(svgIcon("trash"), t("unison_removeVideo"));
       removeBtn.addEventListener("click", async () => {
         removeBtn.disabled = true;
         const result = await unlinkVideo(lyricsId, video.videoId);
@@ -1441,14 +1275,10 @@ function renderLinkedVideoList(
 }
 
 function renderVideoListError(listEl: HTMLElement, onRetry: () => void): void {
-  const row = document.createElement("li");
-  row.className = "unison-video-empty unison-video-error";
+  const row = element("li", "unison-video-empty unison-video-error");
   row.append(t("unison_videosLoadFailed"));
 
-  const retryBtn = document.createElement("button");
-  retryBtn.type = "button";
-  retryBtn.className = "ui-button ui-button--compact";
-  retryBtn.textContent = t("marketplace_retry");
+  const retryBtn = createCompactButton(t("marketplace_retry"));
   retryBtn.addEventListener("click", () => {
     retryBtn.disabled = true;
     onRetry();
@@ -1464,29 +1294,22 @@ function normalizeTitle(title: string): string {
   return title.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-function createVideoPreview(suggestion: SuggestedVideo): HTMLElement {
-  const preview = document.createElement("a");
-  preview.className = "unison-link-preview";
-  preview.href = `https://music.youtube.com/watch?v=${encodeURIComponent(suggestion.videoId)}`;
-  preview.target = "_blank";
-  preview.rel = "noreferrer noopener";
+function suggestionMeta({ artist, durationSeconds }: SuggestedVideo): string {
+  return `${artist} · ${formatDurationSeconds(durationSeconds)}`;
+}
 
-  const thumb = document.createElement("img");
-  thumb.className = "unison-link-preview-thumb";
+function createVideoPreview(suggestion: SuggestedVideo): HTMLElement {
+  const preview = createVideoLink("unison-link-preview", suggestion.videoId);
+
+  const thumb = element("img", "unison-link-preview-thumb");
   thumb.src = `https://i.ytimg.com/vi/${encodeURIComponent(suggestion.videoId)}/mqdefault.jpg`;
   thumb.alt = "";
   thumb.loading = "lazy";
 
-  const info = document.createElement("span");
-  info.className = "unison-link-preview-info";
-  const title = document.createElement("span");
-  title.className = "unison-link-preview-title";
-  title.textContent = suggestion.title;
-  const meta = document.createElement("span");
-  meta.className = "unison-link-preview-meta";
-  meta.textContent = `${suggestion.artist} · ${formatDurationSeconds(suggestion.durationSeconds)}`;
-  const id = document.createElement("span");
-  id.className = "unison-link-preview-id";
+  const info = element("span", "unison-link-preview-info");
+  const title = element("span", "unison-link-preview-title", suggestion.title);
+  const meta = element("span", "unison-link-preview-meta", suggestionMeta(suggestion));
+  const id = element("span", "unison-link-preview-id");
   id.append(svgIcon("externalLink"), suggestion.videoId);
   info.append(title, meta, id);
 
@@ -1496,36 +1319,20 @@ function createVideoPreview(suggestion: SuggestedVideo): HTMLElement {
 
 function confirmLinkVideo(song: string, suggestion: SuggestedVideo): Promise<boolean> {
   return new Promise(resolve => {
-    const overlay = document.createElement("div");
-    overlay.className = "ui-modal";
-    const surface = document.createElement("div");
-    surface.className = "ui-modal__surface unison-confirm";
+    const overlay = element("div", "ui-modal");
+    const surface = element("div", "ui-modal__surface unison-confirm");
 
-    const head = document.createElement("div");
-    head.className = "ui-modal__head";
-    const heading = document.createElement("h3");
-    heading.className = "ui-modal__title";
-    heading.textContent = t("unison_linkConfirmTitle");
-    head.append(heading);
+    const head = element("div", "ui-modal__head");
+    head.append(element("h3", "ui-modal__title", t("unison_linkConfirmTitle")));
 
-    const body = document.createElement("div");
-    body.className = "ui-modal__body";
-    const message = document.createElement("p");
-    message.className = "ui-modal__message";
-    message.textContent = t("unison_linkConfirmBody", [suggestion.title, song]);
+    const body = element("div", "ui-modal__body");
+    const message = element("p", "ui-modal__message", t("unison_linkConfirmBody", [suggestion.title, song]));
     body.append(message, createVideoPreview(suggestion));
 
-    const foot = document.createElement("div");
-    foot.className = "ui-modal__foot";
-    const cancelBtn = document.createElement("button");
-    cancelBtn.type = "button";
-    cancelBtn.className = "ui-button ui-button--header";
+    const foot = element("div", "ui-modal__foot");
+    const cancelBtn = createButton({ label: t("options_modal_cancel") });
     cancelBtn.dataset.modalClose = "";
-    cancelBtn.textContent = t("options_modal_cancel");
-    const confirmBtn = document.createElement("button");
-    confirmBtn.type = "button";
-    confirmBtn.className = "ui-button ui-button--header ui-button--accent";
-    confirmBtn.textContent = t("unison_addVideo");
+    const confirmBtn = createButton({ label: t("unison_addVideo"), primary: true });
     foot.append(cancelBtn, confirmBtn);
 
     surface.append(head, body, foot);
@@ -1556,8 +1363,7 @@ const MATCH_MARKS: Record<SuggestedVideoMatchLevel, { icon: IconKey; hintKey: st
 
 function createMatchMark(level: SuggestedVideoMatchLevel): HTMLSpanElement {
   const { icon, hintKey } = MATCH_MARKS[level];
-  const mark = document.createElement("span");
-  mark.className = `unison-match-mark unison-match-mark--${level}`;
+  const mark = element("span", `unison-match-mark unison-match-mark--${level}`);
   mark.setAttribute("role", "img");
   mark.tabIndex = 0;
   mark.dataset.tooltip = t(hintKey);
@@ -1567,35 +1373,21 @@ function createMatchMark(level: SuggestedVideoMatchLevel): HTMLSpanElement {
 }
 
 function createSuggestedVideoRow(song: string, suggestion: SuggestedVideo, onAdd: AddSuggestion): HTMLLIElement {
-  const row = document.createElement("li");
-  row.className = "unison-suggest-row";
+  const row = element("li", "unison-suggest-row");
   row.dataset.videoId = suggestion.videoId;
 
-  const info = document.createElement("div");
-  info.className = "unison-suggest-info";
+  const info = element("div", "unison-suggest-info");
 
-  const title = document.createElement("a");
-  title.className = "unison-suggest-title";
-  title.href = `https://music.youtube.com/watch?v=${encodeURIComponent(suggestion.videoId)}`;
-  title.target = "_blank";
-  title.rel = "noreferrer noopener";
+  const title = createVideoLink("unison-suggest-title", suggestion.videoId);
   title.title = suggestion.videoId;
   title.append(suggestion.title, svgIcon("externalLink"));
-  info.appendChild(title);
-
-  const meta = document.createElement("span");
-  meta.className = "unison-suggest-meta";
-  meta.textContent = `${suggestion.artist} · ${formatDurationSeconds(suggestion.durationSeconds)}`;
-  info.appendChild(meta);
+  info.append(title, element("span", "unison-suggest-meta", suggestionMeta(suggestion)));
   row.appendChild(info);
 
   const level = suggestion.match?.level;
   if (level) row.appendChild(createMatchMark(level));
 
-  const addBtn = document.createElement("button");
-  addBtn.type = "button";
-  addBtn.className = "ui-button ui-button--compact";
-  addBtn.textContent = t("unison_addVideo");
+  const addBtn = createCompactButton(t("unison_addVideo"));
   addBtn.addEventListener("click", async () => {
     const titleDiffers = normalizeTitle(suggestion.title) !== normalizeTitle(song);
     if (level !== "same" && titleDiffers && !(await confirmLinkVideo(song, suggestion))) return;
@@ -1617,12 +1409,7 @@ function renderSuggestedVideoList(
   onAdd: AddSuggestion
 ): void {
   listEl.replaceChildren();
-  const createEmptyRow = (key: string): HTMLLIElement => {
-    const empty = document.createElement("li");
-    empty.className = "unison-video-empty";
-    empty.textContent = t(key);
-    return empty;
-  };
+  const createEmptyRow = (key: string): HTMLLIElement => element("li", "unison-video-empty", t(key));
   if (!suggestions.length) {
     listEl.appendChild(createEmptyRow("unison_noSuggestions"));
     return;
@@ -1638,12 +1425,8 @@ function renderSuggestedVideoList(
   listEl.append(...createRows(likely.slice(0, SUGGESTED_VIDEO_PAGE_SIZE)));
 
   if (likely.length > SUGGESTED_VIDEO_PAGE_SIZE) {
-    const moreRow = document.createElement("li");
-    moreRow.className = "unison-suggest-more";
-    const moreBtn = document.createElement("button");
-    moreBtn.type = "button";
-    moreBtn.className = "ui-button ui-button--compact";
-    moreBtn.textContent = t("unison_showMore");
+    const moreRow = element("li", "unison-suggest-more");
+    const moreBtn = createCompactButton(t("unison_showMore"));
     moreBtn.addEventListener("click", () => {
       moreRow.replaceWith(...createRows(likely.slice(SUGGESTED_VIDEO_PAGE_SIZE)));
     });
@@ -1653,18 +1436,14 @@ function renderSuggestedVideoList(
 
   if (!others.length) return;
 
-  const othersRow = document.createElement("li");
-  othersRow.className = "unison-suggest-others";
+  const othersRow = element("li", "unison-suggest-others");
   const othersDetails = document.createElement("details");
-  const othersToggle = document.createElement("summary");
-  othersToggle.className = "unison-suggest-others-toggle";
   const closedLabel = t("unison_suggestOtherVersions", [String(others.length)]);
-  othersToggle.textContent = closedLabel;
+  const othersToggle = element("summary", "unison-suggest-others-toggle", closedLabel);
   othersDetails.addEventListener("toggle", () => {
     othersToggle.textContent = othersDetails.open ? t("unison_suggestHideOtherVersions") : closedLabel;
   });
-  const othersList = document.createElement("ul");
-  othersList.className = "unison-video-list";
+  const othersList = element("ul", "unison-video-list");
   othersList.append(...createRows(others));
   othersDetails.append(othersToggle, othersList);
   othersRow.appendChild(othersDetails);
@@ -1672,22 +1451,17 @@ function renderSuggestedVideoList(
 }
 
 function createManualVideoLinkForm(onLink: (videoId: string) => Promise<string | null>): HTMLFormElement {
-  const form = document.createElement("form");
-  form.className = "unison-video-link-form";
+  const form = element("form", "unison-video-link-form");
 
-  const field = document.createElement("input");
+  const field = element("input", "ui-field unison-input--mono");
   field.type = "text";
-  field.className = "ui-field unison-input--mono";
   field.placeholder = t("unison_linkVideoPlaceholder");
-  field.setAttribute("aria-label", t("unison_linkVideoPlaceholder"));
+  field.setAttribute("aria-label", field.placeholder);
 
-  const addBtn = document.createElement("button");
+  const addBtn = element("button", "ui-button", t("unison_addVideo"));
   addBtn.type = "submit";
-  addBtn.className = "ui-button";
-  addBtn.textContent = t("unison_addVideo");
 
-  const error = document.createElement("p");
-  error.className = "unison-video-link-error";
+  const error = element("p", "unison-video-link-error");
   error.setAttribute("role", "alert");
   error.hidden = true;
 
@@ -1727,22 +1501,15 @@ async function renderOwnerVideoTools(entry: UnisonLyricsEntry, view: AbortSignal
   if (!(await isOwnerOf(entry))) return;
   if (view.aborted) return;
 
-  const section = document.createElement("div");
-  section.className = "unison-detail-videos";
+  const section = element("div", "unison-detail-videos");
 
-  const linkedHeading = document.createElement("h3");
-  linkedHeading.className = "ui-section-label unison-detail-videos-heading";
-  linkedHeading.textContent = t("unison_linkedVideos");
+  const linkedHeading = element("h3", "ui-section-label unison-detail-videos-heading", t("unison_linkedVideos"));
 
-  const linkedList = document.createElement("ul");
-  linkedList.className = "unison-video-list";
+  const linkedList = element("ul", "unison-video-list");
 
-  const suggestHeading = document.createElement("h3");
-  suggestHeading.className = "ui-section-label unison-detail-videos-heading";
-  suggestHeading.textContent = t("unison_suggestedVideos");
+  const suggestHeading = element("h3", "ui-section-label unison-detail-videos-heading", t("unison_suggestedVideos"));
 
-  const suggestList = document.createElement("ul");
-  suggestList.className = "unison-video-list unison-suggest-list";
+  const suggestList = element("ul", "unison-video-list unison-suggest-list");
 
   const linkAndRefresh = async (videoId: string): Promise<string | null> => {
     const result = await linkVideo(entry.id, videoId);
@@ -1752,11 +1519,7 @@ async function renderOwnerVideoTools(entry: UnisonLyricsEntry, view: AbortSignal
   };
   const manualLinkForm = createManualVideoLinkForm(linkAndRefresh);
 
-  section.appendChild(linkedHeading);
-  section.appendChild(linkedList);
-  section.appendChild(manualLinkForm);
-  section.appendChild(suggestHeading);
-  section.appendChild(suggestList);
+  section.append(linkedHeading, linkedList, manualLinkForm, suggestHeading, suggestList);
   detailMeta.appendChild(section);
 
   async function refresh(): Promise<void> {
@@ -1874,8 +1637,7 @@ function fitToViewport(frame: HTMLElement, view: AbortSignal): void {
 }
 
 async function loadRevisions(id: number, openRevNo: number | null, view: AbortSignal): Promise<void> {
-  const skeleton = document.createElement("div");
-  skeleton.className = "ui-skeleton";
+  const skeleton = element("div", "ui-skeleton");
   skeleton.style.width = "100%";
   skeleton.style.height = "50vh";
   revisionsRoot.replaceChildren(skeleton);
@@ -1970,30 +1732,21 @@ function setupSubmitForm(): void {
 
   const composerHint = document.getElementById("unison-composer-hint");
   if (composerHint) {
-    const link = document.createElement("a");
-    link.href = "https://composer.betterlyrics.org/";
-    link.target = "_blank";
-    link.rel = "noreferrer noopener";
-    link.className = "unison-inline-link";
-    link.textContent = "Composer";
-
+    const link = createExternalLink("unison-inline-link", "https://composer.betterlyrics.org/", "Composer");
     composerHint.append(`${t("unison_composerHintPrefix")} `, link, ` ${t("unison_composerHintSuffix")}`);
   }
 
   const isrcHint = document.getElementById("unison-isrc-hint");
   if (isrcHint) {
-    const finderLink = document.createElement("a");
-    finderLink.href = "https://soundcharts.com/en/isrc-finder";
-    finderLink.target = "_blank";
-    finderLink.rel = "noreferrer noopener";
-    finderLink.className = "unison-inline-link";
-    finderLink.textContent = t("unison_isrcHintLinkText");
-
+    const finderLink = createExternalLink(
+      "unison-inline-link",
+      "https://soundcharts.com/en/isrc-finder",
+      t("unison_isrcHintLinkText")
+    );
     isrcHint.append(`${t("unison_isrcHintPrefix")} `, finderLink);
   }
 
-  const lyricsFrame = document.createElement("div");
-  lyricsFrame.className = "ui-frame ui-frame--field unison-submit-lyrics-frame";
+  const lyricsFrame = element("div", "ui-frame ui-frame--field unison-submit-lyrics-frame");
   lyricsTextarea.before(lyricsFrame);
   lyricsFrame.appendChild(lyricsTextarea);
   const lyricsEditor = attachEditor(lyricsTextarea);
@@ -2255,9 +2008,8 @@ function createVideoIdTokenInput(
 
   container.classList.add("ui-frame--field", "unison-token-input");
 
-  const field = document.createElement("input");
+  const field = element("input", "unison-token-input-field");
   field.type = "text";
-  field.className = "unison-token-input-field";
   field.setAttribute("aria-label", t("unison_additionalVideos"));
 
   const flashPill = (id: string): void => {
@@ -2276,24 +2028,18 @@ function createVideoIdTokenInput(
   const render = (): void => {
     for (const pill of container.querySelectorAll(".unison-token")) pill.remove();
     tokens.forEach((token, index) => {
-      const pill = document.createElement("span");
-      pill.className = "ui-badge unison-token";
+      const pill = element("span", "ui-badge unison-token");
       pill.classList.toggle("ui-badge--danger", !token.id);
       pill.classList.toggle("unison-token--suggested", token.suggested);
       if (token.id) pill.dataset.tokenId = token.id;
 
-      const label = document.createElement("span");
-      label.className = "unison-token-label";
-      label.textContent = token.text;
-      pill.appendChild(label);
+      pill.appendChild(element("span", "unison-token-label", token.text));
 
       if (token.suggested) pill.appendChild(createMatchMark("same"));
 
-      const remove = document.createElement("button");
+      const remove = element("button", "unison-token-remove", "×");
       remove.type = "button";
-      remove.className = "unison-token-remove";
       remove.setAttribute("aria-label", t("unison_removeVideo"));
-      remove.textContent = "×";
       remove.addEventListener("click", () => {
         removeToken(index);
         field.focus();

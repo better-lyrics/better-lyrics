@@ -1,16 +1,7 @@
 import "@/options/lyricFontCache";
-/**
- * Handles runtime messages from extension components.
- * Processes style updates for YouTube Music tabs and settings updates.
- *
- * @param {Object} request - The message request object
- * @param {string} request.action - The action type ('applyStyles' or 'updateSettings')
- * @param {string} [request.ricsSource] - RICS source code for applyStyles action
- * @param {Object} [request.settings] - Settings object for updateSettings action
- */
 
 import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
-import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage } from "@core/storage";
+import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, purgeExpiredKeys } from "@core/storage";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { defaultTheme, getCustomThemes } from "@/options/themes";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
@@ -91,7 +82,7 @@ async function checkAndApplyThemeUpdates(): Promise<void> {
     if (installed.length === 0) return;
 
     logBackground("Checking for theme updates...");
-    const storeThemes = await fetchAllStoreThemes();
+    const storeThemes = await fetchAllStoreThemes(installed);
     const marketplaceUpdatedIds = await performSilentUpdates(storeThemes);
     const urlUpdatedIds = await performUrlThemeUpdates();
     const updatedIds = [...marketplaceUpdatedIds, ...urlUpdatedIds];
@@ -116,8 +107,9 @@ function setupThemeUpdateAlarm(): void {
   });
 }
 
-async function initializeThemes(): Promise<void> {
+async function initializeStorage(): Promise<void> {
   setupThemeUpdateAlarm();
+  void purgeExpiredKeys();
   try {
     await migrateThemeSelection();
   } catch (error) {
@@ -127,26 +119,13 @@ async function initializeThemes(): Promise<void> {
   await checkAndApplyThemeUpdates();
 }
 
-chrome.runtime.onInstalled.addListener(initializeThemes);
-chrome.runtime.onStartup.addListener(initializeThemes);
+chrome.runtime.onInstalled.addListener(initializeStorage);
+chrome.runtime.onStartup.addListener(initializeStorage);
 
 chrome.alarms.onAlarm.addListener(alarm => {
   if (alarm.name === THEME_UPDATE_ALARM) {
+    void purgeExpiredKeys();
     checkAndApplyThemeUpdates();
-  }
-});
-
-chrome.runtime.onMessage.addListener(request => {
-  if (request.action === "applyStyles") {
-    chrome.tabs.query({ url: "*://music.youtube.com/*" }, tabs => {
-      tabs.forEach(tab => {
-        if (tab.id != null) {
-          chrome.tabs.sendMessage(tab.id, { action: "applyStyles", ricsSource: request.ricsSource }).catch(err => {
-            warnBackground(`Failed to send message to tab ${tab.id}:`, err);
-          });
-        }
-      });
-    });
   }
 });
 

@@ -81,11 +81,10 @@ export interface ResolvedBuild {
   integrity: string;
 }
 
-export interface ThemeValidationResult {
-  valid: boolean;
+export type ThemeValidationResult = {
   errors: string[];
   missingFiles: string[];
-}
+} & ({ valid: false } | { valid: true; theme: StoreTheme });
 
 export interface PermissionStatus {
   granted: boolean;

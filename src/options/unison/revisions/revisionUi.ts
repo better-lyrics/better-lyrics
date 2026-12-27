@@ -18,6 +18,7 @@ import {
 import type { DiffRow, RevisionStatus } from "@modules/unison/types";
 import { createFeedback } from "@/options/unison/feedback";
 import { type IconKey, svgIcon } from "@/options/unison/icons";
+import { element } from "@/ui/element";
 
 // -- Host --------------------------
 
@@ -52,25 +53,24 @@ interface ButtonOptions {
 }
 
 export function createButton({ label, icon, primary = false, active = false }: ButtonOptions): HTMLButtonElement {
-  const button = document.createElement("button");
+  const button = element("button", `ui-button ui-button--header${primary ? " ui-button--accent" : ""}`);
   button.type = "button";
-  button.className = primary ? "ui-button ui-button--header ui-button--accent" : "ui-button ui-button--header";
   button.classList.toggle("ui-button--accent-tint", active);
   setButtonContent(button, label, icon);
   return button;
 }
 
 export function createBackButton(label: string, onClick: () => void): HTMLButtonElement {
-  const button = document.createElement("button");
+  const button = element("button", "ui-button ui-button--compact unison-back-btn");
   button.type = "button";
-  button.className = "ui-button ui-button--compact unison-back-btn";
   button.append(svgIcon("back"), label);
   button.addEventListener("click", onClick);
   return button;
 }
 
 export function setButtonContent(button: HTMLButtonElement, label: string, icon?: IconKey): void {
-  button.replaceChildren(...(icon ? [svgIcon(icon)] : []), document.createTextNode(label));
+  if (icon) button.replaceChildren(svgIcon(icon), label);
+  else button.replaceChildren(label);
 }
 
 export function bindButtonAction(button: HTMLButtonElement, action: () => Promise<string | null>): void {
@@ -85,10 +85,7 @@ export function bindButtonAction(button: HTMLButtonElement, action: () => Promis
 }
 
 export function createLoadingLine(): HTMLElement {
-  const line = document.createElement("div");
-  line.className = "unison-rev-diff-empty";
-  line.textContent = t("options_identity_loading");
-  return line;
+  return element("div", "unison-rev-diff-empty", t("options_identity_loading"));
 }
 
 // -- Chips --------------------------
@@ -106,17 +103,11 @@ export function createStatusChip(
   status: RevisionStatus,
   label: string = messageText(statusLabel(status))
 ): HTMLElement {
-  const chip = document.createElement("span");
-  chip.className = `ui-badge ${STATUS_TONE[status]}`;
-  chip.textContent = label;
-  return chip;
+  return element("span", `ui-badge ${STATUS_TONE[status]}`, label);
 }
 
 export function createAnchorChip(): HTMLElement {
-  const chip = document.createElement("span");
-  chip.className = "ui-badge ui-badge--accent";
-  chip.textContent = t("unison_rev_anchor");
-  return chip;
+  return element("span", "ui-badge ui-badge--accent", t("unison_rev_anchor"));
 }
 
 // -- Notes --------------------------
@@ -135,19 +126,15 @@ export function createNote(note: RevisionNote, options: { actions?: HTMLElement[
 // -- Drift Meter --------------------------
 
 export function createDriftMeter(label: string, value: number | null, limit: number): HTMLElement {
-  const meter = document.createElement("div");
-  meter.className = "unison-rev-meter";
+  const meter = element("div", "unison-rev-meter");
 
-  const head = document.createElement("div");
-  head.className = "unison-rev-meter__head";
+  const head = element("div", "unison-rev-meter__head");
   const name = document.createElement("span");
   name.textContent = label;
-  const reading = document.createElement("span");
-  reading.className = "unison-rev-meter__val";
+  const reading = element("span", "unison-rev-meter__val");
   head.append(name, reading);
 
-  const track = document.createElement("div");
-  track.className = "unison-rev-meter__track";
+  const track = element("div", "unison-rev-meter__track");
   meter.append(head, track);
 
   const model = driftMeter(value ?? 0, limit);
@@ -168,8 +155,7 @@ export function createDriftMeter(label: string, value: number | null, limit: num
   track.setAttribute("aria-valuemin", "0");
   track.setAttribute("aria-valuemax", String(model.limitPct));
   track.setAttribute("aria-valuenow", String(model.valuePct));
-  const fill = document.createElement("div");
-  fill.className = "unison-rev-meter__fill";
+  const fill = element("div", "unison-rev-meter__fill");
   fill.style.width = `${model.fillPct}%`;
   track.appendChild(fill);
   return meter;
@@ -189,12 +175,10 @@ const LEGEND = [
 ] as const;
 
 export function createDiffLegend(): HTMLElement {
-  const legend = document.createElement("div");
-  legend.className = "unison-rev-legend";
+  const legend = element("div", "unison-rev-legend");
   for (const [swatch, key] of LEGEND) {
     const item = document.createElement("span");
-    const mark = document.createElement("i");
-    mark.className = `unison-rev-swatch unison-rev-swatch--${swatch}`;
+    const mark = element("i", `unison-rev-swatch unison-rev-swatch--${swatch}`);
     item.append(mark, t(key));
     legend.appendChild(item);
   }
@@ -202,13 +186,9 @@ export function createDiffLegend(): HTMLElement {
 }
 
 export function createDiffView(rows: DiffRow[], emptyText: string): HTMLElement {
-  const diff = document.createElement("div");
-  diff.className = "unison-rev-diff";
+  const diff = element("div", "unison-rev-diff");
   if (rows.length === 0) {
-    const empty = document.createElement("div");
-    empty.className = "unison-rev-diff-empty";
-    empty.textContent = emptyText;
-    diff.appendChild(empty);
+    diff.appendChild(element("div", "unison-rev-diff-empty", emptyText));
     return diff;
   }
   const { body, head, fields } = splitDiffRows(rows);
@@ -219,21 +199,15 @@ export function createDiffView(rows: DiffRow[], emptyText: string): HTMLElement 
 }
 
 function createDiffSection(title: string, rows: DiffRow[]): HTMLElement {
-  const section = document.createElement("div");
-  section.className = "unison-rev-diff-section";
-  const label = document.createElement("div");
-  label.className = "unison-rev-diff-section-label";
-  label.textContent = title;
+  const section = element("div", "unison-rev-diff-section");
+  const label = element("div", "unison-rev-diff-section-label", title);
   section.append(label, ...rows.map(createDiffRow));
   return section;
 }
 
 function createDiffRow(row: DiffRow): Node {
   if (row.kind === "gap") {
-    const gap = document.createElement("div");
-    gap.className = "unison-rev-diff-gap";
-    gap.textContent = messageText(unchangedLines(row.count));
-    return gap;
+    return element("div", "unison-rev-diff-gap", messageText(unchangedLines(row.count)));
   }
   if (row.kind === "field") {
     const change = fieldChange(row);
@@ -262,23 +236,18 @@ function createSyllableLines(change: SyllableLineChange, lead: string, delta?: s
 }
 
 function createDiffLine(kind: DiffLineKind, lead: string, content: string | DiffParts, timing?: string): HTMLElement {
-  const el = document.createElement("div");
-  el.className = `unison-rev-diff-row unison-rev-diff-row--${kind}`;
+  const el = element("div", `unison-rev-diff-row unison-rev-diff-row--${kind}`);
 
-  const time = document.createElement("span");
-  time.className = "unison-rev-diff-time";
-  time.textContent = lead;
+  const time = element("span", "unison-rev-diff-time", lead);
 
-  const mark = document.createElement("span");
-  mark.className = "unison-rev-diff-mark";
+  const mark = element("span", "unison-rev-diff-mark");
   if (kind === "timing") {
     mark.appendChild(svgIcon("timing"));
   } else {
     mark.textContent = DIFF_MARK[kind];
   }
 
-  const text = document.createElement("span");
-  text.className = "unison-rev-diff-text";
+  const text = element("span", "unison-rev-diff-text");
   if (typeof content === "string") {
     text.textContent = content;
   } else {

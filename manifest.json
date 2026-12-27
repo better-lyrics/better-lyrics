@@ -141,7 +141,7 @@
       "matches": [
         "*://music.youtube.com/*"
       ],
-      "js": [
+      "gecko:js": [
         "src/pageWorld.ts"
       ],
       "run_at": "document_end",
