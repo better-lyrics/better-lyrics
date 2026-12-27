@@ -1,0 +1,88 @@
+name: Signed Firefox test build
+run-name: Signed Firefox test build from ${{ inputs.branch || github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to build (leave blank to use the selected workflow branch)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch && format('refs/heads/{0}', inputs.branch) || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - run: npm ci --prefer-offline --no-audit --no-fund
+      - run: npm run typecheck
+
+      - name: Build Firefox test extension
+        env:
+          RELEASE_TYPE: canary
+        run: |
+          BASE=$(jq -r '.version | split(".")[:3] | join(".")' package.json)
+          npm run update-version -- "$BASE.$GITHUB_RUN_NUMBER-test ($(git rev-parse --short HEAD))"
+          npx extension build --browser firefox --polyfill
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firefox-unsigned
+          path: dist/firefox
+          if-no-files-found: error
+          retention-days: 1
+
+  sign:
+    needs: build
+    permissions: {}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - run: npm install --global web-ext@10.10.0
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: firefox-unsigned
+          path: dist/firefox
+
+      # AMO requires a fresh version even when only the signing job is retried.
+      - name: Assign a test version above the usual canary numbers
+        run: |
+          MANIFEST=dist/firefox/manifest.json
+          jq -e '.browser_specific_settings.gecko.id == "betterlyrics@boidu.dev"' "$MANIFEST"
+          BASE=$(jq -r '.version | split(".")[:3] | join(".")' "$MANIFEST")
+          [[ "$BASE" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          VERSION="$BASE.$((100000 + GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT))"
+          jq --arg version "$VERSION" '.version = $version' "$MANIFEST" > manifest.json
+          mv manifest.json "$MANIFEST"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+
+      - name: Sign as an unlisted Firefox add-on
+        env:
+          WEB_EXT_API_KEY: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          WEB_EXT_API_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+        run: |
+          web-ext sign --channel=unlisted --no-input \
+            --source-dir=dist/firefox --artifacts-dir=dist/signed-firefox
+          mv dist/signed-firefox/*.xpi "firefox-test-v$VERSION.xpi"
+
+      - name: Upload signed XPI
+        uses: actions/upload-artifact@v7
+        with:
+          path: firefox-test-v${{ env.VERSION }}.xpi
+          archive: false
+          if-no-files-found: error
