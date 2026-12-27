@@ -226,6 +226,7 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
       scopesSync && state.sync,
       scopesPlayback && state.playing,
       state.fullscreen,
+      root,
       scale,
       state.viewport?.join(" "),
     ].join("/");
