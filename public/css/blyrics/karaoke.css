@@ -173,7 +173,8 @@
     display: inline-grid;
     max-width: 100%;
     justify-items: center;
-    padding: 0.42em 0.9em 0.5em;
+    padding: 0.75em 0.9em;
+    border-radius: var(--blyrics-karaoke-plate-radius, calc(var(--blyrics-font-size) * 0.46));
     opacity: 0;
     transform: translateY(0.3em);
     transition:
@@ -226,14 +227,14 @@
 }
 
 #blyrics-karaoke .blyrics-karaoke__card-artist {
-    margin-top: 0.12em !important;
+    margin-top: 0.33em !important;
     color: var(--blyrics-translated-color);
     font-size: 0.75em;
     font-weight: 600;
 }
 
 #blyrics-karaoke .blyrics-karaoke__card-credit {
-    margin-top: 0.5em !important;
+    margin-top: 0.54em !important;
     color: var(--blyrics-translated-color);
     font-size: 0.65em;
     overflow: hidden;

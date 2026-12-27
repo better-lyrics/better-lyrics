@@ -220,7 +220,7 @@ In scrolling layouts, `line { margin-block: 4px; margin-inline: -8px; }` adds sp
 
 ### HDR highlights
 
-Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. The instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. Untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
+Use `color(srgb-linear …)` for linear-light RGB. Reference white is `1 1 1`. In Default, the sung text reaches 1.2× reference white and the moving edge reaches 1.5×. The instrumental note fills with the sung text color. Backing vocals and timed transliterations follow their own word timings. In the side panel, untimed transliterations use the active word color while the line is sung. Explicit backing and romanization colors take precedence. Translations keep their own colors.
 
 ```css
 @lyrics {
@@ -357,7 +357,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 ```
 
 - `target` is a fraction of viewport height measured from the top, from `0` to `1`. Here `0.4` places the focus 40% down the panel, subject to the ends of the song.
-- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines.
+- `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines. The floating window ignores this offset and defaults to `0s`, so the lyrics move when the next line starts, not before. To change it there, use `pip { offset: 200ms; }`.
 - `enabled` controls animated scrolling. Set `duration` and `easing` on `scroll` for shared timing or inside `active`, `above` and `below` for individual timings. `active` is the lead line. `above` refers to lines ahead in the direction of travel, `below` to those trailing. The sides swap when movement reverses.
 - A duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
 
@@ -903,7 +903,7 @@ For an alpha mask that scrolls with the lyrics, use `panel { mask: linear-gradie
 
 Use `line { browsing-opacity: 0.6; browsing-duration: 300ms; browsing-easing: ease; }` to time surrounding rows independently of `line:hover`. Without these timings they follow the hover transition. Override blur separately with `browsing-blur-duration` and `browsing-blur-easing`. Set `browsing-scale` to reset line scale during browsing. Set `browsing-active-border-color` and `border-width` to mark the sung row while browsing. The hovered row uses its own border color. Use `margin-top` to override the upper half of `margin-block` in scrolling layouts.
 
-In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
+In `line`, use `stage-background`, `stage-border-color`, `stage-border-width` and `stage-radius` to draw a plate behind lyrics and credits in stage and PiP stage. The plate skips blank and instrumental rows. `panel` surfaces and spacing never show on the stage, and its credits are always centered. For fourth-power corners set `stage-corners: squircle`. Use `stage-hide-portrait: true` to hide plates in PiP stage when the width is at most 80% of the height.
 
 For `instrumental`, choose `icon: note;`, `dots`, `ring` or a quoted string such as `"♫"`. Set `font-size`, `line-height`, `gap`, `color` and `idle-opacity` for its resting appearance. Use `pulse-scale`, `pulse-opacity` and `pulse-duration` for the beat. The `ring` block sets `wave-duration`, `lobes` (1–12) and `amplitude` (0–1.1).
 
@@ -933,7 +933,7 @@ Use `credits` to set the quoted `label`, `color` and `font-size`. The text fades
 }
 ```
 
-PiP stage checks `pip` first, then `stage`, then the ordinary settings. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. Fonts with an `opsz` axis adapt to each row’s font size by default, as they do in browsers. Set `optical-sizing: none` to turn that off, or set `"opsz"` in `font-variation-settings` to choose a fixed value.
+PiP stage checks `pip` first, then `stage`, then the ordinary settings. On the stage, credits default to `0.58em` at full opacity whatever `credits` says. Set `credits-size` or `credits-opacity` in `stage` or `pip` to change that. Both sections accept `font-weight`, `letter-spacing`, `offset`, `credits-color`, `credits-size` and `credits-opacity`. The `pip` section also accepts `border-radius`. Balancing searches for a narrower wrap width on main rows of two to six lines while preserving their line count. Word spacing affects existing spaces. Fonts with an `opsz` axis adapt to each row’s font size by default, as they do in browsers. Set `optical-sizing: none` to turn that off, or set `"opsz"` in `font-variation-settings` to choose a fixed value.
 
 Use `line:active { color: oklch(from album-primary(#b69df8) .8 clamp(.07, c, .16) h); }` to derive a color from the album. The host passes the seed with the renderer values. Without a seed the same expression uses the hex fallback. Relative `oklab` colors can use the source channels `l`, `a` and `b`.
 

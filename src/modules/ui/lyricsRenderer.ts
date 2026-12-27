@@ -36,6 +36,7 @@ import { getBrowserVendor } from "@core/browser";
 import { t } from "@core/i18n";
 import { canFadePanel, markPanelFade, withPanelFade } from "@modules/ui/panelFade";
 import { requestPageFont } from "@modules/ui/pictureInPicture/bridge";
+import { STAGE_MIN_FONT_PX } from "@modules/ui/pictureInPicture/stageTextScale";
 import { decodeBase64 } from "@modules/ui/lyricFont";
 import { rendererFonts } from "@modules/ui/rendererWasm";
 import { logCore } from "@core/logger";
@@ -161,6 +162,25 @@ export function refreshThemeFullscreen() {
 
 // -- The view --------------------------
 
+/** What `1rem` is in a window: YouTube Music sets 10px on its page, and a lyrics window keeps 16px. */
+export function rootFontPx(win: Window): number {
+  return Number.parseFloat(win.getComputedStyle(win.document.documentElement).fontSize) || 16;
+}
+
+/** Defaults ahead of the theme's rules. Only its `pip` and `stage` blocks change them, not its panel's values. */
+const HOST_RULES = {
+  // The short window would scroll the sung line out of view if the next one led.
+  pip: hostRule({ "--blyrics-pip-scroll-timing-offset": "0s" }),
+  stage: hostRule({
+    "--blyrics-stage-credits-font-size": "0.58em",
+    "--blyrics-stage-credits-opacity": "1",
+  }),
+};
+
+function hostRule(values: Rule["values"]): Rule {
+  return { conditions: [], values, settings: {}, keyframes: {} };
+}
+
 interface ViewOptions extends LyricsRendererOptions {
   /** Fades the lyrics out towards the edges of YouTube Music's side panel. */
   panelFade?: boolean;
@@ -197,20 +217,23 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
       : stage
         ? "stage"
         : "scroll";
+    const hostDefaults = stage ? HOST_RULES.stage : options.pip ? HOST_RULES.pip : null;
     const scale = options.stageScale?.() ?? 1;
-    const rules = (canFadePanel(mount) && fadingRules) || theme.rules;
+    const root = options.pip && options.window ? rootFontPx(options.window) : 10;
+    const themeRules = (canFadePanel(mount) && fadingRules) || theme.rules;
     const key = [
-      rules === fadingRules,
+      themeRules === fadingRules,
       scopesSync && state.sync,
       scopesPlayback && state.playing,
       state.fullscreen,
+      root,
       scale,
       state.viewport?.join(" "),
     ].join("/");
     if (applied === key) return false;
     if (active) {
       const inputData = {
-        rules,
+        rules: hostDefaults ? [hostDefaults, ...themeRules] : themeRules,
         viewport: state.viewport ?? [],
         values: {
           ...theme.albumColors,
@@ -218,7 +241,14 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
         },
         sync: state.sync,
         playing: state.playing,
-        host: { mode, root: 10, fullscreen: state.fullscreen, stage_scale: scale, stylized: theme.stylized ?? true },
+        host: {
+          mode,
+          root,
+          fullscreen: state.fullscreen,
+          stage_scale: scale,
+          stage_min_font: STAGE_MIN_FONT_PX,
+          stylized: theme.stylized ?? true,
+        },
       } as const;
       const apply: (css: string, input: typeof inputData) => boolean = active.setTheme.bind(active);
       apply(theme.css, inputData);
