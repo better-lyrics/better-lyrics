@@ -113,10 +113,6 @@
     "message": "显示风格化动画",
     "description": "Show stylized animations setting label"
   },
-  "options_display_fullscreenControlsTooltipStates": {
-    "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
-    "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
-  },
   "options_display_fullscreenControlsOff": {
     "message": "Off",
     "description": "Spoken value of the fullscreen controls switch when it is off"
@@ -247,17 +243,9 @@
     "message": "Show controls dock",
     "description": "Toggle label inside the lyrics controls dock modal for showing the floating dock"
   },
-  "options_unisonModal_showPinned_hint": {
-    "message": "A floating dock to switch source, toggle translation and romanization, nudge sync, and vote on Unison lyrics",
-    "description": "Hint text under the Show controls dock toggle"
-  },
   "options_unisonModal_autoHide": {
     "message": "Auto-hide in fullscreen",
     "description": "Toggle label inside the Unison Actions modal for auto-hiding the dock when idle in fullscreen"
-  },
-  "options_unisonModal_autoHide_hint": {
-    "message": "Hide the floating control when you are idle in fullscreen mode",
-    "description": "Hint text under the Auto-hide in fullscreen toggle"
   },
   "options_unisonModal_position": {
     "message": "Position",
@@ -370,10 +358,6 @@
   "options_sources_title": {
     "message": "歌词来源优先级",
     "description": "Sources settings section title"
-  },
-  "options_sources_description": {
-    "message": "拖动以重新排序优先级。排在前面的来源会先尝试。取消勾选可禁用。",
-    "description": "Sources settings section description"
   },
   "options_sources_openUnison": {
     "message": "Unison",
@@ -1664,14 +1648,6 @@
   "ui_dropdownNoResults": {
     "message": "No results",
     "description": "Shown inside a dropdown menu when the search matches no option"
-  },
-  "options_romanization_hint": {
-    "message": "点击即可切换。排除的语言将不会被罗马化。",
-    "description": "Hint text for romanization exclusions"
-  },
-  "options_translation_hint": {
-    "message": "点击即可切换。排除的源语言将不会被翻译。",
-    "description": "Hint text for translation exclusions"
   },
   "options_resetToDefault": {
     "message": "将$TYPE$重置为默认",
@@ -2975,10 +2951,6 @@
     "message": "Enable higher-resolution videos",
     "description": "Display settings toggle for enabling video resolutions above 1080p."
   },
-  "options_display_highResolutionVideoInfo": {
-    "message": "Unlocks resolutions above 1080p when available. May affect seamless transitions between videos. Audio-only gapless playback is preserved. Only disable if you experience playback or transition issues.",
-    "description": "Help tooltip explaining higher video resolutions and the possible effect on seamless video transitions."
-  },
   "options_display_preferredVideoQuality": {
     "message": "Preferred video quality",
     "description": "Display settings label for the preferred video resolution selector."
@@ -2990,9 +2962,5 @@
   "options_display_videoQualityAuto": {
     "message": "Auto",
     "description": "Video quality choice that lets YouTube Music select the resolution automatically."
-  },
-  "options_display_videoQualityApplyHint": {
-    "message": "Higher-resolution playback changes apply to the next video or after refreshing. Preferred quality uses the closest available lower resolution.",
-    "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
   }
 }

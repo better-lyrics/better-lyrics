@@ -113,10 +113,6 @@
     "message": "Stilize animasyonları göster",
     "description": "Show stylized animations setting label"
   },
-  "options_display_fullscreenControlsTooltipStates": {
-    "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
-    "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
-  },
   "options_display_fullscreenControlsOff": {
     "message": "Kapalı",
     "description": "Spoken value of the fullscreen controls switch when it is off"
@@ -247,17 +243,9 @@
     "message": "Denetim panelini göster",
     "description": "Toggle label inside the lyrics controls dock modal for showing the floating dock"
   },
-  "options_unisonModal_showPinned_hint": {
-    "message": "Unison şarkı sözlerinde kaynağı değiştirmek, çeviri ve Latin alfabesine çeviriyi değiştirmek, senkronizasyonu ayarlamak ve oy vermek için kullanılan bir yüzer platform",
-    "description": "Hint text under the Show controls dock toggle"
-  },
   "options_unisonModal_autoHide": {
     "message": "Tam ekranda otomatik gizle",
     "description": "Toggle label inside the Unison Actions modal for auto-hiding the dock when idle in fullscreen"
-  },
-  "options_unisonModal_autoHide_hint": {
-    "message": "Tam ekranda olduğunuzda kayan kontrolü gizle",
-    "description": "Hint text under the Auto-hide in fullscreen toggle"
   },
   "options_unisonModal_position": {
     "message": "Pozisyon",
@@ -370,10 +358,6 @@
   "options_sources_title": {
     "message": "Şarkı Sözü Kaynağı Tercihi",
     "description": "Sources settings section title"
-  },
-  "options_sources_description": {
-    "message": "Önceliği değiştirmek için sürükleyin. Üstteki kaynaklar önceliklidir. Devre dışı bırakmak için kapatın.",
-    "description": "Sources settings section description"
   },
   "options_sources_openUnison": {
     "message": "Unison",
@@ -1664,14 +1648,6 @@
   "ui_dropdownNoResults": {
     "message": "Sonuç yok",
     "description": "Shown inside a dropdown menu when the search matches no option"
-  },
-  "options_romanization_hint": {
-    "message": "Değiştirmek için tıkla. Hariç tutulan diller romanize edilmeyecek.",
-    "description": "Hint text for romanization exclusions"
-  },
-  "options_translation_hint": {
-    "message": "Değiştirmek için tıkla. Hariç tutulan diller çevirilmeyecek.",
-    "description": "Hint text for translation exclusions"
   },
   "options_resetToDefault": {
     "message": "$TYPE$'ı Varsayılana Sıfırla",
@@ -2975,10 +2951,6 @@
     "message": "Yüksek çözünürlüklü videoları etkinleştir",
     "description": "Display settings toggle for enabling video resolutions above 1080p."
   },
-  "options_display_highResolutionVideoInfo": {
-    "message": "Mevcut olduğunda 1080p'nin üzerindeki çözünürlüklerin kilidini açar. Videolar arasındaki sorunsuz geçişleri etkileyebilir. Yalnızca sesin kesintisiz oynatılması korunur. Yalnızca oynatma veya geçiş sorunları yaşıyorsanız devre dışı bırakın.",
-    "description": "Help tooltip explaining higher video resolutions and the possible effect on seamless video transitions."
-  },
   "options_display_preferredVideoQuality": {
     "message": "Tercih edilen video kalitesi",
     "description": "Display settings label for the preferred video resolution selector."
@@ -2990,9 +2962,5 @@
   "options_display_videoQualityAuto": {
     "message": "Otomatik",
     "description": "Video quality choice that lets YouTube Music select the resolution automatically."
-  },
-  "options_display_videoQualityApplyHint": {
-    "message": "Daha yüksek çözünürlüklü oynatma değişiklikleri, bir sonraki videoda veya sayfa yenilendikten sonra geçerli olur. Tercih edilen kalite mevcut olan en yakın düşük çözünürlüğü kullanır.",
-    "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
   }
 }

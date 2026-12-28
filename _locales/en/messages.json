@@ -7,7 +7,6 @@
     "message": "Enhance YouTube Music with beautiful time-synced lyrics, multilingual support, real-time translations and more",
     "description": "The description of the extension"
   },
-
   "options_tab_general": {
     "message": "General",
     "description": "General settings tab label"
@@ -32,7 +31,6 @@
     "message": "Themes",
     "description": "Themes settings tab label"
   },
-
   "options_general_showLogs": {
     "message": "Show logs",
     "description": "Show logs setting label"
@@ -87,7 +85,6 @@
     "message": "Latest release notes",
     "description": "Popup General tab: one-line description on the What's new shortcut"
   },
-
   "options_display_backgroundTab": {
     "message": "Background",
     "description": "Header tab in Display for player background settings"
@@ -116,21 +113,9 @@
     "message": "Show player controls in fullscreen",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"
   },
-  "options_display_webglTitle": {
-    "message": "WebGL2 renderer (slow compatibility mode)",
-    "description": "Display settings notice while lyrics use the WebGL2 fallback"
-  },
-  "options_display_webglHint": {
-    "message": "WebGPU is unavailable on this browser or device. Lyrics may use more CPU and GPU power. Try enabling hardware acceleration and WebGPU in your browser, then restart it.",
-    "description": "Why the lyrics renderer is in compatibility mode and how to restore WebGPU"
-  },
   "options_display_stylizedAnimations": {
     "message": "Show stylized animations",
     "description": "Show stylized animations setting label"
-  },
-  "options_display_fullscreenControlsTooltipStates": {
-    "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
-    "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
   },
   "options_display_fullscreenControlsOff": {
     "message": "Off",
@@ -254,10 +239,6 @@
     "message": "Animated album art",
     "description": "Play a looping cover in Song mode when one is available."
   },
-  "options_display_animatedAlbumArtHint": {
-    "message": "Sends song, artist, album and duration to artwork.boidu.dev to find animated covers.",
-    "description": "Privacy disclosure for the optional animated album art lookup."
-  },
   "options_display_gpuBackground": {
     "message": "Animated player background",
     "description": "Enable the built-in animated player background."
@@ -278,17 +259,9 @@
     "message": "Show controls dock",
     "description": "Toggle label inside the lyrics controls dock modal for showing the floating dock"
   },
-  "options_unisonModal_showPinned_hint": {
-    "message": "A floating dock to switch source, toggle translation and romanization, nudge sync, and vote on Unison lyrics",
-    "description": "Hint text under the Show controls dock toggle"
-  },
   "options_unisonModal_autoHide": {
     "message": "Auto-hide in fullscreen",
     "description": "Toggle label inside the Unison Actions modal for auto-hiding the dock when idle in fullscreen"
-  },
-  "options_unisonModal_autoHide_hint": {
-    "message": "Hide the floating control when you are idle in fullscreen mode",
-    "description": "Hint text under the Auto-hide in fullscreen toggle"
   },
   "options_unisonModal_position": {
     "message": "Position",
@@ -378,7 +351,6 @@
     "message": "Applies to",
     "description": "Label in the offset settings modal preceding the list of sync types a given offset affects"
   },
-
   "options_language_displayLanguage": {
     "message": "Display language",
     "description": "Label for the UI language selector dropdown"
@@ -387,7 +359,6 @@
     "message": "Auto",
     "description": "Option label for automatic language detection based on browser settings"
   },
-
   "options_language_romanization": {
     "message": "Romanization",
     "description": "Romanization setting label"
@@ -400,20 +371,14 @@
     "message": "Translation language",
     "description": "Translation language setting label"
   },
-
   "options_sources_title": {
     "message": "Lyric source preference",
     "description": "Sources settings section title"
-  },
-  "options_sources_description": {
-    "message": "Drag to reorder priority. Higher sources are tried first. Uncheck to disable.",
-    "description": "Sources settings section description"
   },
   "options_sources_openUnison": {
     "message": "Unison",
     "description": "Label on the small button in the Sources section header that opens the Unison page"
   },
-
   "options_themes_title": {
     "message": "Theme settings",
     "description": "Theme settings section title"
@@ -454,7 +419,6 @@
     "message": "Installed themes",
     "description": "Installed themes button label"
   },
-
   "options_identity_backupTitle": {
     "message": "Back up your identity",
     "description": "Title of the identity backup warning"
@@ -583,7 +547,6 @@
     "message": "Paste identity JSON or choose a file first.",
     "description": "Shown when the user clicks Import with no JSON provided"
   },
-
   "options_modal_selectTheme": {
     "message": "Select a theme",
     "description": "Theme modal title"
@@ -596,7 +559,6 @@
     "message": "Confirm",
     "description": "Confirm button label"
   },
-
   "options_alert_cacheCleared": {
     "message": "Cache cleared successfully!",
     "description": "Cache cleared success message"
@@ -633,7 +595,6 @@
     "message": "Error loading identity",
     "description": "Identity load error message"
   },
-
   "editor_alert_nothingToSave": {
     "message": "No styles to save as a theme",
     "description": "Toast when the user saves an empty editor as a custom theme"
@@ -749,7 +710,6 @@
     "message": "Could not delete the theme",
     "description": "Toast when deleting a custom theme fails"
   },
-
   "options_editor_saving": {
     "message": "Saving...",
     "description": "Saving indicator text"
@@ -826,7 +786,6 @@
     "message": "No styles to export",
     "description": "Alert shown when exporting while the editor is empty"
   },
-
   "options_provider_betterLyrics": {
     "message": "Better Lyrics",
     "description": "Better Lyrics provider name"
@@ -891,7 +850,6 @@
     "message": "Synced and uploaded by",
     "description": "Label in the lyrics footer and karaoke end card, before the name of one person who both made and uploaded the timed lyrics"
   },
-
   "options_syncType_syllable": {
     "message": "Syllable",
     "description": "Syllable sync type label"
@@ -924,7 +882,6 @@
     "message": "Lyrics without timing information. Unsynced lyrics provide a minimal experience.",
     "description": "Unsynced sync type tooltip"
   },
-
   "options_detail_rateTheme": {
     "message": "Rate this theme",
     "description": "Rate theme label"
@@ -937,7 +894,6 @@
     "message": "View on GitHub",
     "description": "View on GitHub link text"
   },
-
   "marketplace_pageTitle": {
     "message": "Better Lyrics Theme Marketplace",
     "description": "Page title"
@@ -962,7 +918,6 @@
     "message": "Keyboard shortcuts",
     "description": "Keyboard shortcuts button label"
   },
-
   "marketplace_sortBy": {
     "message": "Sort by",
     "description": "Sort filter group label"
@@ -991,7 +946,6 @@
     "message": "Oldest",
     "description": "Sort by oldest"
   },
-
   "marketplace_show": {
     "message": "Show",
     "description": "Show filter group label"
@@ -1008,8 +962,6 @@
     "message": "Not installed",
     "description": "Show not installed themes"
   },
-
-
   "marketplace_installFromUrl": {
     "message": "Install from URL",
     "description": "Install from URL button"
@@ -1018,7 +970,6 @@
     "message": "Submit a theme",
     "description": "Submit a theme link"
   },
-
   "marketplace_oldLayout": {
     "message": "Incompatible: built for an older version",
     "description": "Error shown when trying to apply a saved theme that requires the older layout."
@@ -1047,12 +998,10 @@
     "message": "No themes match your filters",
     "description": "Empty state message"
   },
-
   "marketplace_grantPermission": {
     "message": "Grant permission",
     "description": "Grant permission button"
   },
-
   "marketplace_install": {
     "message": "Install",
     "description": "Install button"
@@ -1069,12 +1018,10 @@
     "message": "Active",
     "description": "Active theme indicator"
   },
-
   "marketplace_githubBadge": {
     "message": "GitHub",
     "description": "GitHub badge text"
   },
-
   "marketplace_urlModalTitle": {
     "message": "Install from URL",
     "description": "URL install modal title"
@@ -1095,7 +1042,6 @@
     "message": "Cancel",
     "description": "Cancel button"
   },
-
   "marketplace_urlPermissionTitle": {
     "message": "Additional permission required",
     "description": "URL permission modal title"
@@ -1124,7 +1070,6 @@
     "message": "This permission is only used when you install themes via URL. Marketplace themes don't require this.",
     "description": "URL permission note"
   },
-
   "marketplace_shortcutsTitle": {
     "message": "Keyboard shortcuts",
     "description": "Shortcuts modal title"
@@ -1145,7 +1090,6 @@
     "message": "Install from URL",
     "description": "Install from URL shortcut label"
   },
-
   "marketplace_shortcutsSort": {
     "message": "Sort",
     "description": "Sort shortcuts group"
@@ -1166,7 +1110,6 @@
     "message": "By date",
     "description": "Sort by date shortcut"
   },
-
   "marketplace_shortcutsFilters": {
     "message": "Filters",
     "description": "Filters shortcuts group"
@@ -1183,7 +1126,6 @@
     "message": "Show not installed",
     "description": "Show not installed shortcut"
   },
-
   "marketplace_shortcutsDetails": {
     "message": "Theme details",
     "description": "Theme details shortcuts group"
@@ -1204,7 +1146,6 @@
     "message": "Next image",
     "description": "Next image shortcut"
   },
-
   "marketplace_shortcutsGeneral": {
     "message": "General",
     "description": "General shortcuts group"
@@ -1221,7 +1162,6 @@
     "message": "Apply theme (after install)",
     "description": "Apply theme shortcut"
   },
-
   "marketplace_ratingFailed": {
     "message": "Failed to submit rating",
     "description": "Rating submission error"
@@ -1439,7 +1379,6 @@
       }
     }
   },
-
   "editor_pageTitle": {
     "message": "Better Lyrics styles editor",
     "description": "Standalone editor page title"
@@ -1476,7 +1415,6 @@
     "message": "Docs",
     "description": "Docs link text"
   },
-
   "lyrics_source": {
     "message": "Source: ",
     "description": "Lyrics source label"
@@ -1485,8 +1423,6 @@
     "message": "Search on Genius",
     "description": "Search on Genius button text"
   },
-
-
   "lyrics_searching": {
     "message": "Better Lyrics is searching for lyrics...",
     "description": "Loading message while searching for lyrics"
@@ -1701,14 +1637,6 @@
     "message": "No results",
     "description": "Shown inside a dropdown menu when the search matches no option"
   },
-  "options_romanization_hint": {
-    "message": "Click to toggle. Excluded languages will not be romanized.",
-    "description": "Hint text for romanization exclusions"
-  },
-  "options_translation_hint": {
-    "message": "Click to toggle. Excluded source languages will not be translated.",
-    "description": "Hint text for translation exclusions"
-  },
   "options_resetToDefault": {
     "message": "Reset $TYPE$ to default",
     "description": "Reset to default button label",
@@ -1751,7 +1679,6 @@
       }
     }
   },
-
   "symlink_applied": {
     "message": "Applied theme: $NAME$ (Marketplace)",
     "description": "Alert after successfully applying a symlinked theme from marketplace",
@@ -2335,7 +2262,6 @@
     "message": "Submission failed",
     "description": "Fallback error message when submission fails"
   },
-
   "report_lyrics_title": {
     "message": "Report Lyrics",
     "description": "Title for the report lyrics modal"
@@ -2392,7 +2318,6 @@
     "message": "That didn't go through. Mind trying again?",
     "description": "Shown when a lyrics report fails to submit"
   },
-
   "unison_level": {
     "message": "Level $level$",
     "description": "Shows a Unison contributor's numeric level. $level$ is a positive integer",
@@ -3035,10 +2960,6 @@
     "message": "Enable higher-resolution videos",
     "description": "Display settings toggle for enabling video resolutions above 1080p."
   },
-  "options_display_highResolutionVideoInfo": {
-    "message": "Unlocks resolutions above 1080p when available. May affect seamless transitions between videos. Audio-only gapless playback is preserved. Only disable if you experience playback or transition issues.",
-    "description": "Help tooltip explaining higher video resolutions and the possible effect on seamless video transitions."
-  },
   "options_display_preferredVideoQuality": {
     "message": "Preferred video quality",
     "description": "Display settings label for the preferred video resolution selector."
@@ -3050,10 +2971,6 @@
   "options_display_videoQualityAuto": {
     "message": "Auto",
     "description": "Video quality choice that lets YouTube Music select the resolution automatically."
-  },
-  "options_display_videoQualityApplyHint": {
-    "message": "Higher-resolution playback changes apply to the next video or after refreshing. Preferred quality uses the closest available lower resolution.",
-    "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
   },
   "options_editor_docs_definition": {
     "message": "Defined on line $line$ with $count$ stops.",
@@ -5037,7 +4954,6 @@
     "message": "Integer · 8–64",
     "description": "Value type for brightness-sample-size in Rics editor help. Keep code identifiers unchanged."
   },
-
   "options_editor_docs_property_audio_reactive": {
     "message": "Respond to beats in the playing track. In video, this also requires the main background switch for beats.",
     "description": "Explanation for audio-reactive in Rics editor help. Keep code identifiers unchanged."
@@ -5110,37 +5026,9 @@
     "message": "Cache",
     "description": "Animated player background settings. cache"
   },
-  "background_generalHint": {
-    "message": "Settings marked Theme follow your active theme. Your own values return when you switch to a theme that leaves them open.",
-    "description": "Animated player background settings. generalHint"
-  },
-  "background_artworkHint": {
-    "message": "These settings apply to still covers. Animated covers use the video settings.",
-    "description": "Animated player background settings. artworkHint"
-  },
-  "background_videoHint": {
-    "message": "Turn off video colors to use the album cover during music videos.",
-    "description": "Animated player background settings. videoHint"
-  },
-  "background_audioHint": {
-    "message": "React to bass hits in the playing track. Audio stays on this device. Lower the threshold to pick up quieter beats.",
-    "description": "Animated player background settings. audioHint"
-  },
   "background_cacheFailed": {
     "message": "Couldn’t access the animated artwork cache.",
     "description": "Shown when reading or clearing cached artwork fails"
-  },
-  "background_cacheHint": {
-    "message": "The animated artwork cache stores cover links and lookup results. Exported files include artist and album names.",
-    "description": "Animated player background settings. cacheHint"
-  },
-  "background_flashes": {
-    "message": "Fast color changes can cause flashing. Keep color smoothing at 250 ms or higher if you are sensitive to flashes.",
-    "description": "Animated player background settings. flashes"
-  },
-  "background_theme": {
-    "message": "Theme",
-    "description": "Animated player background settings. theme"
   },
   "background_native": {
     "message": "Native",
@@ -5150,17 +5038,9 @@
     "message": "Auto",
     "description": "Animated player background settings. auto"
   },
-  "background_import": {
-    "message": "Import settings JSON",
-    "description": "Import a settings file exported by Better Lyrics Shaders"
-  },
   "background_resetAll": {
     "message": "Reset all",
     "description": "Animated player background settings. resetAll"
-  },
-  "background_resetAllHint": {
-    "message": "Reset the background, HDR and animated artwork settings? Values controlled by your theme will stay as they are.",
-    "description": "Animated player background settings. resetAllHint"
   },
   "background_reset": {
     "message": "Reset",
@@ -5216,10 +5096,6 @@
     "message": "Animation speed",
     "description": "Animated player background settings. AnimationSpeed"
   },
-  "background_BlurPasses": {
-    "message": "Blur passes",
-    "description": "Animated player background settings. BlurPasses"
-  },
   "background_Dithering": {
     "message": "Dithering",
     "description": "Animated player background settings. Dithering"
@@ -5231,10 +5107,6 @@
   "background_kawarpTransitionDuration": {
     "message": "Cover transition",
     "description": "Animated player background settings. kawarpTransitionDuration"
-  },
-  "background_videoEnabled": {
-    "message": "Video colors",
-    "description": "Animated player background settings. videoEnabled"
   },
   "background_videoColorResponse": {
     "message": "Color smoothing",
@@ -5320,24 +5192,6 @@
     "message": "Clear cache",
     "description": "Animated player background settings. clearCache"
   },
-  "background_clearCacheHint": {
-    "message": "Remove all cached cover links and lookup results? Covers will be fetched again as songs play.",
-    "description": "Animated player background settings. clearCacheHint"
-  },
-  "background_cacheStats": {
-    "message": "$count$ entries · $size$ KB",
-    "description": "Animated player background settings. cacheStats",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "5"
-      },
-      "size": {
-        "content": "$2",
-        "example": "7.3"
-      }
-    }
-  },
   "background_imported": {
     "message": "Import complete",
     "description": "Animated player background settings. imported"
@@ -5350,8 +5204,92 @@
     "message": "Couldn’t save the background settings.",
     "description": "Animated player background settings. saveFailed"
   },
-  "background_loadFailed": {
-    "message": "Couldn’t read the active theme. Reopen background settings to try again.",
-    "description": "Animated player background settings. loadFailed"
+  "options_display_animatedAlbumArtTip": {
+    "message": "Sends song, artist, album and duration to artwork.boidu.dev",
+    "description": "Tooltip on the animated album art toggle. Says what is sent and where"
+  },
+  "options_display_webglSlow": {
+    "message": "Lyrics may run slowly",
+    "description": "Title of a warning shown when the browser cannot use WebGPU"
+  },
+  "options_display_webglFix": {
+    "message": "Turn on hardware acceleration in your browser, then restart it.",
+    "description": "Body of the warning shown when the browser cannot use WebGPU"
+  },
+  "options_display_highResolutionVideoTip": {
+    "message": "Turn off if playback stutters.",
+    "description": "Tooltip on the higher-resolution video toggle"
+  },
+  "options_display_videoQualityTip": {
+    "message": "Applies from the next video.",
+    "description": "Tooltip on the preferred video quality dropdown"
+  },
+  "options_display_fullscreenControlsTip": {
+    "message": "Auto hides them while the player bar shows.",
+    "description": "Tooltip on the fullscreen player controls switch. Auto is one of its three states, and them is the player controls"
+  },
+  "options_sources_tip": {
+    "message": "Tried from top to bottom. Drag to reorder.",
+    "description": "Tooltip on the lyric source list"
+  },
+  "options_romanization_skipped": {
+    "message": "Selected languages are not romanized.",
+    "description": "Hint above the list of languages excluded from romanization"
+  },
+  "options_translation_skipped": {
+    "message": "Selected languages are not translated.",
+    "description": "Hint above the list of languages excluded from translation"
+  },
+  "options_unisonModal_showPinned_tip": {
+    "message": "Switch source, translate, romanize, adjust sync and vote.",
+    "description": "Tooltip on the controls dock toggle. Lists what the dock can do"
+  },
+  "background_importTip": {
+    "message": "Import shader.json from Better Lyrics Shaders",
+    "description": "Tooltip on the Import button. Better Lyrics Shaders is another extension and shader.json is a file name, so keep both unchanged"
+  },
+  "background_themeOn": {
+    "message": "Theme: on",
+    "description": "Beside a three-way switch: the active theme turns this setting on"
+  },
+  "background_themeOff": {
+    "message": "Theme: off",
+    "description": "Beside a three-way switch: the active theme turns this setting off"
+  },
+  "background_blur": {
+    "message": "Blur",
+    "description": "Animated player background settings. How strongly the background is blurred"
+  },
+  "background_matchVideoColors": {
+    "message": "Match video colors",
+    "description": "Animated player background settings. Toggle: take background colors from the playing video"
+  },
+  "background_mayFlash": {
+    "message": "Colors may flash",
+    "description": "Photosensitivity warning under the color smoothing slider"
+  },
+  "background_advanced": {
+    "message": "Advanced",
+    "description": "Animated player background settings. Button that shows the technical video settings"
+  },
+  "background_albums": {
+    "message": "Albums",
+    "description": "Row in the animated album art cache: how many albums are cached"
+  },
+  "background_size": {
+    "message": "Size",
+    "description": "Row in the animated album art cache: how much space it takes"
+  },
+  "background_resetAllScope": {
+    "message": "Also turns on the background and animated album art, and turns off HDR.",
+    "description": "Body of the Reset all confirmation"
+  },
+  "background_clearCacheEffect": {
+    "message": "Covers load again as songs play.",
+    "description": "Body of the Clear cache confirmation"
+  },
+  "background_themeUnreadable": {
+    "message": "Couldn’t read your theme. Reopen to try again.",
+    "description": "Shown when the background settings cannot read the active theme"
   }
 }

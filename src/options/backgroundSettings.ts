@@ -1,8 +1,10 @@
 import {
   backgroundGroups,
   backgroundTheme,
+  mergeBackground,
   readBackgroundValues,
   type BackgroundValues,
+  type SliderControl,
 } from "@core/backgroundSettings";
 import { t } from "@core/i18n";
 import { errorCore } from "@core/logger";
@@ -10,28 +12,43 @@ import { customCSSChanged, loadCustomCSS } from "@core/storage";
 import { compileForPlayback } from "@core/lyricsTheme/defaults";
 import { showModal } from "@/options/editor/ui/feedback";
 import { artworkEntries, downloadArtworkCache, readArtworkCache } from "@/options/artworkCache";
+import { formatBytes } from "@/options/formatBytes";
+import { type IconKey, svgIcon } from "@/options/unison/icons";
 import { initCardTabs } from "@/ui/cardTabs";
+import { element } from "@/ui/element";
 import { createModal } from "@/ui/modal";
+import { createSlider } from "@/ui/slider";
+import { swapText } from "@/ui/textSwap";
 import { toast } from "@/ui/toast";
+import { createTriSwitch, type TriSwitchState } from "@/ui/triSwitch";
 
 const label = (key: string) => t("background_" + key);
-function button(key: string) {
-  const element = document.createElement("button");
-  element.type = "button";
-  element.className = "ui-button ui-button--compact";
-  element.textContent = label(key);
-  return element;
+
+const LABELS: Record<string, string> = { BlurPasses: "blur", videoEnabled: "matchVideoColors" };
+const ADVANCED = new Set([
+  "videoDithering",
+  "videoHdrDitheringScale",
+  "videoBrightnessTransition",
+  "videoBrightnessSampleSize",
+  "videoBrightnessInterval",
+  "videoSampleWidth",
+  "videoSampleHeight",
+  "videoFrameRate",
+]);
+const FLASH_SAFE_MS = 250;
+function iconButton(key: string, icon: IconKey) {
+  const button = element("button", "ui-button ui-button--header ui-button--icon");
+  button.type = "button";
+  button.dataset.tooltip = label(key);
+  button.setAttribute("aria-label", label(key));
+  button.append(svgIcon(icon));
+  return button;
 }
-function note(key: string) {
-  const text = document.createElement("p");
-  text.className = "background-note";
-  text.textContent = label(key);
-  return text;
-}
-function confirmAction(name: string) {
+const CONFIRM_MESSAGES = { resetAll: "resetAllScope", clearCache: "clearCacheEffect" };
+function confirmAction(name: keyof typeof CONFIRM_MESSAGES) {
   return showModal({
     title: label(name),
-    message: label(name + "Hint"),
+    message: label(CONFIRM_MESSAGES[name]),
     confirmText: label(name),
     confirmDanger: true,
   });
@@ -71,20 +88,30 @@ function readShaderSettings(data: unknown) {
 }
 
 function cachePanel(panel: HTMLElement) {
-  const stats = note("cache");
-  const actions = document.createElement("div");
-  actions.className = "background-actions";
-  const load = button("importCache");
-  const save = button("exportCache");
-  const clear = button("clearCache");
+  const card = element("div", "background-cache");
+  const head = element("div", "background-cache__head");
+  const load = iconButton("importCache", "importFile");
+  const save = iconButton("exportCache", "exportFile");
+  const clear = iconButton("clearCache", "trashOutline");
   clear.classList.add("ui-button--danger-tint");
-  actions.append(load, save, clear);
-  panel.append(note("cacheHint"), stats, actions);
+  head.append(element("span", "background-cache__title", t("options_display_animatedAlbumArt")), load, save, clear);
+  const facts = element("dl", "background-cache__facts");
+  const fact = (key: string) => {
+    const row = element("div", "background-cache__fact");
+    const value = element("dd", "ui-text-swap");
+    row.append(element("dt", "", label(key)), value);
+    facts.append(row);
+    return value;
+  };
+  const albums = fact("albums");
+  const size = fact("size");
+  card.append(head, facts);
+  panel.append(card);
   async function refresh() {
     const entries = await artworkEntries();
     const count = Object.keys(entries).length;
-    const kb = new Blob([JSON.stringify(entries)]).size / 1024;
-    stats.textContent = t("background_cacheStats", [String(count), kb.toFixed(1)]);
+    swapText(albums, String(count));
+    swapText(size, formatBytes(count ? new Blob([JSON.stringify(entries)]).size : 0, 1));
     clear.disabled = save.disabled = !count;
   }
   load.onclick = () =>
@@ -137,7 +164,7 @@ function createSettingsDialog() {
   let pending: number | undefined;
   const footer = overlay.querySelector<HTMLElement>(".ui-modal__foot")!;
   let values: BackgroundValues = {};
-  let locks: BackgroundValues = {};
+  let theme: BackgroundValues = {};
   let revision = 0;
   const updates: (() => void)[] = [];
   const refresh = () => {
@@ -160,8 +187,13 @@ function createSettingsDialog() {
       void load();
     });
   }
+  function changesNothing(key: string, value: number | boolean, fallback: number | boolean) {
+    const { [key]: _own, ...others } = values;
+    const without = mergeBackground(theme, others);
+    const chosen = mergeBackground(theme, { ...others, [key]: value });
+    return Object.entries(chosen).every(([name, result]) => result === (without[name] ?? fallback));
+  }
   function setValue(key: string, value?: number | boolean) {
-    if (key in locks) return;
     const next = { ...values };
     if (value === undefined) delete next[key];
     else next[key] = value;
@@ -173,92 +205,128 @@ function createSettingsDialog() {
     if (typeof value !== "number") flush();
   }
   function section(name: string) {
-    const tab = button(name);
-    tab.className = "ui-card__tab";
+    const tab = element("button", "ui-card__tab", label(name));
+    tab.type = "button";
     tab.dataset.tab = name;
     bar.append(tab);
-    const panel = document.createElement("div");
-    panel.className = "ui-panel";
+    const panel = element("div", "ui-panel");
     panel.dataset.panel = name;
     body.append(panel);
     return panel;
   }
+  function settingRow(name: string, controlName: string) {
+    const row = element("div", "ui-row");
+    const caption = element("label", "ui-row__label", label(LABELS[controlName] ?? controlName));
+    caption.id = `background-${name}-label`;
+    caption.htmlFor = `background-${name}`;
+    row.append(caption);
+    return { row, caption };
+  }
+  function switchRow(name: string, fallback: boolean) {
+    const { row, caption } = settingRow(name, name);
+    const toggle = element("label", "ui-switch");
+    const input = element("input", "ui-switch__input");
+    input.type = "checkbox";
+    input.role = "switch";
+    input.id = `background-${name}`;
+    input.setAttribute("aria-labelledby", caption.id);
+    toggle.append(input, element("span", "ui-switch__track"));
+    input.onchange = () => setValue(name, changesNothing(name, input.checked, fallback) ? undefined : input.checked);
+    const choice = createTriSwitch({
+      id: `background-${name}`,
+      labelledBy: caption.id,
+      autoText: () => label(theme[name] ? "themeOn" : "themeOff"),
+      onChange: state => setValue(name, state === "auto" ? undefined : state === "on"),
+    });
+    updates.push(() => {
+      const control = name in theme ? choice.element : toggle;
+      if (!control.isConnected) {
+        toggle.remove();
+        choice.element.remove();
+        row.append(control);
+      }
+      const own = values[name];
+      const state: TriSwitchState = own === undefined ? "auto" : own ? "on" : "off";
+      choice.set(state);
+      input.checked = Boolean(own ?? fallback);
+    });
+    return row;
+  }
+  function sliderRow(name: string, control: SliderControl) {
+    const { row, caption } = settingRow(name, control.label ?? name);
+    const reset = element("button", "ui-button ui-button--ghost ui-button--icon background-reset");
+    reset.type = "button";
+    reset.dataset.tooltip = label("reset");
+    reset.setAttribute("aria-label", t("background_resetOne", caption.textContent ?? ""));
+    reset.append(svgIcon("reset"));
+    const format = (value: number) => {
+      if (control.unit === " fps" && !value) return label("native");
+      if (control.unit === "%") return `${Number((value * 100).toFixed(2))}%`;
+      return value + (control.unit === " %" ? "%" : control.unit);
+    };
+    const warning = name === "videoColorResponse" ? element("p", "background-warning", label("mayFlash")) : undefined;
+    const warn = (value: number) => {
+      if (warning) warning.hidden = value >= FLASH_SAFE_MS;
+    };
+    // An unset frame rate is automatic, while 0 follows every frame, so 0 stays a choice of its own.
+    const isBase = (value: number) => name !== "backgroundFrameRate" && changesNothing(name, value, control.value);
+    const slider = createSlider({
+      id: `background-${name}`,
+      min: control.min,
+      max: control.max,
+      step: control.step,
+      format,
+      onInput: value => {
+        warn(value);
+        reset.classList.toggle("is-shown", !isBase(value));
+      },
+      onChange: value => setValue(name, isBase(value) ? undefined : value),
+    });
+    reset.onclick = () => {
+      slider.glide();
+      setValue(name);
+      slider.input.focus({ preventScroll: true });
+    };
+    caption.after(reset, slider.element);
+    updates.push(() => {
+      const value = Number(mergeBackground(theme, values)[name] ?? control.value);
+      const automatic = name === "backgroundFrameRate" && !(name in values) && !(name in theme);
+      slider.set(value, automatic ? label("auto") : undefined);
+      reset.classList.toggle("is-shown", name in values);
+      warn(value);
+    });
+    return warning ? [row, warning] : [row];
+  }
+  function advancedGroup() {
+    const group = element("div", "");
+    group.id = "background-advanced";
+    group.hidden = true;
+    const toggle = element("button", "ui-row background-advanced");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.setAttribute("aria-controls", group.id);
+    const chevron = svgIcon("chevron");
+    chevron.classList.add("ui-row__chevron");
+    toggle.append(element("span", "ui-row__label", label("advanced")), chevron);
+    toggle.onclick = () => {
+      group.hidden = !group.hidden;
+      toggle.setAttribute("aria-expanded", String(!group.hidden));
+    };
+    return { toggle, group };
+  }
   for (const [group, controls] of Object.entries(backgroundGroups)) {
+    if (group === "audio" && !("captureStream" in HTMLMediaElement.prototype)) continue;
     const panel = section(group);
-    panel.append(note(group + "Hint"));
+    let advanced: ReturnType<typeof advancedGroup> | undefined;
     for (const [name, control] of Object.entries(controls)) {
       if (!navigator.gpu && (name === "highlightGain" || name === "videoHdrDitheringScale")) continue;
-      const row = document.createElement("div");
-      row.className = "ui-row background-control";
-      const caption = document.createElement("label");
-      const input = document.createElement("input");
-      input.id = "background-" + name;
-      caption.htmlFor = input.id;
-      const title = label(typeof control === "boolean" ? name : (control.label ?? name));
-      caption.textContent = title;
-      const badge = document.createElement("span");
-      badge.className = "ui-badge";
-      badge.textContent = label("theme");
-      caption.append(badge);
-      const output = document.createElement("output");
-      output.htmlFor.add(input.id);
-      const reset = button("reset");
-      reset.classList.add("ui-button--ghost", "ui-button--icon");
-      reset.textContent = "↺";
-      reset.title = t("background_resetOne", title);
-      reset.setAttribute("aria-label", reset.title);
-      reset.onclick = () => setValue(name);
-      row.append(caption);
-      if (typeof control === "boolean") {
-        const toggle = document.createElement("label");
-        toggle.className = "ui-switch";
-        input.type = "checkbox";
-        input.role = "switch";
-        input.className = "ui-switch__input";
-        const track = document.createElement("span");
-        track.className = "ui-switch__track";
-        toggle.append(input, track);
-        row.append(toggle);
-      } else {
-        input.type = "range";
-        input.min = String(control.min);
-        input.max = String(control.max);
-        input.step = String(control.step);
-        row.append(input, output);
-      }
-      row.append(reset);
-      panel.append(row);
-      const warning = name === "videoColorResponse" ? note("flashes") : undefined;
-      if (warning) panel.append(warning);
-      const display = (value: number | boolean) => {
-        if (typeof control === "boolean") return;
-        const formatted = control.unit === "%" ? Number((Number(value) * 100).toFixed(2)) + "%" : value + control.unit;
-        output.value = control.unit === " fps" && !value ? label("native") : formatted;
-        input.setAttribute("aria-valuetext", output.value);
-        if (warning) warning.hidden = Number(value) >= 250;
-      };
-      input.oninput = () => display(input.valueAsNumber);
-      input.onchange = () => setValue(name, typeof control === "boolean" ? input.checked : input.valueAsNumber);
-      updates.push(() => {
-        const locked = name in locks;
-        input.disabled = locked;
-        badge.hidden = !locked;
-        reset.disabled = locked || !(name in values);
-        const fallback = typeof control === "boolean" ? control : control.value;
-        const inherited =
-          name === "videoBrightness" || name === "kawarpBrightness" ? values.backgroundBrightness : undefined;
-        const value = locks[name] ?? values[name] ?? inherited ?? fallback;
-        if (typeof value === "boolean") input.checked = value;
-        else {
-          input.value = String(value);
-          display(value);
-          if (name === "backgroundFrameRate" && !(name in values) && !locked) {
-            output.value = label("auto");
-            input.setAttribute("aria-valuetext", output.value);
-          }
-        }
-      });
+      const rows = typeof control === "boolean" ? [switchRow(name, control)] : sliderRow(name, control);
+      if (ADVANCED.has(name)) {
+        advanced ??= advancedGroup();
+        advanced.group.append(...rows);
+      } else panel.append(...rows);
     }
+    if (advanced) panel.append(advanced.toggle, advanced.group);
   }
   const settingsPanels = [...body.querySelectorAll<HTMLElement>(".ui-panel")];
   const refreshCache = cachePanel(section("cache"));
@@ -266,6 +334,7 @@ function createSettingsDialog() {
     animateHeight: false,
     onChange: id => {
       body.scrollTop = 0;
+      footer.classList.toggle("background-foot--off", id === "cache");
       if (id === "cache") void refreshCache();
     },
   });
@@ -276,7 +345,7 @@ function createSettingsDialog() {
     for (const panel of settingsPanels) panel.inert = true;
     try {
       const [prefs, source] = await Promise.all([chrome.storage.sync.get("backgroundSettings"), loadCustomCSS()]);
-      const theme =
+      const program =
         source === null
           ? null
           : await compileForPlayback(source, async css => {
@@ -284,8 +353,8 @@ function createSettingsDialog() {
               return compileRicsToStyles(css);
             });
       if (ticket !== revision) return;
-      if (!theme) throw Error("Could not load the active theme");
-      locks = backgroundTheme(theme);
+      if (!program) throw Error("Could not load the active theme");
+      theme = backgroundTheme(program);
       values = readBackgroundValues(prefs.backgroundSettings);
       refresh();
       footer.inert = false;
@@ -293,7 +362,7 @@ function createSettingsDialog() {
     } catch (error) {
       if (ticket !== revision) return;
       errorCore("Background settings unavailable", error);
-      toast.error(label("loadFailed"));
+      toast.error(label("themeUnreadable"));
     }
   }
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -308,11 +377,7 @@ function createSettingsDialog() {
     flush();
     importJson(async data => {
       const { settings, flags } = readShaderSettings(data);
-      const next = { ...values };
-      for (const [name, value] of Object.entries(settings)) {
-        if (!(name in locks)) next[name] = value;
-      }
-      await save(next, flags);
+      await save({ ...values, ...settings }, flags);
     });
   };
   document.getElementById("background-reset")!.onclick = async () => {
@@ -320,12 +385,13 @@ function createSettingsDialog() {
     window.clearTimeout(pending);
     pending = undefined;
     try {
-      await save(Object.fromEntries(Object.entries(values).filter(([key]) => key in locks)), defaults);
+      await save({}, defaults);
     } catch (error) {
       errorCore("Resetting background settings failed", error);
       toast.error(label("saveFailed"));
     }
   };
+  refresh();
   return () => {
     modal.open();
     tabs.place(true);

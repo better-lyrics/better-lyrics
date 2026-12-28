@@ -184,6 +184,104 @@ hr { border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .ui-switch--tri[data-state="on"] { background: var(--switch-on); }
 .ui-switch--tri[data-state="on"]::before { transform: translateX(var(--switch-travel)); }
 
+/* -- Switch with its state spelled out beside it (three-way switches) -- */
+.ui-switch-group { display: inline-flex; flex: none; align-items: center; gap: 10px; }
+.ui-switch-group__state { font-size: var(--font-size-sm); color: var(--text-muted); white-space: nowrap; }
+
+/* -- Text that changes in place -- */
+.ui-text-swap {
+  display: inline-block;
+  transition:
+    transform var(--duration-quick) ease-in-out,
+    opacity var(--duration-quick) ease-in-out;
+}
+.ui-text-swap--exit { transform: translateY(-4px); opacity: 0; }
+.ui-text-swap--enter { transform: translateY(4px); opacity: 0; transition: none; }
+
+/* -- Slider (value inside the bar; a grab strip shows on hover, focus and drag) -- */
+.ui-slider {
+  --slider-fill: rgba(255, 255, 255, 0.16);
+  position: relative;
+  box-sizing: border-box;
+  flex: none;
+  width: min(228px, 50%);
+  height: 30px;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--raised-bg);
+}
+.ui-slider::before,
+.ui-slider::after { content: ""; position: absolute; inset: 0; pointer-events: none; }
+.ui-slider::before {
+  background: var(--slider-fill);
+  transform: translateX(var(--slider-edge, -100%));
+  transition: background var(--duration-quick) ease-out;
+}
+.ui-slider::after { border-radius: inherit; box-shadow: var(--raised-edge); }
+.ui-slider__input {
+  appearance: none;
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  outline: none;
+  background: none;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.ui-slider__input::-webkit-slider-runnable-track { height: 100%; background: none; }
+.ui-slider__input::-moz-range-track { height: 100%; background: none; }
+.ui-slider__input::-webkit-slider-thumb { appearance: none; width: 1px; height: 100%; opacity: 0; }
+.ui-slider__input::-moz-range-thumb { width: 1px; height: 100%; border: none; opacity: 0; }
+.ui-slider__value {
+  position: absolute;
+  top: 0;
+  right: 12px;
+  line-height: 30px;
+  color: var(--text-strong);
+  font-size: var(--font-size-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(var(--slider-text, 0));
+}
+.ui-slider__grab {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 3px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--switch-thumb);
+  pointer-events: none;
+  opacity: 0;
+  scale: 1 0.4;
+  transform: translateX(var(--slider-grab, 5px));
+  transition: opacity var(--duration-quick) ease-out, scale var(--duration-fast) var(--ease-smooth-out);
+}
+.ui-slider:is(:active, :has(:focus-visible)) { --slider-fill: rgba(255, 255, 255, 0.22); }
+.ui-slider:is(:active, :has(:focus-visible)) .ui-slider__grab { opacity: 1; scale: 1; }
+@media (hover: hover) {
+  .ui-slider:hover { --slider-fill: rgba(255, 255, 255, 0.22); }
+  .ui-slider:hover .ui-slider__grab { opacity: 1; scale: 1; }
+}
+.ui-slider:active .ui-slider__grab { scale: 1 1.3; }
+.ui-slider:has(:focus-visible) { outline: var(--focus-ring); outline-offset: 2px; }
+.ui-slider:is(:hover, :active, .is-gliding, :has(:focus-visible)) .ui-slider__value {
+  transition: transform var(--duration-fast) var(--ease-smooth-out);
+}
+.ui-slider.is-gliding::before {
+  transition: background var(--duration-quick) ease-out, transform var(--duration-fast) var(--ease-smooth-out);
+}
+.ui-slider.is-gliding .ui-slider__grab {
+  transition:
+    opacity var(--duration-quick) ease-out,
+    scale var(--duration-fast) var(--ease-smooth-out),
+    transform var(--duration-fast) var(--ease-smooth-out);
+}
+
 /* -- Keyboard key -- */
 .ui-kbd {
   box-sizing: border-box;
@@ -613,7 +711,7 @@ button.ui-row:hover .ui-row__chevron { color: rgba(255, 255, 255, 0.7); transfor
   left: 0;
   z-index: var(--z-tooltip);
   width: max-content;
-  max-width: 240px;
+  max-width: 280px;
   padding: 6px 10px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 0.5rem;
@@ -1023,7 +1121,8 @@ button.ui-row:hover .ui-row__chevron { color: rgba(255, 255, 255, 0.7); transfor
   .ui-segmented__tab, .ui-segmented__pill { border-radius: var(--radius-tab); }
   .ui-button, .ui-field, .ui-card, .ui-row, .ui-sync-tag, .ui-dropdown__trigger,
   .ui-menu, .ui-menu__option, .ui-frame, .ui-toast, .ui-modal__surface, .ui-callout,
-  .ui-segmented, .ui-segmented__tab, .ui-segmented__pill, .ui-filter-bar, .ui-stat, .ui-tile {
+  .ui-segmented, .ui-segmented__tab, .ui-segmented__pill, .ui-filter-bar, .ui-stat, .ui-tile,
+  .ui-slider, .ui-slider::after {
     corner-shape: superellipse(1.6);
   }
 }
@@ -1032,6 +1131,9 @@ button.ui-row:hover .ui-row__chevron { color: rgba(255, 255, 255, 0.7); transfor
 @media (forced-colors: active) {
   .ui-switch__track, .ui-switch--tri { border: 1px solid CanvasText; }
   .ui-switch__track::before, .ui-switch--tri::before { background: CanvasText; }
+  .ui-slider { border: 1px solid CanvasText; }
+  .ui-slider::before { background: Highlight; opacity: 0.5; forced-color-adjust: none; }
+  .ui-slider__grab { background: CanvasText; }
 }
 
 /* -- Reduced motion -- */
@@ -1049,6 +1151,9 @@ button.ui-row:hover .ui-row__chevron { color: rgba(255, 255, 255, 0.7); transfor
   .ui-modal__backdrop, .ui-modal__surface { transition: none; }
   .ui-switch__track, .ui-switch__track::before, .ui-switch--tri, .ui-switch--tri::before, .ui-search__hint,
   .ui-segmented__tab, .ui-segmented__pill, .ui-tabs__tab, .ui-tabs__bar, .ui-chip__sort, .ui-chip__label,
-  .ui-stat__bar > span::after, .ui-jump__arrow { transition: none; }
+  .ui-stat__bar > span::after, .ui-jump__arrow, .ui-text-swap { transition: none; }
+  .ui-slider.is-gliding::before { transition: background var(--duration-quick) ease-out; }
+  .ui-slider:is(:hover, :active, .is-gliding, :has(:focus-visible)) .ui-slider__value { transition: none; }
+  .ui-slider .ui-slider__grab, .ui-slider.is-gliding .ui-slider__grab { scale: none; transition: opacity var(--duration-quick) ease-out; }
   .ui-sort-icon--animate { animation: none; }
 }

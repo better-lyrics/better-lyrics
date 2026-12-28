@@ -113,10 +113,6 @@
     "message": "Tampilkan animasi bergaya",
     "description": "Show stylized animations setting label"
   },
-  "options_display_fullscreenControlsTooltipStates": {
-    "message": "Otomatis sembunyikan kontrol ketika bar pemutar sedang tampil. Jika on maka akan tetap terlihat.",
-    "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
-  },
   "options_display_fullscreenControlsOff": {
     "message": "Mati",
     "description": "Spoken value of the fullscreen controls switch when it is off"
@@ -247,17 +243,9 @@
     "message": "Tampilkan dok kontrol",
     "description": "Toggle label inside the lyrics controls dock modal for showing the floating dock"
   },
-  "options_unisonModal_showPinned_hint": {
-    "message": "Dok melayang untuk mengubah sumber, alihkan terjemahan dan romanisasi, cuitkan sinkronisasi, dan vote di lirik Unison",
-    "description": "Hint text under the Show controls dock toggle"
-  },
   "options_unisonModal_autoHide": {
     "message": "Sembunyikan otomatis saat layar penuh",
     "description": "Toggle label inside the Unison Actions modal for auto-hiding the dock when idle in fullscreen"
-  },
-  "options_unisonModal_autoHide_hint": {
-    "message": "Sembunyikan kontrol mengambang saat tidak aktif dalam mode layar penuh",
-    "description": "Hint text under the Auto-hide in fullscreen toggle"
   },
   "options_unisonModal_position": {
     "message": "Posisi",
@@ -370,10 +358,6 @@
   "options_sources_title": {
     "message": "Preferensi Sumber Lirik",
     "description": "Sources settings section title"
-  },
-  "options_sources_description": {
-    "message": "Tarik untuk menyusun prioritas. Sumber teratas dicoba lebih duluan. Hapus centang untuk mematikan.",
-    "description": "Sources settings section description"
   },
   "options_sources_openUnison": {
     "message": "Unison",
@@ -1664,14 +1648,6 @@
   "ui_dropdownNoResults": {
     "message": "No results",
     "description": "Shown inside a dropdown menu when the search matches no option"
-  },
-  "options_romanization_hint": {
-    "message": "Klik untuk alihkan. Bahasa yang dikecualikan tidak akan diromanisasi.",
-    "description": "Hint text for romanization exclusions"
-  },
-  "options_translation_hint": {
-    "message": "Klik untuk dialihkan. Bahasa sumber yang dikecualikan tidak akan diterjemahkan.",
-    "description": "Hint text for translation exclusions"
   },
   "options_resetToDefault": {
     "message": "Atur ulang $TYPE$ ke default",
@@ -2975,10 +2951,6 @@
     "message": "Enable higher-resolution videos",
     "description": "Display settings toggle for enabling video resolutions above 1080p."
   },
-  "options_display_highResolutionVideoInfo": {
-    "message": "Unlocks resolutions above 1080p when available. May affect seamless transitions between videos. Audio-only gapless playback is preserved. Only disable if you experience playback or transition issues.",
-    "description": "Help tooltip explaining higher video resolutions and the possible effect on seamless video transitions."
-  },
   "options_display_preferredVideoQuality": {
     "message": "Preferred video quality",
     "description": "Display settings label for the preferred video resolution selector."
@@ -2990,9 +2962,5 @@
   "options_display_videoQualityAuto": {
     "message": "Auto",
     "description": "Video quality choice that lets YouTube Music select the resolution automatically."
-  },
-  "options_display_videoQualityApplyHint": {
-    "message": "Higher-resolution playback changes apply to the next video or after refreshing. Preferred quality uses the closest available lower resolution.",
-    "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
   }
 }

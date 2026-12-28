@@ -12,7 +12,7 @@ Better Lyrics reads the current song on YouTube Music™ and sends song details,
 
 **Animated album art is on by default.** In Song mode, your browser sends the song title, artist, album and duration to artwork.boidu.dev to look for an animated cover. When a cover is available, your browser loads it from mvod.itunes.apple.com. Better Lyrics caches the lookup result locally for seven days, including when no cover is found. You can turn this off under **Display → Background → Animated album art**.
 
-**Beat response is optional.** If you or your theme enable it, Better Lyrics analyzes bass levels from the YouTube Music player on your device. It does not record or upload audio. Exporting the animated artwork cache saves artist and album names, cover links and lookup results in a file you choose.
+**Beat response is on by default.** Better Lyrics analyzes bass levels from the YouTube Music player on your device to move the animated background. It does not record or upload audio. You can turn it off under **Display → Background → Background settings → Audio**. Exporting the animated artwork cache saves artist and album names, cover links and lookup results in a file you choose.
 
 The extension creates an identity in your browser. When it checks Unison, our community lyrics service, it sends a persistent ID with the song details, even if you have never contributed. This lets Unison recognize your requests across songs and sessions, select lyrics, and show your previous votes. Opening settings can create a Unison profile for that ID.
 

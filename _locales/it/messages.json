@@ -113,10 +113,6 @@
     "message": "Mostra animazioni stilizzate",
     "description": "Show stylized animations setting label"
   },
-  "options_display_fullscreenControlsTooltipStates": {
-    "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
-    "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
-  },
   "options_display_fullscreenControlsOff": {
     "message": "Off",
     "description": "Spoken value of the fullscreen controls switch when it is off"
@@ -247,17 +243,9 @@
     "message": "Mostra dock controlli",
     "description": "Toggle label inside the lyrics controls dock modal for showing the floating dock"
   },
-  "options_unisonModal_showPinned_hint": {
-    "message": "Un dock fluttuante per cambiare fonte, attivare e disattivare la traduzione e romanizzazione, sincronizzazione automatica e votare sui testi Unison",
-    "description": "Hint text under the Show controls dock toggle"
-  },
   "options_unisonModal_autoHide": {
     "message": "Nascondi in automatico a schermo intero",
     "description": "Toggle label inside the Unison Actions modal for auto-hiding the dock when idle in fullscreen"
-  },
-  "options_unisonModal_autoHide_hint": {
-    "message": "Nascondi il controllo fluttuante quando sei inattivo in modalità schermo intero",
-    "description": "Hint text under the Auto-hide in fullscreen toggle"
   },
   "options_unisonModal_position": {
     "message": "Posizione",
@@ -370,10 +358,6 @@
   "options_sources_title": {
     "message": "Preferenza fonte testi",
     "description": "Sources settings section title"
-  },
-  "options_sources_description": {
-    "message": "Trascina per riordinare la priorità. Le fonti in alto vengono provate prima. Deseleziona per disabilitare.",
-    "description": "Sources settings section description"
   },
   "options_sources_openUnison": {
     "message": "Unison",
@@ -1664,14 +1648,6 @@
   "ui_dropdownNoResults": {
     "message": "Nessun risultato",
     "description": "Shown inside a dropdown menu when the search matches no option"
-  },
-  "options_romanization_hint": {
-    "message": "Clicca per attivare. Le lingue escluse non verranno romanizzate.",
-    "description": "Hint text for romanization exclusions"
-  },
-  "options_translation_hint": {
-    "message": "Clicca per attivare. Le fonti di lingua escluse non verranno tradotte.",
-    "description": "Hint text for translation exclusions"
   },
   "options_resetToDefault": {
     "message": "Reimposta $TYPE$ all'opzione Predefinita",
@@ -2975,10 +2951,6 @@
     "message": "Abilita video ad alta risoluzione",
     "description": "Display settings toggle for enabling video resolutions above 1080p."
   },
-  "options_display_highResolutionVideoInfo": {
-    "message": "Sblocca risoluzioni oltre i 1080p quando disponibili. Potrebbe influire sulle transizioni liscie tra i video. La riproduzione senza interruzioni solo per l'audio è preservata. Disabilita solo se riscontri problemi di riproduzione o transizione.",
-    "description": "Help tooltip explaining higher video resolutions and the possible effect on seamless video transitions."
-  },
   "options_display_preferredVideoQuality": {
     "message": "Qualità video preferita",
     "description": "Display settings label for the preferred video resolution selector."
@@ -2990,9 +2962,5 @@
   "options_display_videoQualityAuto": {
     "message": "Automatico",
     "description": "Video quality choice that lets YouTube Music select the resolution automatically."
-  },
-  "options_display_videoQualityApplyHint": {
-    "message": "I cambiamenti della riproduzione ad alta risoluzione si applicano al prossimo video o dopo aver ricaricato. La qualità preferita usa la risoluzione bassa più vicina.",
-    "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
   }
 }

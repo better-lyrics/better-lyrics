@@ -81,6 +81,54 @@ Mechanics, when you do write one: keep it pure — a self-check needing the brow
 build artifact does not belong in the discovered set. No `knip.json` change is needed, as
 `src/**/*.selfcheck.ts` is already an entry glob (new *application* entrypoints do need adding there).
 
+## UI and copy
+
+Applies to every extension page. Shared primitives live in `src/ui/`: styles in `primitives.css`,
+values in `tokens.css`, behavior in the matching `.ts` file. Read those before building anything.
+
+### Copy
+
+- Every string must tell the user something the label and control do not. If deleting it loses
+  nothing, delete it. No intro paragraphs on tabs or dialogs.
+- No subtitles under settings. If a label needs explaining, first write a better label, then add
+  one `?` tooltip. Never both a `?` and a subtitle.
+- Tooltips are one short sentence. Never restate the label.
+- Keep warnings visible: flashing, data loss, anything irreversible. Show them only while they apply.
+- If a setting sends data off the device, say what and where in its tooltip.
+- Name settings by what happens when they are on. Use the user's words, not internal ones.
+- Cut subtitles and filler, not meaning. A setting name says what changes and where, even when that
+  makes it longer: "Allow HDR highlights in the animated background", not "HDR highlights".
+- Leave an existing name alone unless it is wrong or unclear. Renaming one also drops its translations.
+- Sentence case everywhere.
+
+### Icons
+
+- Actions: icon, then icon with text, then text. Use icon-only when the icon is widely known and
+  means one thing on that screen. Otherwise add text.
+- Every icon-only button has a tooltip and an `aria-label`.
+- Setting names, tabs and states stay text.
+- Destructive actions use the danger tint and ask for confirmation.
+
+### Controls
+
+- Reuse `src/ui/` primitives and existing patterns. Do not redesign what already exists. If a
+  primitive does not fit, extend it. A new one needs an approved mockup first.
+- Use a three-way switch only when something else, such as the active theme, sets the value.
+  Otherwise use a plain switch.
+- Show controls such as reset only when they can do something. Fade them in and keep their space.
+
+### Motion
+
+- Hover never moves text or layout.
+- Text that changes in place uses the shared text swap. Durations and easings come from
+  `tokens.css`. Respect reduced motion.
+- Dragging and key presses update instantly. Only clicks and resets glide.
+
+### Before showing UI work
+
+- Check minimum, maximum, empty, disabled, hover and keyboard focus states.
+- Change only what was asked. Keep approved parts as they are.
+
 ## The UI guard ratchet
 
 `tooling/ui-guards.selfcheck.ts` regex-scans `src/` and `pages/` and enforces a `KNOWN` baseline of

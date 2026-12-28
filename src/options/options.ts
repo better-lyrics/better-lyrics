@@ -57,6 +57,8 @@ import { errorCore, warnCore } from "@core/logger";
 
 import { normalizeVideoQualitySettings, type VideoQualitySettings } from "@modules/settings/videoQuality";
 import { syncVideoQualityControls, videoQualityOptions } from "@/options/videoQualityControls";
+import { createTriSwitch, type TriSwitch } from "@/ui/triSwitch";
+import { formatBytes } from "@/options/formatBytes";
 import { mountDropdownField, setDropdownFieldValue } from "@/options/dropdownFields";
 import { TRANSLATION_LANGUAGES } from "@/options/translationLanguages";
 import { observeSupportStage, renderAboutLinks, renderSupporters } from "@/options/aboutPage";
@@ -170,7 +172,7 @@ const getOptionsFromForm = (): Options => {
     isGpuBackgroundEnabled: (document.getElementById("isGpuBackgroundEnabled") as HTMLInputElement).checked,
     isGpuBackgroundHdrEnabled: (document.getElementById("isGpuBackgroundHdrEnabled") as HTMLInputElement).checked,
     isFullScreenDisabled: (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked,
-    fullscreenControlsPref: getTriSwitchState("fullscreenControlsSwitch"),
+    fullscreenControlsPref: fullscreenControlsSwitch.state(),
     isStylizedAnimationsEnabled: (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked,
     isPassiveScrollEnabled: (document.getElementById("isPassiveScrollEnabled") as HTMLInputElement).checked,
     isPictureInPictureEnabled: (document.getElementById("isPictureInPictureEnabled") as HTMLInputElement).checked,
@@ -275,18 +277,6 @@ const clearTransientLyrics = async (): Promise<void> => {
   }
 };
 
-const _formatBytes = (bytes: number, decimals = 2): string => {
-  if (!+bytes) return "0 Bytes";
-
-  const k = 1024;
-  const dm = decimals < 0 ? 0 : decimals;
-  const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
-
-  const i = Math.floor(Math.log(bytes) / Math.log(k));
-
-  return `${parseFloat((bytes / k ** i).toFixed(dm))} ${sizes[i]}`;
-};
-
 // -- Cache stats --------------------------
 
 const STORAGE_SEGMENTS: { category: StorageCategory; key: string; color: string }[] = [
@@ -299,7 +289,7 @@ const SYNC_TYPES: SyncType[] = ["syllable", "word", "line", "unsynced"];
 
 const renderCacheStats = (breakdown: StorageBreakdown): void => {
   document.getElementById("lyrics-count")!.textContent = breakdown.lyrics.songs.toLocaleString(uiLocale());
-  document.getElementById("storage-size")!.textContent = _formatBytes(breakdown.totalBytes);
+  document.getElementById("storage-size")!.textContent = formatBytes(breakdown.totalBytes);
   renderStatBar(
     document.getElementById("lyrics-bar")!,
     SYNC_TYPES.map(type => ({
@@ -318,7 +308,7 @@ const renderCacheStats = (breakdown: StorageBreakdown): void => {
     STORAGE_SEGMENTS.map(({ category, key, color }) => ({
       value: breakdown.bytes[category],
       color,
-      label: t("options_general_segment", [t(key), _formatBytes(breakdown.bytes[category])]),
+      label: t("options_general_segment", [t(key), formatBytes(breakdown.bytes[category])]),
     }))
   );
 };
@@ -489,7 +479,7 @@ const setOptionsInForm = (items: Options): void => {
   (document.getElementById("autoSwitch") as HTMLInputElement).checked = items.isAutoSwitchEnabled;
   (document.getElementById("cursorAutoHide") as HTMLInputElement).checked = items.isCursorAutoHideEnabled;
   (document.getElementById("isFullScreenDisabled") as HTMLInputElement).checked = items.isFullScreenDisabled;
-  setTriSwitchState("fullscreenControlsSwitch", items.fullscreenControlsPref);
+  fullscreenControlsSwitch.set(items.fullscreenControlsPref);
   (document.getElementById("isStylizedAnimationsEnabled") as HTMLInputElement).checked =
     items.isStylizedAnimationsEnabled;
   syncFullscreenDependents();
@@ -681,56 +671,17 @@ function syncFullscreenDependents(): void {
   dependents?.toggleAttribute("inert", muted);
 }
 
-// -- Tri-state switches --------------------------
+// -- Three-way switches --------------------------
 
-type TriSwitchState = "off" | "auto" | "on";
+let fullscreenControlsSwitch: TriSwitch;
 
-const TRI_SWITCH_ORDER: TriSwitchState[] = ["off", "auto", "on"];
-
-const TRI_SWITCH_STATE_KEYS: Record<TriSwitchState, string> = {
-  off: "options_display_fullscreenControlsOff",
-  auto: "options_display_videoQualityAuto",
-  on: "options_display_fullscreenControlsOn",
-};
-
-function getTriSwitchState(id: string): TriSwitchState {
-  const state = document.getElementById(id)?.dataset.state;
-  return state === "on" || state === "off" || state === "auto" ? state : "auto";
-}
-
-function setTriSwitchState(id: string, state: TriSwitchState): void {
-  const el = document.getElementById(id);
-  if (!el) return;
-  el.dataset.state = state;
-  el.setAttribute("aria-valuenow", String(TRI_SWITCH_ORDER.indexOf(state)));
-  el.setAttribute("aria-valuetext", t(TRI_SWITCH_STATE_KEYS[state]));
-}
-
-function initTriSwitch(id: string): void {
-  const el = document.getElementById(id);
-  if (!el) return;
-
-  const step = (delta: number, wrap: boolean): void => {
-    const count = TRI_SWITCH_ORDER.length;
-    const current = TRI_SWITCH_ORDER.indexOf(getTriSwitchState(id));
-    const next = wrap ? (current + delta + count) % count : Math.min(count - 1, Math.max(0, current + delta));
-    setTriSwitchState(id, TRI_SWITCH_ORDER[next]);
-    saveOptions();
-  };
-
-  el.addEventListener("click", () => step(1, true));
-  el.addEventListener("keydown", event => {
-    if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      step(1, false);
-      event.preventDefault();
-    } else if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      step(-1, false);
-      event.preventDefault();
-    } else if (event.key === " " || event.key === "Enter") {
-      step(1, true);
-      event.preventDefault();
-    }
+function mountFullscreenControlsSwitch(): void {
+  fullscreenControlsSwitch = createTriSwitch({
+    id: "fullscreenControlsSwitch",
+    labelledBy: "fullscreenControlsLabel",
+    onChange: saveOptions,
   });
+  document.getElementById("fullscreen-controls-slot")?.replaceWith(fullscreenControlsSwitch.element);
 }
 
 // -- Dropdown fields --------------------------
@@ -801,7 +752,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   initRefreshLyricsButton(() => toast.error(t("options_alert_refreshFailed")));
   mountDropdownFields();
   initTooltips(document.body);
-  initTriSwitch("fullscreenControlsSwitch");
+  mountFullscreenControlsSwitch();
   document.getElementById("isFullScreenDisabled")?.addEventListener("change", syncFullscreenDependents);
   restoreOptions();
   initPopupCards();

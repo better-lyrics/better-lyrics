@@ -122,8 +122,8 @@
 						<div class="ui-panel" data-panel="lyrics">
 							<div id="renderer-compatibility" class="ui-callout ui-callout--warning" role="status" hidden="">
 								<div class="ui-callout__body">
-									<p class="ui-callout__title">__MSG_options_display_webglTitle__</p>
-									<p class="ui-callout__text">__MSG_options_display_webglHint__</p>
+									<p class="ui-callout__title">__MSG_options_display_webglSlow__</p>
+									<p class="ui-callout__text">__MSG_options_display_webglFix__</p>
 								</div>
 							</div>
 							<div class="ui-row">
@@ -153,7 +153,10 @@
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="albumArt" aria-labelledby="albumArt-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
 							<div class="ui-row">
-								<span class="ui-row__label" id="isAnimatedAlbumArtEnabled-label"><span>__MSG_options_display_animatedAlbumArt__<span class="ui-row__sub">__MSG_options_display_animatedAlbumArtHint__</span></span></span>
+								<span class="ui-row__label">
+									<span id="isAnimatedAlbumArtEnabled-label">__MSG_options_display_animatedAlbumArt__</span>
+									<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_animatedAlbumArtTip__" aria-label="__MSG_options_display_animatedAlbumArtTip__">?</span>
+								</span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isAnimatedAlbumArtEnabled" aria-labelledby="isAnimatedAlbumArtEnabled-label"><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
 							<div class="ui-row">
@@ -182,9 +185,9 @@
 								<div class="ui-row">
 									<span class="ui-row__label">
 										<span id="fullscreenControlsLabel">__MSG_options_display_fullscreenControls__</span>
-										<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_fullscreenControlsTooltipStates__" aria-label="__MSG_options_display_fullscreenControlsTooltipStates__">?</span>
+										<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_fullscreenControlsTip__" aria-label="__MSG_options_display_fullscreenControlsTip__">?</span>
 									</span>
-									<button type="button" class="ui-switch ui-switch--tri" id="fullscreenControlsSwitch" data-state="auto" role="slider" aria-labelledby="fullscreenControlsLabel" aria-valuemin="0" aria-valuemax="2" aria-valuenow="1"></button>
+									<span id="fullscreen-controls-slot"></span>
 								</div>
 								<div class="ui-row">
 									<span class="ui-row__label" id="isKaraokeEnabled-label">__MSG_options_display_karaoke__</span>
@@ -196,7 +199,7 @@
 							<div class="ui-row" id="high-resolution-video-setting">
 								<span class="ui-row__label">
 									<span id="highResolutionVideoLabel">__MSG_options_display_highResolutionVideo__</span>
-									<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_highResolutionVideoInfo__" aria-label="__MSG_options_display_highResolutionVideoInfo__">?</span>
+									<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_highResolutionVideoTip__" aria-label="__MSG_options_display_highResolutionVideoTip__">?</span>
 								</span>
 								<label class="ui-switch"><input type="checkbox" role="switch" class="ui-switch__input" id="isHighResolutionVideoEnabled" aria-labelledby="highResolutionVideoLabel" checked=""><span class="ui-switch__track" aria-hidden="true"></span></label>
 							</div>
@@ -205,7 +208,7 @@
 									<span>
 										<span class="ui-row__label">
 											<span id="preferredVideoQualityLabel">__MSG_options_display_preferredVideoQuality__</span>
-											<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_videoQualityApplyHint__" aria-label="__MSG_options_display_videoQualityApplyHint__">?</span>
+											<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_videoQualityTip__" aria-label="__MSG_options_display_videoQualityTip__">?</span>
 										</span>
 										<span class="ui-row__sub" id="videoQualityLimitHint" hidden="">__MSG_options_display_videoQualityLimit__</span>
 									</span>
@@ -265,7 +268,7 @@
 					<div class="ui-card__head">
 						<span class="ui-card__title">
 							__MSG_options_sources_title__
-							<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_sources_description__" aria-label="__MSG_options_sources_description__">?</span>
+							<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_sources_tip__" aria-label="__MSG_options_sources_tip__">?</span>
 						</span>
 						<span class="ui-card__action">
 							<button class="ui-button ui-button--compact head-link" id="open-unison-btn" type="button">
@@ -502,7 +505,7 @@
 						</svg>
 						<input type="text" id="romanization-search" placeholder="__MSG_options_searchLanguages__" aria-label="__MSG_options_searchLanguages__" class="ui-field ui-search__input">
 					</div>
-					<p class="lang-hint">__MSG_options_romanization_hint__</p>
+					<p class="lang-hint">__MSG_options_romanization_skipped__</p>
 					<div id="romanization-pills-container" class="lang-pills"></div>
 				</div>
 
@@ -514,7 +517,7 @@
 						</svg>
 						<input type="text" id="translation-search" placeholder="__MSG_options_searchLanguages__" aria-label="__MSG_options_searchLanguages__" class="ui-field ui-search__input">
 					</div>
-					<p class="lang-hint">__MSG_options_translation_hint__</p>
+					<p class="lang-hint">__MSG_options_translation_skipped__</p>
 					<div id="translation-pills-container" class="lang-pills"></div>
 				</div>
 
@@ -538,8 +541,10 @@
 				<div class="ui-modal__body" id="unison-actions-modal-body" data-scroll-fade="">
 					<div class="container unison-modal-row">
 						<div class="unison-modal-row__text">
-							<span id="isUnisonPinnedDockEnabled-label">__MSG_options_unisonModal_showPinned__</span>
-							<p class="unison-modal-row__hint">__MSG_options_unisonModal_showPinned_hint__</p>
+							<div class="setting-row__title-line">
+								<span id="isUnisonPinnedDockEnabled-label">__MSG_options_unisonModal_showPinned__</span>
+								<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_unisonModal_showPinned_tip__" aria-label="__MSG_options_unisonModal_showPinned_tip__">?</span>
+							</div>
 						</div>
 						<label class="ui-switch">
 							<input type="checkbox" role="switch" class="ui-switch__input" id="isUnisonPinnedDockEnabled" aria-labelledby="isUnisonPinnedDockEnabled-label">
@@ -549,7 +554,6 @@
 					<div class="container unison-modal-row unison-modal-row--dependent">
 						<div class="unison-modal-row__text">
 							<span id="isUnisonAutoHideInFullscreenEnabled-label">__MSG_options_unisonModal_autoHide__</span>
-							<p class="unison-modal-row__hint">__MSG_options_unisonModal_autoHide_hint__</p>
 						</div>
 						<label class="ui-switch">
 							<input type="checkbox" role="switch" class="ui-switch__input" id="isUnisonAutoHideInFullscreenEnabled" aria-labelledby="isUnisonAutoHideInFullscreenEnabled-label">
@@ -618,8 +622,8 @@
 				<div class="ui-card__tabs"></div>
 				<div class="ui-modal__body" data-scroll-fade=""></div>
 				<div class="ui-modal__foot">
-					<button type="button" class="ui-button ui-button--compact" id="background-import">__MSG_background_import__</button>
-					<button type="button" class="ui-button ui-button--compact ui-button--ghost" id="background-reset">__MSG_background_resetAll__</button>
+					<button type="button" class="ui-button ui-button--compact" id="background-import" data-tooltip="__MSG_background_importTip__"><span data-icon="importFile"></span>__MSG_options_identityImport_import__</button>
+					<button type="button" class="ui-button ui-button--compact ui-button--ghost" id="background-reset"><span data-icon="reset"></span>__MSG_background_resetAll__</button>
 				</div>
 			</div>
 		</div>

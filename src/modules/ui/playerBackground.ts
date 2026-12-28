@@ -8,7 +8,12 @@ import {
 import { logCore } from "@core/logger";
 import { getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
-import { backgroundTheme, readBackgroundValues, type BackgroundValues } from "@core/backgroundSettings";
+import {
+  backgroundTheme,
+  mergeBackground,
+  readBackgroundValues,
+  type BackgroundValues,
+} from "@core/backgroundSettings";
 import { updateArtworkVisibility } from "@modules/ui/animatedArtwork";
 import { backgroundBeat } from "@modules/ui/backgroundBeat";
 import { playbackTheme, type PlaybackTheme } from "@core/lyricsTheme/program";
@@ -376,7 +381,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     try {
       const prefs = await getSyncStorage<Record<string, unknown>>(preferences);
       if (token !== version) return;
-      overrides = { ...readBackgroundValues(prefs.backgroundSettings), ...themeValues };
+      overrides = mergeBackground(themeValues, readBackgroundValues(prefs.backgroundSettings));
       enabled = prefs.isGpuBackgroundEnabled !== false;
       palette = wantsPalette && !webgl;
       if (!enabled && !palette) return;
