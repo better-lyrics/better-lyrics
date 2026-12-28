@@ -179,7 +179,7 @@ npm run bl -- build
 export BL_LOCAL_CORE="$(realpath ../braccato/packages/core-rs)"
 ```
 
-To try the build in Chrome, load `dist/chrome` as an unpacked extension in a separate profile. On a fresh install, **Display → Background → Animated player background** is on and HDR highlights are off. The build keeps existing preferences. Try the [full settings example](video-palette.rics) or this short version in the theme editor, then switch between Song and Video to compare the album fallback with the live palette.
+To try the build in Chrome, load `dist/chrome` as an unpacked extension in a separate profile. On a fresh install, **Display → Background → Animated background** is on and HDR highlights are off. The build keeps existing preferences. Try the [full settings example](video-palette.rics) or this short version in the theme editor, then switch between Song and Video to compare the album fallback with the live palette.
 
 ```css
 @lyrics {

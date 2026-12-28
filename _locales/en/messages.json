@@ -108,29 +108,13 @@
     "message": "Auto-hide cursor in fullscreen mode",
     "description": "Auto-hide cursor setting label"
   },
-  "options_display_albumArt": {
-    "message": "Show blurred album art background",
-    "description": "Show album art background setting label"
-  },
   "options_display_fullscreenControls": {
     "message": "Show player controls in fullscreen",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"
   },
-  "options_display_webglTitle": {
-    "message": "WebGL2 renderer (slow compatibility mode)",
-    "description": "Display settings notice while lyrics use the WebGL2 fallback"
-  },
-  "options_display_webglHint": {
-    "message": "WebGPU is unavailable on this browser or device. Lyrics may use more CPU and GPU power. Try enabling hardware acceleration and WebGPU in your browser, then restart it.",
-    "description": "Why the lyrics renderer is in compatibility mode and how to restore WebGPU"
-  },
   "options_display_stylizedAnimations": {
     "message": "Show stylized animations",
     "description": "Show stylized animations setting label"
-  },
-  "options_display_fullscreenControlsTooltipStates": {
-    "message": "Auto hides the controls while the player bar is showing. On keeps them visible.",
-    "description": "Tooltip for the fullscreen player controls three-way switch, explaining the Auto and On states"
   },
   "options_display_fullscreenControlsOff": {
     "message": "Off",
@@ -254,18 +238,6 @@
     "message": "Animated album art",
     "description": "Play a looping cover in Song mode when one is available."
   },
-  "options_display_animatedAlbumArtHint": {
-    "message": "Sends song, artist, album and duration to artwork.boidu.dev to find animated covers.",
-    "description": "Privacy disclosure for the optional animated album art lookup."
-  },
-  "options_display_gpuBackground": {
-    "message": "Animated player background",
-    "description": "Enable the built-in animated player background."
-  },
-  "options_display_gpuBackgroundHdr": {
-    "message": "Allow HDR highlights in the animated background",
-    "description": "Allow supported displays to show extended highlights in the built-in background."
-  },
   "options_display_unisonActions": {
     "message": "Lyrics controls dock",
     "description": "Display-section row label for the lyrics controls dock modal trigger"
@@ -278,17 +250,9 @@
     "message": "Show controls dock",
     "description": "Toggle label inside the lyrics controls dock modal for showing the floating dock"
   },
-  "options_unisonModal_showPinned_hint": {
-    "message": "A floating dock to switch source, toggle translation and romanization, nudge sync, and vote on Unison lyrics",
-    "description": "Hint text under the Show controls dock toggle"
-  },
   "options_unisonModal_autoHide": {
     "message": "Auto-hide in fullscreen",
     "description": "Toggle label inside the Unison Actions modal for auto-hiding the dock when idle in fullscreen"
-  },
-  "options_unisonModal_autoHide_hint": {
-    "message": "Hide the floating control when you are idle in fullscreen mode",
-    "description": "Hint text under the Auto-hide in fullscreen toggle"
   },
   "options_unisonModal_position": {
     "message": "Position",
@@ -404,10 +368,6 @@
   "options_sources_title": {
     "message": "Lyric source preference",
     "description": "Sources settings section title"
-  },
-  "options_sources_description": {
-    "message": "Drag to reorder priority. Higher sources are tried first. Uncheck to disable.",
-    "description": "Sources settings section description"
   },
   "options_sources_openUnison": {
     "message": "Unison",
@@ -1700,14 +1660,6 @@
   "ui_dropdownNoResults": {
     "message": "No results",
     "description": "Shown inside a dropdown menu when the search matches no option"
-  },
-  "options_romanization_hint": {
-    "message": "Click to toggle. Excluded languages will not be romanized.",
-    "description": "Hint text for romanization exclusions"
-  },
-  "options_translation_hint": {
-    "message": "Click to toggle. Excluded source languages will not be translated.",
-    "description": "Hint text for translation exclusions"
   },
   "options_resetToDefault": {
     "message": "Reset $TYPE$ to default",
@@ -3035,10 +2987,6 @@
     "message": "Enable higher-resolution videos",
     "description": "Display settings toggle for enabling video resolutions above 1080p."
   },
-  "options_display_highResolutionVideoInfo": {
-    "message": "Unlocks resolutions above 1080p when available. May affect seamless transitions between videos. Audio-only gapless playback is preserved. Only disable if you experience playback or transition issues.",
-    "description": "Help tooltip explaining higher video resolutions and the possible effect on seamless video transitions."
-  },
   "options_display_preferredVideoQuality": {
     "message": "Preferred video quality",
     "description": "Display settings label for the preferred video resolution selector."
@@ -3050,10 +2998,6 @@
   "options_display_videoQualityAuto": {
     "message": "Auto",
     "description": "Video quality choice that lets YouTube Music select the resolution automatically."
-  },
-  "options_display_videoQualityApplyHint": {
-    "message": "Higher-resolution playback changes apply to the next video or after refreshing. Preferred quality uses the closest available lower resolution.",
-    "description": "Tooltip explaining when video playback changes take effect and how unavailable resolutions fall back."
   },
   "options_editor_docs_definition": {
     "message": "Defined on line $line$ with $count$ stops.",
@@ -5110,37 +5054,9 @@
     "message": "Cache",
     "description": "Animated player background settings. cache"
   },
-  "background_generalHint": {
-    "message": "Settings marked Theme follow your active theme. Your own values return when you switch to a theme that leaves them open.",
-    "description": "Animated player background settings. generalHint"
-  },
-  "background_artworkHint": {
-    "message": "These settings apply to still covers. Animated covers use the video settings.",
-    "description": "Animated player background settings. artworkHint"
-  },
-  "background_videoHint": {
-    "message": "Turn off video colors to use the album cover during music videos.",
-    "description": "Animated player background settings. videoHint"
-  },
-  "background_audioHint": {
-    "message": "React to bass hits in the playing track. Audio stays on this device. Lower the threshold to pick up quieter beats.",
-    "description": "Animated player background settings. audioHint"
-  },
   "background_cacheFailed": {
     "message": "Couldn’t access the animated artwork cache.",
     "description": "Shown when reading or clearing cached artwork fails"
-  },
-  "background_cacheHint": {
-    "message": "The animated artwork cache stores cover links and lookup results. Exported files include artist and album names.",
-    "description": "Animated player background settings. cacheHint"
-  },
-  "background_flashes": {
-    "message": "Fast color changes can cause flashing. Keep color smoothing at 250 ms or higher if you are sensitive to flashes.",
-    "description": "Animated player background settings. flashes"
-  },
-  "background_theme": {
-    "message": "Theme",
-    "description": "Animated player background settings. theme"
   },
   "background_native": {
     "message": "Native",
@@ -5150,17 +5066,9 @@
     "message": "Auto",
     "description": "Animated player background settings. auto"
   },
-  "background_import": {
-    "message": "Import settings JSON",
-    "description": "Import a settings file exported by Better Lyrics Shaders"
-  },
   "background_resetAll": {
     "message": "Reset all",
     "description": "Animated player background settings. resetAll"
-  },
-  "background_resetAllHint": {
-    "message": "Reset the background, HDR and animated artwork settings? Values controlled by your theme will stay as they are.",
-    "description": "Animated player background settings. resetAllHint"
   },
   "background_reset": {
     "message": "Reset",
@@ -5180,21 +5088,9 @@
     "message": "Show on browse pages",
     "description": "Animated player background settings. showOnBrowsePages"
   },
-  "background_backgroundBrightness": {
-    "message": "Default brightness",
-    "description": "Animated player background settings. backgroundBrightness"
-  },
   "background_autoDimBrightArtwork": {
     "message": "Dim bright images",
     "description": "Animated player background settings. autoDimBrightArtwork"
-  },
-  "background_highlightGain": {
-    "message": "HDR highlight gain",
-    "description": "Animated player background settings. highlightGain"
-  },
-  "background_backgroundFrameRate": {
-    "message": "Animation frame rate",
-    "description": "Animated player background settings. backgroundFrameRate"
   },
   "background_Brightness": {
     "message": "Brightness",
@@ -5208,18 +5104,6 @@
     "message": "Saturation",
     "description": "Animated player background settings. Saturation"
   },
-  "background_WarpIntensity": {
-    "message": "Warp intensity",
-    "description": "Animated player background settings. WarpIntensity"
-  },
-  "background_AnimationSpeed": {
-    "message": "Animation speed",
-    "description": "Animated player background settings. AnimationSpeed"
-  },
-  "background_BlurPasses": {
-    "message": "Blur passes",
-    "description": "Animated player background settings. BlurPasses"
-  },
   "background_Dithering": {
     "message": "Dithering",
     "description": "Animated player background settings. Dithering"
@@ -5231,10 +5115,6 @@
   "background_kawarpTransitionDuration": {
     "message": "Cover transition",
     "description": "Animated player background settings. kawarpTransitionDuration"
-  },
-  "background_videoEnabled": {
-    "message": "Video colors",
-    "description": "Animated player background settings. videoEnabled"
   },
   "background_videoColorResponse": {
     "message": "Color smoothing",
@@ -5276,30 +5156,6 @@
     "message": "React to beats",
     "description": "Animated player background settings. audioResponsive"
   },
-  "background_audioBeatThreshold": {
-    "message": "Beat threshold",
-    "description": "Animated player background settings. audioBeatThreshold"
-  },
-  "background_audioSpeedMultiplier": {
-    "message": "Artwork beat speed",
-    "description": "Animated player background settings. audioSpeedMultiplier"
-  },
-  "background_kawarpAudioScaleBoost": {
-    "message": "Artwork beat zoom",
-    "description": "Animated player background settings. kawarpAudioScaleBoost"
-  },
-  "background_videoAudioResponsive": {
-    "message": "React to beats in video",
-    "description": "Animated player background settings. videoAudioResponsive"
-  },
-  "background_videoBeatSpeedMultiplier": {
-    "message": "Video beat speed",
-    "description": "Animated player background settings. videoBeatSpeedMultiplier"
-  },
-  "background_videoBeatZoom": {
-    "message": "Video beat zoom",
-    "description": "Animated player background settings. videoBeatZoom"
-  },
   "background_videoZoomAttack": {
     "message": "Zoom attack",
     "description": "Animated player background settings. videoZoomAttack"
@@ -5320,24 +5176,6 @@
     "message": "Clear cache",
     "description": "Animated player background settings. clearCache"
   },
-  "background_clearCacheHint": {
-    "message": "Remove all cached cover links and lookup results? Covers will be fetched again as songs play.",
-    "description": "Animated player background settings. clearCacheHint"
-  },
-  "background_cacheStats": {
-    "message": "$count$ entries · $size$ KB",
-    "description": "Animated player background settings. cacheStats",
-    "placeholders": {
-      "count": {
-        "content": "$1",
-        "example": "5"
-      },
-      "size": {
-        "content": "$2",
-        "example": "7.3"
-      }
-    }
-  },
   "background_imported": {
     "message": "Import complete",
     "description": "Animated player background settings. imported"
@@ -5350,8 +5188,132 @@
     "message": "Couldn’t save the background settings.",
     "description": "Animated player background settings. saveFailed"
   },
-  "background_loadFailed": {
-    "message": "Couldn’t read the active theme. Reopen background settings to try again.",
-    "description": "Animated player background settings. loadFailed"
+  "options_display_blurredAlbumArt": {
+    "message": "Blurred album art",
+    "description": "Toggle for the blurred album art behind the player"
+  },
+  "options_display_animatedBackground": {
+    "message": "Animated background",
+    "description": "Toggle for the built-in animated player background"
+  },
+  "options_display_hdrHighlights": {
+    "message": "HDR highlights",
+    "description": "Toggle that lets HDR displays show brighter highlights in the animated background"
+  },
+  "options_display_animatedAlbumArtTip": {
+    "message": "Sends song, artist, album and duration to artwork.boidu.dev",
+    "description": "Tooltip on the animated album art toggle. Says what is sent and where"
+  },
+  "options_display_webglSlow": {
+    "message": "Lyrics may run slowly",
+    "description": "Title of a warning shown when the browser cannot use WebGPU"
+  },
+  "options_display_webglFix": {
+    "message": "Turn on hardware acceleration in your browser, then restart it.",
+    "description": "Body of the warning shown when the browser cannot use WebGPU"
+  },
+  "options_display_highResolutionVideoTip": {
+    "message": "Turn off if playback stutters.",
+    "description": "Tooltip on the higher-resolution video toggle"
+  },
+  "options_display_videoQualityTip": {
+    "message": "Applies from the next video.",
+    "description": "Tooltip on the preferred video quality dropdown"
+  },
+  "options_display_fullscreenControlsTip": {
+    "message": "Auto hides them while the player bar shows.",
+    "description": "Tooltip on the fullscreen player controls switch. Auto is one of its three states, and them is the player controls"
+  },
+  "options_sources_tip": {
+    "message": "Tried from top to bottom. Drag to reorder.",
+    "description": "Tooltip on the lyric source list"
+  },
+  "options_romanization_skipped": {
+    "message": "Selected languages are not romanized.",
+    "description": "Hint above the list of languages excluded from romanization"
+  },
+  "options_translation_skipped": {
+    "message": "Selected languages are not translated.",
+    "description": "Hint above the list of languages excluded from translation"
+  },
+  "options_unisonModal_showPinned_tip": {
+    "message": "Switch source, translate, romanize, adjust sync and vote.",
+    "description": "Tooltip on the controls dock toggle. Lists what the dock can do"
+  },
+  "background_customize": {
+    "message": "Customize",
+    "description": "Row that opens the animated background settings"
+  },
+  "background_importTip": {
+    "message": "Import settings.json from Better Lyrics Shaders",
+    "description": "Tooltip on the Import button. Better Lyrics Shaders is another extension and settings.json is a file name, so keep both unchanged"
+  },
+  "background_themeOn": {
+    "message": "Theme: on",
+    "description": "Beside a three-way switch: the active theme turns this setting on"
+  },
+  "background_themeOff": {
+    "message": "Theme: off",
+    "description": "Beside a three-way switch: the active theme turns this setting off"
+  },
+  "background_hdrBoost": {
+    "message": "HDR boost",
+    "description": "Animated player background settings. How bright HDR highlights get"
+  },
+  "background_frameRate": {
+    "message": "Frame rate",
+    "description": "Animated player background settings. Frame rate of the background animation"
+  },
+  "background_warp": {
+    "message": "Warp",
+    "description": "Animated player background settings. How strongly the background is distorted"
+  },
+  "background_speed": {
+    "message": "Speed",
+    "description": "Animated player background settings. Speed of the background motion"
+  },
+  "background_blur": {
+    "message": "Blur",
+    "description": "Animated player background settings. How strongly the background is blurred"
+  },
+  "background_zoom": {
+    "message": "Zoom",
+    "description": "Animated player background settings. How far the background zooms on a beat"
+  },
+  "background_threshold": {
+    "message": "Threshold",
+    "description": "Animated player background settings. How loud a beat must be before the background reacts"
+  },
+  "background_matchVideoColors": {
+    "message": "Match video colors",
+    "description": "Animated player background settings. Toggle: take background colors from the playing video"
+  },
+  "background_mayFlash": {
+    "message": "Colors may flash",
+    "description": "Photosensitivity warning under the color smoothing slider"
+  },
+  "background_advanced": {
+    "message": "Advanced",
+    "description": "Animated player background settings. Button that shows the technical video settings"
+  },
+  "background_albums": {
+    "message": "Albums",
+    "description": "Row in the animated album art cache: how many albums are cached"
+  },
+  "background_size": {
+    "message": "Size",
+    "description": "Row in the animated album art cache: how much space it takes"
+  },
+  "background_resetAllScope": {
+    "message": "Also resets HDR and animated album art.",
+    "description": "Body of the Reset all confirmation"
+  },
+  "background_clearCacheEffect": {
+    "message": "Covers load again as songs play.",
+    "description": "Body of the Clear cache confirmation"
+  },
+  "background_themeUnreadable": {
+    "message": "Couldn’t read your theme. Reopen to try again.",
+    "description": "Shown when the background settings cannot read the active theme"
   }
 }
