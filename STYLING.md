@@ -655,7 +655,7 @@ Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the
 
 Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default. If WebGPU is unavailable, WebGL2 draws the background in SDR with the same motion and beat settings. Lyrics then use album colors for `video.*`. Turn it off under **Display → Background → Animated background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
 
-Open **Display → Background → Customize** to adjust the defaults. A setting in a theme replaces the default, and a value the listener picks replaces the theme’s. Resetting a slider, or setting a three-way switch to its middle position, returns to the theme. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import** to bring over a `settings.json` file from Better Lyrics Shaders. Only supported options in the file change. Your active theme stays in place.
+Open **Display → Background → Customize** to adjust the defaults. A setting in a theme replaces the default, and a value the listener picks replaces the theme’s. Resetting a slider, or setting a three-way switch to its middle position, returns to the theme. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import** to bring over a `shader.json` file from Better Lyrics Shaders. Only supported options in the file change. Your active theme stays in place.
 
 ```css
 @lyrics {
@@ -670,7 +670,7 @@ Open **Display → Background → Customize** to adjust the defaults. A setting 
 }
 ```
 
-- Beat response is off by default. It uses bass peaks in the playing track on browsers that support audio capture from the player. Lower `beat-threshold` (0.01–1.5) for more sensitivity. A beat multiplies motion speed by `beat-speed` (1–8) and zooms by `beat-zoom` (0–10, in percent). Higher `zoom-attack` and `zoom-release` (0.01–1) make the video zoom respond and settle faster.
+- Beat response is on by default. Set `audio-reactive: false` to turn it off. It uses bass peaks in the playing track on browsers that support audio capture from the player. Lower `beat-threshold` (0.01–1.5) for more sensitivity. A beat multiplies motion speed by `beat-speed` (1–8) and zooms by `beat-zoom` (0–10, in percent). Higher `zoom-attack` and `zoom-release` (0.01–1) make the video zoom respond and settle faster.
 - The video switch for beats also requires the main beat switch. Animated covers use video controls. Set `video { enabled: false; }` to animate the still cover instead, even during music videos.
 - `show-on-browse-pages` extends the effect to browsing and search. It defaults to false.
 

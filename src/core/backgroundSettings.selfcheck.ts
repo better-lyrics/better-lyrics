@@ -16,4 +16,7 @@ assert.equal(
   "the user's artwork brightness beats their overall brightness"
 );
 
+assert.equal(mergeBackground({}, {}).audioResponsive, true, "beats are on until someone turns them off");
+assert.equal(mergeBackground({ audioResponsive: false }, {}).audioResponsive, false, "a theme can turn beats off");
+
 console.log("background settings passed");

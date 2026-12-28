@@ -5245,8 +5245,8 @@
     "description": "Row that opens the animated background settings"
   },
   "background_importTip": {
-    "message": "Import settings.json from Better Lyrics Shaders",
-    "description": "Tooltip on the Import button. Better Lyrics Shaders is another extension and settings.json is a file name, so keep both unchanged"
+    "message": "Import shader.json from Better Lyrics Shaders",
+    "description": "Tooltip on the Import button. Better Lyrics Shaders is another extension and shader.json is a file name, so keep both unchanged"
   },
   "background_themeOn": {
     "message": "Theme: on",

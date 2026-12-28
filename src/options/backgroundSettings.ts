@@ -339,6 +339,7 @@ function createSettingsDialog() {
     return group;
   }
   for (const [group, controls] of Object.entries(backgroundGroups)) {
+    if (group === "audio" && !("captureStream" in HTMLMediaElement.prototype)) continue;
     const panel = section(group);
     let target = panel;
     let advanced: ReturnType<typeof advancedGroup> | undefined;

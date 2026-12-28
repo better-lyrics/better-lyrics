@@ -6,6 +6,7 @@ export type SliderControl = { value: number; min: number; max: number; step: num
 function slider(value: number, min: number, max: number, step = 1, unit = ""): SliderControl {
   return { value, min, max, step, unit };
 }
+const REACTS_TO_BEATS = true;
 const appearance = {
   Brightness: slider(0.5, 0, 1, 0.01, "%"),
   Opacity: slider(1, 0, 1, 0.01, "%"),
@@ -47,7 +48,7 @@ export const backgroundGroups: Record<string, Record<string, SliderControl | boo
     videoFrameRate: slider(0, 0, 240, 1, " fps"),
   },
   audio: {
-    audioResponsive: false,
+    audioResponsive: REACTS_TO_BEATS,
     audioBeatThreshold: slider(0.75, 0.01, 1.5, 0.005),
     audioSpeedMultiplier: slider(4, 1, 8, 0.1, "×"),
     kawarpAudioScaleBoost: slider(2, 0, 10, 0.1, " %"),
@@ -100,5 +101,6 @@ function spreadBrightness(values: BackgroundValues): BackgroundValues {
 }
 
 export function mergeBackground(theme: BackgroundValues, user: BackgroundValues): BackgroundValues {
-  return { ...spreadBrightness(theme), ...spreadBrightness(user) };
+  // The renderer treats a missing value as off.
+  return { audioResponsive: REACTS_TO_BEATS, ...spreadBrightness(theme), ...spreadBrightness(user) };
 }
