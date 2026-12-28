@@ -17,6 +17,7 @@ export function backgroundBeat() {
   let sample: ((now: number) => Beat) | undefined;
   let threshold = DEFAULT_THRESHOLD;
   let captured: Player | null = null;
+  let capturedAt = 0;
   let stream: MediaStream | undefined;
   let wait = LOST_SOUND_MS;
   // Chrome never lets go of a captured stream and gives it new tracks for every song. So there is one per
@@ -26,6 +27,7 @@ export function backgroundBeat() {
     const next = player.captureStream?.();
     stream = next;
     captured = player;
+    capturedAt = performance.now();
     if (!next) return;
     for (const track of next.getVideoTracks()) track.stop();
     next.addEventListener("addtrack", ({ track }) => {
@@ -40,8 +42,10 @@ export function backgroundBeat() {
     current = player;
     if (!player?.captureStream) return;
     try {
-      if (captured !== player) capture(player);
-      const audio = stream?.getAudioTracks().find(track => track.readyState === "live");
+      const live = () => stream?.getAudioTracks().find(track => track.readyState === "live");
+      // A song that is played again after its end gives no new tracks to a stream from before.
+      if (captured !== player || (!live() && performance.now() - capturedAt > LOST_SOUND_MS)) capture(player);
+      const audio = live();
       if (!audio) {
         current = null;
         return;
