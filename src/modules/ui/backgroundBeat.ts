@@ -8,6 +8,8 @@ type Player = HTMLVideoElement & { captureStream?: () => MediaStream };
 export type Beat = { speed: number; zoom: number };
 const SILENT: Beat = { speed: 0, zoom: 0 };
 const DEFAULT_THRESHOLD = 0.75;
+/** Chrome gives the sound to the newest capture alone, such as the floating window's, and the others go silent. */
+const LOST_SOUND_MS = 3000;
 export function backgroundBeat() {
   let current: Player | null = null;
   let close: (() => void) | undefined;
@@ -68,9 +70,13 @@ export function backgroundBeat() {
         previous = 0,
         last = -Infinity,
         onset = -Infinity,
+        heard = Infinity,
         pulse = 0;
       const drums = (now: number) => {
         sudden.getFloatFrequencyData(spectrum);
+        if (heard === Infinity || spectrum.some(Number.isFinite)) heard = now;
+        // The next sync captures the player again.
+        else if (now - heard > LOST_SOUND_MS) connect(null, threshold);
         return percussion(spectrum, 1 / bin, now, threshold / DEFAULT_THRESHOLD);
       };
       sample = now => {

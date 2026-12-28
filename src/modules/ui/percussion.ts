@@ -40,7 +40,7 @@ const GAP_MS = 90;
 /** The spectrum covers 43 ms, so a hit takes a few frames to reach its full strength. */
 const GROW_MS = 50;
 const MEMORY_MS = 8000;
-const FULL_STRENGTH_RANK = 0.85;
+const FULL_STRENGTH_RANK = 0.7;
 const SNARE_ZOOM = 0.5;
 /** Makes soft hits barely move. */
 const CONTRAST = 1.5;
@@ -92,8 +92,10 @@ export function createPercussion() {
       FULL_STRENGTH_RANK
     );
     if (!hardest) return 0;
-    // A bass note rises in the lows alone. The beater of a kick is heard further up as well.
-    const kind = hit.snare ? SNARE_ZOOM : 0.2 + 0.8 * hit.click;
+    // A bass note rises in the lows alone. The beater of a kick is heard further up as well, but lasts
+    // so briefly that a frame can miss it. The song's recent kicks together tell.
+    const beater = Math.min(1, 1.5 * mean(hits.filter(({ snare }) => !snare).map(({ click }) => click)));
+    const kind = hit.snare ? SNARE_ZOOM : 0.2 + 0.8 * beater;
     return kind * Math.min(1, hit.rise / hardest) ** CONTRAST;
   }
 
@@ -122,7 +124,7 @@ export function createPercussion() {
     const rises = levels.map((level, i) => Math.max(0, level - before.levels[i]));
 
     const low = mean(rises.slice(0, BODY_FROM));
-    const click = low ? Math.min(1, (5 * ranked(rises.slice(BODY_FROM + 1, NOISE_FROM + 3), 0.5)) / low) : 0;
+    const click = low ? Math.min(1, (5 * ranked(rises.slice(NOISE_FROM - 1), 0.5)) / low) : 0;
     const noise = ranked(rises.slice(NOISE_FROM), 0.5);
     const body = mean(rises.slice(BODY_FROM, MIDS_FROM));
     const step = Math.min(elapsed, 100);
@@ -131,7 +133,7 @@ export function createPercussion() {
 
     let hit = hits.at(-1);
     if ((kick || snare) && (!hit || now - hit.now >= GAP_MS)) {
-      hit = { now, before: before.amplitudes, snare: !kick || kick < 0.8 * snare, rise: 0, click: 0 };
+      hit = { now, before: before.amplitudes, snare: !kick, rise: 0, click: 0 };
       hits = hits.filter(old => now - old.now < MEMORY_MS);
       hits.push(hit);
     }

@@ -670,7 +670,7 @@ Open **Display → Background → Background settings** to adjust the defaults. 
 }
 ```
 
-- Beat response is on by default. Set `audio-reactive: false` to turn it off. It uses bass peaks in the playing track on browsers that support audio capture from the player. Lower `beat-threshold` (0.01–1.5) for more sensitivity. A beat multiplies motion speed by `beat-speed` (1–8) and zooms by `beat-zoom` (0–10, in percent). Higher `zoom-attack` and `zoom-release` (0.01–1) make the video zoom respond and settle faster.
+- Beat response is on by default. Set `audio-reactive: false` to turn it off. It follows the playing track on browsers that support audio capture from the player. Lower `beat-threshold` (0.01–1.5) for more sensitivity. Bass peaks multiply motion speed by up to `beat-speed` (1–8). Drum hits zoom by up to `beat-zoom` (0–10, in percent): kicks the most, snares and claps about half as much. Higher `zoom-attack` and `zoom-release` (0.01–1) make the video zoom respond and settle faster.
 - The video switch for beats also requires the main beat switch. Animated covers use video controls. Set `video { enabled: false; }` to animate the still cover instead, even during music videos.
 - `show-on-browse-pages` extends the effect to browsing and search. It defaults to false.
 
