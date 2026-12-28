@@ -24,21 +24,7 @@ import { createTriSwitch, type TriSwitchState } from "@/ui/triSwitch";
 
 const label = (key: string) => t("background_" + key);
 
-const SHORT_LABELS: Record<string, string> = {
-  backgroundBrightness: "Brightness",
-  highlightGain: "hdrBoost",
-  backgroundFrameRate: "frameRate",
-  WarpIntensity: "warp",
-  AnimationSpeed: "speed",
-  BlurPasses: "blur",
-  videoEnabled: "matchVideoColors",
-  audioBeatThreshold: "threshold",
-  audioSpeedMultiplier: "speed",
-  kawarpAudioScaleBoost: "zoom",
-  videoAudioResponsive: "audioResponsive",
-  videoBeatSpeedMultiplier: "speed",
-  videoBeatZoom: "zoom",
-};
+const LABELS: Record<string, string> = { BlurPasses: "blur", videoEnabled: "matchVideoColors" };
 const ADVANCED = new Set([
   "videoDithering",
   "videoHdrDitheringScale",
@@ -49,7 +35,6 @@ const ADVANCED = new Set([
   "videoSampleHeight",
   "videoFrameRate",
 ]);
-const VIDEO_BEATS = "videoAudioResponsive";
 const FLASH_SAFE_MS = 250;
 function iconButton(key: string, icon: IconKey) {
   const button = element("button", "ui-button ui-button--header ui-button--icon");
@@ -231,7 +216,7 @@ function createSettingsDialog() {
   }
   function settingRow(name: string, controlName: string) {
     const row = element("div", "ui-row");
-    const caption = element("label", "ui-row__label", label(SHORT_LABELS[controlName] ?? controlName));
+    const caption = element("label", "ui-row__label", label(LABELS[controlName] ?? controlName));
     caption.id = `background-${name}-label`;
     caption.htmlFor = `background-${name}`;
     row.append(caption);
@@ -329,31 +314,17 @@ function createSettingsDialog() {
     };
     return { toggle, group };
   }
-  function videoBeatsGroup() {
-    const group = element("div", "");
-    group.role = "group";
-    const heading = element("span", "ui-section-label background-heading", label("video"));
-    heading.id = "background-video-beats";
-    group.setAttribute("aria-labelledby", heading.id);
-    group.append(heading);
-    return group;
-  }
   for (const [group, controls] of Object.entries(backgroundGroups)) {
     if (group === "audio" && !("captureStream" in HTMLMediaElement.prototype)) continue;
     const panel = section(group);
-    let target = panel;
     let advanced: ReturnType<typeof advancedGroup> | undefined;
     for (const [name, control] of Object.entries(controls)) {
       if (!navigator.gpu && (name === "highlightGain" || name === "videoHdrDitheringScale")) continue;
-      if (name === VIDEO_BEATS) {
-        target = videoBeatsGroup();
-        panel.append(target);
-      }
       const rows = typeof control === "boolean" ? [switchRow(name, control)] : sliderRow(name, control);
       if (ADVANCED.has(name)) {
         advanced ??= advancedGroup();
         advanced.group.append(...rows);
-      } else target.append(...rows);
+      } else panel.append(...rows);
     }
     if (advanced) panel.append(advanced.toggle, advanced.group);
   }

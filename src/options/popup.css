@@ -1314,11 +1314,6 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
         font-size: var(--font-size-sm);
     }
 
-    .background-heading {
-        display: block;
-        padding: 16px var(--row-pad) 4px;
-    }
-
     .background-advanced .ui-row__chevron { transform: none; }
     .background-advanced[aria-expanded="true"] .ui-row__chevron { transform: rotate(90deg); }
 
