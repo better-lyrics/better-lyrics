@@ -16,6 +16,10 @@ ytmusic-player-page::before,
   z-index: -100;
 }
 
+#blyrics-gpu-background {
+  transition: opacity 0.5s ease-out;
+}
+
 #layout[blyrics-background-opaque]::before,
 ytmusic-player-page[blyrics-background-opaque]::before {
   content: none;

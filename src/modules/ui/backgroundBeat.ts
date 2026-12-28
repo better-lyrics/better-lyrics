@@ -1,13 +1,18 @@
 import { logCore } from "@core/logger";
+import { createPercussion } from "@modules/ui/percussion";
 
 // Use a disposable stream. Routing the player through an AudioContext would permanently
 // claim its output, including when the extension reloads or the context is suspended.
 type Player = HTMLVideoElement & { captureStream?: () => MediaStream };
+/** Bass pushes the speed, drum hits the zoom. Each is a pulse from 0 to 1. */
+export type Beat = { speed: number; zoom: number };
+const SILENT: Beat = { speed: 0, zoom: 0 };
+const DEFAULT_THRESHOLD = 0.75;
 export function backgroundBeat() {
   let current: Player | null = null;
   let close: (() => void) | undefined;
-  let sample: ((now: number) => number) | undefined;
-  let threshold = 0.75;
+  let sample: ((now: number) => Beat) | undefined;
+  let threshold = DEFAULT_THRESHOLD;
   function connect(player: Player | null, sensitivity: number) {
     threshold = sensitivity;
     if (current === player) return;
@@ -46,23 +51,41 @@ export function backgroundBeat() {
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.3;
-      context.createMediaStreamSource(new MediaStream([audio])).connect(analyser);
+      // Smoothing over time would hide how suddenly a drum sets in.
+      const sudden = context.createAnalyser();
+      sudden.fftSize = 2048;
+      sudden.smoothingTimeConstant = 0;
+      const source = context.createMediaStreamSource(new MediaStream([audio]));
+      source.connect(analyser);
+      source.connect(sudden);
       const bin = analyser.fftSize / context.sampleRate;
       const low = Math.ceil(40 * bin);
       const bins = new Float32Array(Math.floor(150 * bin) + 1);
+      const spectrum = new Float32Array(Math.ceil(8000 * bin));
+      const percussion = createPercussion();
       let average = 0,
+        loudest = 0,
         previous = 0,
         last = -Infinity,
         onset = -Infinity,
         pulse = 0;
+      const drums = (now: number) => {
+        sudden.getFloatFrequencyData(spectrum);
+        return percussion(spectrum, 1 / bin, now, threshold / DEFAULT_THRESHOLD);
+      };
       sample = now => {
-        if (context.state !== "running" || audio.muted) return 0;
+        if (context.state !== "running" || audio.muted) return SILENT;
+        const zoom = drums(now);
         const elapsed = now - last;
-        if (elapsed < 16) return pulse;
+        if (elapsed < 16) return { speed: pulse, zoom };
         last = now;
         analyser.getFloatFrequencyData(bins);
         let energy = 0;
-        for (let i = low; i < bins.length; i++) if (bins[i] > -70) energy += 10 ** (bins[i] / 10);
+        // -70 dB for a loud song, and less for a quiet one.
+        const top = Math.max(...bins.subarray(low));
+        loudest = Math.max(top, loudest - elapsed / 1000);
+        const floor = Math.min(-70, loudest - 45);
+        for (let i = low; i < bins.length; i++) if (bins[i] > floor) energy += 10 ** (bins[i] / 10);
         if (elapsed > 500) average = energy;
         const ratio = average ? energy / average : 0;
         pulse *= Math.exp(-elapsed / 180);
@@ -72,7 +95,7 @@ export function backgroundBeat() {
         }
         previous = energy;
         average += (energy - average) * (1 - Math.exp(-elapsed / 1000));
-        return pulse;
+        return { speed: pulse, zoom };
       };
     } catch (error) {
       close?.();
@@ -80,5 +103,5 @@ export function backgroundBeat() {
       logCore("Beat analysis unavailable", error);
     }
   }
-  return { connect, sample: (now: number) => sample?.(now) ?? 0 };
+  return { connect, sample: (now: number) => sample?.(now) ?? SILENT };
 }
