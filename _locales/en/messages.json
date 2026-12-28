@@ -5305,7 +5305,7 @@
     "description": "Row in the animated album art cache: how much space it takes"
   },
   "background_resetAllScope": {
-    "message": "Also resets HDR and animated album art.",
+    "message": "Also turns on the background and animated album art, and turns off HDR.",
     "description": "Body of the Reset all confirmation"
   },
   "background_clearCacheEffect": {

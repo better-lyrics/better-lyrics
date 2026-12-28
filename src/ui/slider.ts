@@ -60,15 +60,26 @@ export function createSlider({ id, min, max, step, format, onInput, onChange }: 
   const glide = (): void => root.classList.add("is-gliding");
   const stopGlide = (): void => root.classList.remove("is-gliding");
 
-  let dragFrom: number | null = null;
-  input.addEventListener("pointerdown", event => {
-    dragFrom = event.clientX;
+  let dragging: AbortController | undefined;
+  input.addEventListener("pointerdown", ({ clientX }) => {
+    dragging?.abort();
+    dragging = new AbortController();
+    const { signal } = dragging;
+    const end = (): void => {
+      dragging?.abort();
+      dragging = undefined;
+    };
     glide();
+    window.addEventListener(
+      "pointermove",
+      event => {
+        if (Math.abs(event.clientX - clientX) > DRAG_THRESHOLD_PX) stopGlide();
+      },
+      { signal }
+    );
+    window.addEventListener("pointerup", end, { signal });
+    window.addEventListener("pointercancel", end, { signal });
   });
-  input.addEventListener("pointermove", event => {
-    if (dragFrom !== null && Math.abs(event.clientX - dragFrom) > DRAG_THRESHOLD_PX) stopGlide();
-  });
-  for (const type of ["pointerup", "pointercancel"]) input.addEventListener(type, () => (dragFrom = null));
   input.addEventListener("keydown", stopGlide);
   input.addEventListener("input", () => {
     show(format(input.valueAsNumber));
@@ -83,6 +94,7 @@ export function createSlider({ id, min, max, step, format, onInput, onChange }: 
     input,
     glide,
     set(value, text = format(value)) {
+      if (dragging) return;
       input.value = String(value);
       show(text);
     },

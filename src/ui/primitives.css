@@ -204,8 +204,8 @@ hr { border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   --slider-fill: rgba(255, 255, 255, 0.16);
   position: relative;
   box-sizing: border-box;
-  flex: none;
-  width: 228px;
+  flex: 0 100 228px;
+  min-width: 110px;
   height: 30px;
   overflow: hidden;
   border-radius: var(--radius-control);

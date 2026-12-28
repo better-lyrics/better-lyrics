@@ -202,9 +202,11 @@ function createSettingsDialog() {
       void load();
     });
   }
-  function baseValue(key: string, fallback: number | boolean) {
+  function changesNothing(key: string, value: number | boolean, fallback: number | boolean) {
     const { [key]: _own, ...others } = values;
-    return mergeBackground(theme, others)[key] ?? fallback;
+    const without = mergeBackground(theme, others);
+    const chosen = mergeBackground(theme, { ...others, [key]: value });
+    return Object.entries(chosen).every(([name, result]) => result === (without[name] ?? fallback));
   }
   function setValue(key: string, value?: number | boolean) {
     const next = { ...values };
@@ -244,7 +246,7 @@ function createSettingsDialog() {
     input.id = `background-${name}`;
     input.setAttribute("aria-labelledby", caption.id);
     toggle.append(input, element("span", "ui-switch__track"));
-    input.onchange = () => setValue(name, input.checked === baseValue(name, fallback) ? undefined : input.checked);
+    input.onchange = () => setValue(name, changesNothing(name, input.checked, fallback) ? undefined : input.checked);
     const choice = createTriSwitch({
       id: `background-${name}`,
       labelledBy: caption.id,
@@ -275,14 +277,14 @@ function createSettingsDialog() {
     const format = (value: number) => {
       if (control.unit === " fps" && !value) return label("native");
       if (control.unit === "%") return `${Number((value * 100).toFixed(2))}%`;
-      return value + control.unit;
+      return value + (control.unit === " %" ? "%" : control.unit);
     };
     const warning = name === "videoColorResponse" ? element("p", "background-warning", label("mayFlash")) : undefined;
     const warn = (value: number) => {
       if (warning) warning.hidden = value >= FLASH_SAFE_MS;
     };
     // An unset frame rate is automatic, while 0 follows every frame, so 0 stays a choice of its own.
-    const isBase = (value: number) => name !== "backgroundFrameRate" && value === baseValue(name, control.value);
+    const isBase = (value: number) => name !== "backgroundFrameRate" && changesNothing(name, value, control.value);
     const slider = createSlider({
       id: `background-${name}`,
       min: control.min,
@@ -417,6 +419,7 @@ function createSettingsDialog() {
       toast.error(label("saveFailed"));
     }
   };
+  refresh();
   return () => {
     modal.open();
     tabs.place(true);

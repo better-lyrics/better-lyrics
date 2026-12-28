@@ -1355,12 +1355,7 @@ body.is-editing .cm-scroller { scrollbar-width: thin; scrollbar-color: var(--scr
         content: "";
         order: 1;
         flex: 1;
-        height: 1px;
-        background: repeating-linear-gradient(
-            to right,
-            color-mix(in srgb, var(--text-strong) 14%, transparent) 0 5px,
-            transparent 5px 9px
-        );
+        border-top: 1px dashed color-mix(in srgb, var(--text-strong) 20%, transparent);
     }
 
     .background-cache__fact dt { color: var(--text-muted); }
