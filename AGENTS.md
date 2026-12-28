@@ -96,7 +96,10 @@ values in `tokens.css`, behavior in the matching `.ts` file. Read those before b
 - Keep warnings visible: flashing, data loss, anything irreversible. Show them only while they apply.
 - If a setting sends data off the device, say what and where in its tooltip.
 - Name settings by what happens when they are on. Use the user's words, not internal ones.
-- Do not repeat the tab or section name in its rows. Sentence case everywhere.
+- Cut subtitles and filler, not meaning. A setting name says what changes and where, even when that
+  makes it longer: "Allow HDR highlights in the animated background", not "HDR highlights".
+- Leave an existing name alone unless it is wrong or unclear. Renaming one also drops its translations.
+- Sentence case everywhere.
 
 ### Icons
 
