@@ -101,6 +101,10 @@
     "message": "フルスクリーン時にカーソルを自動非表示",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "ぼかしたアルバムアートを背景に表示",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "プレイヤーコントロールを全画面表示で表示",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

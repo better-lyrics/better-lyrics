@@ -101,6 +101,10 @@
     "message": "Sembunyikan kursor di mode layar penuh",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "Tampilkan latar belakang sampul album yang buram",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Tampilkan kontrol player dalam layar penuh",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

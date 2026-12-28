@@ -101,6 +101,10 @@
     "message": "Auto-ukrywanie kursora w trybie pełnoekranowym",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "Pokaż rozmyte tło okładki albumu",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Pokaż ustawienia odtwarzacza w pełnym ekranie",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

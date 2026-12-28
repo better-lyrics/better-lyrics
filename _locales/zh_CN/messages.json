@@ -101,6 +101,10 @@
     "message": "全屏时自动隐藏光标",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "显示模糊的专辑封面背景",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Show player controls in fullscreen",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

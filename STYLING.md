@@ -653,9 +653,9 @@ Page CSS can also read `--blyrics-album-brightness` from 0 to 1. It measures the
 
 ### GPU background and lyric color settings
 
-Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default. If WebGPU is unavailable, WebGL2 draws the background in SDR with the same motion and beat settings. Lyrics then use album colors for `video.*`. Turn it off under **Display → Background → Animated background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
+Put these blocks directly inside `@lyrics`, outside `when`. The animated background is on by default. If WebGPU is unavailable, WebGL2 draws the background in SDR with the same motion and beat settings. Lyrics then use album colors for `video.*`. Turn it off under **Display → Background → Animated player background**. HDR highlights are a separate option and default to off. A theme can follow video colors with the background off.
 
-Open **Display → Background → Customize** to adjust the defaults. A setting in a theme replaces the default, and a value the listener picks replaces the theme’s. Resetting a slider, or setting a three-way switch to its middle position, returns to the theme. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import** to bring over a `shader.json` file from Better Lyrics Shaders. Only supported options in the file change. Your active theme stays in place.
+Open **Display → Background → Background settings** to adjust the defaults. A setting in a theme replaces the default, and a value the listener picks replaces the theme’s. Resetting a slider, or setting a three-way switch to its middle position, returns to the theme. Setting `brightness` on the whole background also controls artwork and video, unless the theme gives them individual values. Use **Import** to bring over a `shader.json` file from Better Lyrics Shaders. Only supported options in the file change. Your active theme stays in place.
 
 ```css
 @lyrics {

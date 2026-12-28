@@ -101,6 +101,10 @@
     "message": "전체 화면에서 커서 자동으로 숨김",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "흐릿하게 처리한 앨범 아트를 배경으로 표시",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "전체 화면에서 플레이어 컨트롤 표시",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

@@ -108,6 +108,10 @@
     "message": "Auto-hide cursor in fullscreen mode",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "Show blurred album art background",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Show player controls in fullscreen",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"
@@ -237,6 +241,14 @@
   "options_display_animatedAlbumArt": {
     "message": "Animated album art",
     "description": "Play a looping cover in Song mode when one is available."
+  },
+  "options_display_gpuBackground": {
+    "message": "Animated player background",
+    "description": "Enable the built-in animated player background."
+  },
+  "options_display_gpuBackgroundHdr": {
+    "message": "Allow HDR highlights in the animated background",
+    "description": "Allow supported displays to show extended highlights in the built-in background."
   },
   "options_display_unisonActions": {
     "message": "Lyrics controls dock",
@@ -5188,18 +5200,6 @@
     "message": "Couldn’t save the background settings.",
     "description": "Animated player background settings. saveFailed"
   },
-  "options_display_blurredAlbumArt": {
-    "message": "Blurred album art",
-    "description": "Toggle for the blurred album art behind the player"
-  },
-  "options_display_animatedBackground": {
-    "message": "Animated background",
-    "description": "Toggle for the built-in animated player background"
-  },
-  "options_display_hdrHighlights": {
-    "message": "HDR highlights",
-    "description": "Toggle that lets HDR displays show brighter highlights in the animated background"
-  },
   "options_display_animatedAlbumArtTip": {
     "message": "Sends song, artist, album and duration to artwork.boidu.dev",
     "description": "Tooltip on the animated album art toggle. Says what is sent and where"
@@ -5239,10 +5239,6 @@
   "options_unisonModal_showPinned_tip": {
     "message": "Switch source, translate, romanize, adjust sync and vote.",
     "description": "Tooltip on the controls dock toggle. Lists what the dock can do"
-  },
-  "background_customize": {
-    "message": "Customize",
-    "description": "Row that opens the animated background settings"
   },
   "background_importTip": {
     "message": "Import shader.json from Better Lyrics Shaders",

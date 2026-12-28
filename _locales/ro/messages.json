@@ -101,6 +101,10 @@
     "message": "Ascunde automat cursorul în modul ecran complet",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "Arată coperta albumului blurată pe fundal",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Show player controls in fullscreen",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

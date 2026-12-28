@@ -101,6 +101,10 @@
     "message": "Ocultar cursor automáticamente en pantalla completa",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "Mostrar fondo difuminado con portada del álbum",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Mostrar los controles de reproductor en pantalla completa",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"

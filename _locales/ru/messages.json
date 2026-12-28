@@ -101,6 +101,10 @@
     "message": "Спрятать курсор в полноэкранном режиме",
     "description": "Auto-hide cursor setting label"
   },
+  "options_display_albumArt": {
+    "message": "Размытая обложка альбома как фон",
+    "description": "Show album art background setting label"
+  },
   "options_display_fullscreenControls": {
     "message": "Показывать элементы управления в полноэкранном режиме",
     "description": "Toggle label for the playback controls strip (progress bar, transport, like and dislike) shown under the album art in the fullscreen lyrics view"
