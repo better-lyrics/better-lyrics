@@ -2,8 +2,8 @@ import type { PlaybackTheme } from "@core/lyricsTheme/program";
 
 export type BackgroundValues = Record<string, number | boolean>;
 
-type Slider = { value: number; min: number; max: number; step: number; unit: string; label?: string };
-function slider(value: number, min: number, max: number, step = 1, unit = ""): Slider {
+export type SliderControl = { value: number; min: number; max: number; step: number; unit: string; label?: string };
+function slider(value: number, min: number, max: number, step = 1, unit = ""): SliderControl {
   return { value, min, max, step, unit };
 }
 const appearance = {
@@ -20,7 +20,7 @@ function mode(prefix: string) {
     Object.entries(appearance).map(([name, control]) => [prefix + name, { ...control, label: name }])
   );
 }
-export const backgroundGroups: Record<string, Record<string, Slider | boolean>> = {
+export const backgroundGroups: Record<string, Record<string, SliderControl | boolean>> = {
   general: {
     showOnBrowsePages: false,
     backgroundBrightness: appearance.Brightness,
@@ -58,7 +58,7 @@ export const backgroundGroups: Record<string, Record<string, Slider | boolean>> 
     videoZoomRelease: slider(0.12, 0.01, 1, 0.01),
   },
 };
-const controls = Object.assign({}, ...Object.values(backgroundGroups)) as Record<string, Slider | boolean>;
+const controls = Object.assign({}, ...Object.values(backgroundGroups)) as Record<string, SliderControl | boolean>;
 
 export function readBackgroundValues(raw: unknown): BackgroundValues {
   const values: BackgroundValues = {};
@@ -91,9 +91,14 @@ export function backgroundTheme(theme: PlaybackTheme): BackgroundValues {
       else if (Number.isFinite(Number(value))) values[name] = Number(value);
     }
   }
-  if (values.backgroundBrightness !== undefined) {
-    values.videoBrightness ??= values.backgroundBrightness;
-    values.kawarpBrightness ??= values.backgroundBrightness;
-  }
   return values;
+}
+
+function spreadBrightness(values: BackgroundValues): BackgroundValues {
+  const { backgroundBrightness: overall } = values;
+  return overall === undefined ? values : { videoBrightness: overall, kawarpBrightness: overall, ...values };
+}
+
+export function mergeBackground(theme: BackgroundValues, user: BackgroundValues): BackgroundValues {
+  return { ...spreadBrightness(theme), ...spreadBrightness(user) };
 }
