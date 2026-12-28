@@ -1,3 +1,4 @@
+import { loadReadable } from "@core/browser";
 import { PALETTE_SIZE_PX, PALETTE_SCORING as scoring } from "@constants";
 import { logCore } from "@core/logger";
 
@@ -155,7 +156,6 @@ function sampleArtwork() {
   if (!artwork || !onAlbum || image || album) return;
   const candidate = new Image();
   image = candidate;
-  candidate.crossOrigin = "anonymous";
   candidate.onload = () => {
     if (image !== candidate) return;
     image = undefined;
@@ -173,7 +173,7 @@ function sampleArtwork() {
   candidate.onerror = () => {
     if (image === candidate) image = undefined;
   };
-  candidate.src = artwork;
+  loadReadable(candidate, artwork);
 }
 
 export function setThemeArtwork(url?: string) {

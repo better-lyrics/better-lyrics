@@ -5,6 +5,7 @@ import {
   PLAYER_PAGE_ID,
   PLAYER_UI_STATE_ATTRIBUTE,
 } from "@constants";
+import { loadReadable } from "@core/browser";
 import { logCore } from "@core/logger";
 import { getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
@@ -264,13 +265,13 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       image = undefined;
       if (next) {
         const candidate = new Image();
-        candidate.crossOrigin = "anonymous";
-        candidate.src = next;
+        loadReadable(candidate, next);
         image = candidate;
       }
     }
     // Loaded by now for when the cover goes, but not shown for the song that is ending.
-    if (animated || (image === coverImage && performance.now() - coverSeen < COVER_GRACE_MS)) {
+    const waiting = overrides.videoEnabled !== false && performance.now() - coverSeen < COVER_GRACE_MS;
+    if (animated || (waiting && image === coverImage)) {
       if (animated) coverImage = image;
       return;
     }
@@ -414,6 +415,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       overrides = next;
       if (same && backdrop && canvas) {
         describe(canvas);
+        updateArtworkVisibility();
         backdrop.setOverrides(overrides);
         videoPalette?.setOverrides(overrides);
         void sync();

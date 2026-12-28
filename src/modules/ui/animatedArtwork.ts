@@ -1,3 +1,4 @@
+import { loadReadable } from "@core/browser";
 import {
   AD_PLAYING_ATTR,
   ANIMATED_ART_API,
@@ -180,8 +181,7 @@ export function watchAnimatedArtwork() {
     cover.disablePictureInPicture = cover.disableRemotePlayback = true;
     cover.setAttribute("aria-hidden", "true");
     cover.preload = "none";
-    cover.crossOrigin = "anonymous";
-    cover.src = url;
+    loadReadable(cover, url);
     covers.add(cover);
     return cover;
   }
