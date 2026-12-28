@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mergeBackground } from "./backgroundSettings";
+import { mergeBackground } from "@core/backgroundSettings";
 
 const theme = { backgroundBrightness: 0.3, kawarpBrightness: 0.4, autoDimBrightArtwork: false };
 

@@ -193,11 +193,10 @@ hr { border: none; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
   display: inline-block;
   transition:
     transform var(--duration-quick) ease-in-out,
-    filter var(--duration-quick) ease-in-out,
     opacity var(--duration-quick) ease-in-out;
 }
-.ui-text-swap--exit { transform: translateY(-4px); filter: blur(var(--blur-small)); opacity: 0; }
-.ui-text-swap--enter { transform: translateY(4px); filter: blur(var(--blur-small)); opacity: 0; transition: none; }
+.ui-text-swap--exit { transform: translateY(-4px); opacity: 0; }
+.ui-text-swap--enter { transform: translateY(4px); opacity: 0; transition: none; }
 
 /* -- Slider (value inside the bar; a grab strip shows on hover, focus and drag) -- */
 .ui-slider {
