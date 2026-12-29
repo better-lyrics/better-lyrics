@@ -23,3 +23,5 @@ updates:
     ignore:
       - dependency-name: "extension"
         versions: [">= 3.0.0"]
+      - dependency-name: "@fontsource-variable/*"
+        versions: [">= 6.0.0"]
