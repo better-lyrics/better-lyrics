@@ -19,9 +19,14 @@ export function backgroundBeat() {
   let capturedAt = 0;
   let stream: MediaStream | undefined;
   let wait = LOST_SOUND_MS;
+  function release() {
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    stream = undefined;
+    captured = null;
+  }
   // Chrome never releases a captured stream and keeps adding tracks to it, so keep one per player.
   function capture(player: Player) {
-    for (const track of stream?.getTracks() ?? []) track.stop();
+    release();
     const next = player.captureStream?.();
     stream = next;
     captured = player;
@@ -122,5 +127,9 @@ export function backgroundBeat() {
       logCore("Beat analysis unavailable", error);
     }
   }
-  return { connect, sample: (now: number) => sample?.(now) ?? SILENT };
+  function destroy() {
+    connect(null, threshold);
+    release();
+  }
+  return { connect, destroy, sample: (now: number) => sample?.(now) ?? SILENT };
 }

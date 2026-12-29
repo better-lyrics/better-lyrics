@@ -457,5 +457,6 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     onTheme = undefined;
     chrome.storage.onChanged.removeListener(changed);
     stop();
+    beat.destroy();
   };
 }
