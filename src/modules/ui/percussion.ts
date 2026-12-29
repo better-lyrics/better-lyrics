@@ -41,9 +41,6 @@ const GAP_MS = 90;
 const GROW_MS = 50;
 const MEMORY_MS = 8000;
 const FULL_STRENGTH_RANK = 0.7;
-const KICK_FLOOR = 0.17;
-/** A rise this close to the song's hard hits is a hit, even when hits come so fast that none stands out. */
-const USUAL_HIT = 0.7;
 const SNARE_ZOOM = 0.5;
 /** Makes soft hits barely move. */
 const CONTRAST = 1.5;
@@ -77,7 +74,7 @@ function outlier(floor: number, spread: number) {
  * 0 to 1: kicks the most, snares and claps half as much, each by how hard it is for this song.
  */
 export function createPercussion() {
-  const kicks = outlier(KICK_FLOOR, 1);
+  const kicks = outlier(0.17, 1);
   const snares = outlier(0.07, 1.2);
   let frames: Frame[] = [];
   let hits: Hit[] = [];
@@ -85,20 +82,17 @@ export function createPercussion() {
   let last = Number.NEGATIVE_INFINITY;
   let pulse = 0;
 
-  const risenSince = (before: number[], amplitudes: number[]) =>
-    amplitudes.map((value, i) => (i >= MIDS_FROM && i < NOISE_FROM ? 0 : Math.max(0, value - before[i])));
-  const hardHit = () =>
-    ranked(
-      hits.map(({ rise }) => rise),
-      FULL_STRENGTH_RANK
-    );
-
   function strength(hit: Hit, amplitudes: number[]) {
-    const risen = risenSince(hit.before, amplitudes);
+    const risen = amplitudes.map((value, i) =>
+      i >= MIDS_FROM && i < NOISE_FROM ? 0 : Math.max(0, value - hit.before[i])
+    );
     // The click of a kick can come a frame before its lows, and looks like a snare until then.
     if (Math.hypot(...risen.slice(0, BODY_FROM)) > Math.hypot(...risen.slice(BODY_FROM))) hit.snare = false;
     hit.rise = Math.max(hit.rise, Math.hypot(...risen));
-    const hardest = hardHit();
+    const hardest = ranked(
+      hits.map(({ rise }) => rise),
+      FULL_STRENGTH_RANK
+    );
     if (!hardest) return 0;
     // A bass note rises in the lows alone. The beater of a kick is heard further up as well, but lasts
     // so briefly that a frame can miss it. The song's recent kicks together tell.
@@ -139,14 +133,9 @@ export function createPercussion() {
     const kick = kicks(low * (0.73 + 0.27 * click), step, threshold);
     const snare = snares(Math.min(noise, body), step, threshold);
 
-    const usual =
-      hits.length > 0 &&
-      low > KICK_FLOOR * threshold &&
-      Math.hypot(...risenSince(before.amplitudes, amplitudes)) > USUAL_HIT * hardHit();
-
     let hit = hits.at(-1);
-    if ((kick || snare || usual) && (!hit || now - hit.now >= GAP_MS)) {
-      hit = { now, before: before.amplitudes, snare: !kick && snare > 0, rise: 0, click: 0 };
+    if ((kick || snare) && (!hit || now - hit.now >= GAP_MS)) {
+      hit = { now, before: before.amplitudes, snare: !kick, rise: 0, click: 0 };
       hits = hits.filter(old => now - old.now < MEMORY_MS);
       hits.push(hit);
     }
