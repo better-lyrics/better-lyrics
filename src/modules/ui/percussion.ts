@@ -86,6 +86,8 @@ export function createPercussion() {
     const risen = amplitudes.map((value, i) =>
       i >= MIDS_FROM && i < NOISE_FROM ? 0 : Math.max(0, value - hit.before[i])
     );
+    // The click of a kick can come a frame before its lows, and looks like a snare until then.
+    if (Math.hypot(...risen.slice(0, BODY_FROM)) > Math.hypot(...risen.slice(BODY_FROM))) hit.snare = false;
     hit.rise = Math.max(hit.rise, Math.hypot(...risen));
     const hardest = ranked(
       hits.map(({ rise }) => rise),
@@ -138,6 +140,7 @@ export function createPercussion() {
       hits.push(hit);
     }
     if (hit && now - hit.now <= GROW_MS) {
+      if (kick) hit.snare = false;
       hit.click = Math.max(hit.click, click);
       pulse = Math.max(pulse, strength(hit, amplitudes));
     }

@@ -7,16 +7,16 @@ const FRAME_MS = 1000 / 60;
 const BEAT_MS = 500;
 
 /** Which part of the spectrum an instrument fills, and how fast it dies away. */
-const sounds = {
+const sounds: Record<string, (hz: number, age: number) => number> = {
   kick: (hz: number) => (hz < 130 ? 1 : hz < 4000 ? 0.15 : 0),
   bass: (hz: number) => (hz < 130 ? 1 : 0),
   snare: (hz: number) => (hz < 150 ? 0 : hz < 480 ? 0.3 : 0.12),
   hat: (hz: number) => (hz > 6500 ? 0.3 : 0),
+  sharpKick: (hz: number, age: number) => (hz < 130 ? (age < 30 ? 0 : 1) : hz < 4000 ? 0.25 : 0),
 };
-type Sound = keyof typeof sounds;
 
 /** Plays one sound on every beat over a held chord. Answers the furthest zoom after each. */
-function play(pattern: { sound: Sound; level?: number }[], { gain = 1, beats = 24, frameMs = FRAME_MS } = {}) {
+function play(pattern: { sound: string; level?: number }[], { gain = 1, beats = 24, frameMs = FRAME_MS } = {}) {
   const detect = createPercussion();
   const zooms: number[] = Array(beats).fill(0);
   for (let now = 0; now < beats * BEAT_MS; now += frameMs) {
@@ -27,7 +27,7 @@ function play(pattern: { sound: Sound; level?: number }[], { gain = 1, beats = 2
     const spectrum = Float32Array.from({ length: BINS }, (_, bin) => {
       const hz = bin * HZ_PER_BIN;
       const chord = hz > 200 && hz < 900 ? 0.08 : 0.004;
-      return 20 * Math.log10(gain * 0.02 * (chord + level * envelope * sounds[sound](hz)));
+      return 20 * Math.log10(gain * 0.02 * (chord + level * envelope * sounds[sound](hz, age)));
     });
     zooms[beat] = Math.max(zooms[beat], detect(spectrum, HZ_PER_BIN, now));
   }
@@ -53,6 +53,9 @@ assert.ok(lowest(hard) > 0.9 && highest(soft) < 0.4, `soft kicks barely move: ${
 
 const backbeat = play([{ sound: "kick" }, { sound: "snare" }]).filter((_, i) => i % 2);
 assert.ok(lowest(backbeat) > 0.15 && highest(backbeat) <= 0.55, `snares zoom less than kicks: ${backbeat}`);
+
+const sharp = play([{ sound: "sharpKick" }]);
+assert.ok(lowest(sharp) > 0.8, `regression: a kick whose click comes before its lows is no snare: ${sharp}`);
 
 assert.ok(highest(play([{ sound: "bass" }])) <= 0.25, "bass notes are no kicks");
 assert.ok(highest(play([{ sound: "hat" }])) < 0.05, "hats do not zoom");
