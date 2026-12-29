@@ -1,4 +1,11 @@
-import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYBACK_WAKE_LEAD_MS, PLAYER_TIME_EVENT } from "@constants";
+import {
+  FOOTER_CLASS,
+  LYRICS_HOST_RECHECK_MS,
+  PIP_OPEN_ATTRIBUTE,
+  PIP_VISIBLE_ATTRIBUTE,
+  PLAYBACK_WAKE_LEAD_MS,
+  PLAYER_TIME_EVENT,
+} from "@constants";
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
@@ -29,8 +36,6 @@ import {
   withWindowFrame,
 } from "@modules/ui/pictureInPicture/windowSize";
 
-const PIP_OPEN_ATTRIBUTE = "blyrics-pip-open";
-const PIP_VISIBLE_ATTRIBUTE = "blyrics-pip-visible";
 const FOOTER_SOURCE_LINK_ID = "betterLyricsFooterLink";
 const STYLESHEET_REVEAL_TIMEOUT_MS = 1000;
 const WINDOW_FRAME_STORAGE_KEY = "blyrics-pip-window-frame";

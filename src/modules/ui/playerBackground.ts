@@ -1,6 +1,8 @@
 import { isLoaded, load } from "@braccato/core";
 import {
   ANIMATED_ART_ID,
+  PIP_OPEN_ATTRIBUTE,
+  PIP_VISIBLE_ATTRIBUTE,
   PLAYER_BACKGROUND_SYNC_INTERVAL_MS,
   PLAYER_PAGE_ID,
   PLAYER_UI_STATE_ATTRIBUTE,
@@ -29,24 +31,21 @@ type Background = {
   destroy(): void;
 };
 type Acquire = (canvas: HTMLCanvasElement) => Promise<unknown>;
+type BackgroundOptions = {
+  hdr: boolean;
+  render: boolean;
+  batch: boolean;
+  palette: boolean;
+  overrides: BackgroundValues;
+  beat?: () => Beat;
+  onError(error: unknown): void;
+};
 type Module = {
-  createBackground(
-    acquire: Acquire,
-    canvas: HTMLCanvasElement,
-    options: {
-      hdr: boolean;
-      render: boolean;
-      batch: boolean;
-      palette: boolean;
-      overrides: BackgroundValues;
-      beat?: (now: number) => Beat;
-      onError(error: unknown): void;
-    }
-  ): Promise<Background>;
+  createBackground(acquire: Acquire, canvas: HTMLCanvasElement, options: BackgroundOptions): Promise<Background>;
 };
 
 type WebGLModule = {
-  createWebGLBackground(canvas: HTMLCanvasElement, options: Parameters<Module["createBackground"]>[2]): Background;
+  createWebGLBackground(canvas: HTMLCanvasElement, options: BackgroundOptions): Background;
 };
 
 let onTheme: ((theme: PlaybackTheme) => void) | undefined;
@@ -154,18 +153,42 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let previousTheme = "";
   const pip = new MutationObserver(visibility);
-  const page = new MutationObserver(() => void sync());
+  const page = new MutationObserver(sync);
   let watchedPage: HTMLElement | null = null;
   /** Stands in for the player while nobody can see the background, which then holds its last frame. */
   const halted = document.createElement("video");
   let held = false;
   let cover: HTMLVideoElement | undefined;
   let coverSeen = Number.NEGATIVE_INFINITY;
+  let floating: { canvas: HTMLCanvasElement; backdrop: Background } | undefined;
+  let floatingVersion = 0;
+  let floatingWebgl = false;
+  let opening = false;
+  let refused: Window | undefined;
+  const floatingVisible = () => document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE);
+  function floatingDocument() {
+    if (!document.documentElement.hasAttribute(PIP_OPEN_ATTRIBUTE)) return;
+    let pipWindow: Window | undefined;
+    try {
+      pipWindow = (window as Window & { documentPictureInPicture?: { window?: Window } }).documentPictureInPicture
+        ?.window;
+      return pipWindow === refused ? undefined : pipWindow?.document;
+    } catch (error) {
+      refused = pipWindow;
+      logCore("Floating window background unavailable", error);
+    }
+  }
   function visibleDocument() {
     if (!document.hidden) return document;
-    if (!palette || !document.documentElement.hasAttribute("blyrics-pip-visible")) return;
-    return (window as Window & { documentPictureInPicture?: { window?: Window } }).documentPictureInPicture?.window
-      ?.document;
+    return palette && floatingVisible() ? floatingDocument() : undefined;
+  }
+  async function createBackdrop(element: HTMLCanvasElement, options: BackgroundOptions, useWebgl = webgl) {
+    const module: WebGLModule | Module = useWebgl
+      ? await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background-gl.js"))
+      : await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background.js"));
+    return "createWebGLBackground" in module
+      ? module.createWebGLBackground(element, options)
+      : module.createBackground(acquire!, element, options);
   }
   function release() {
     version++;
@@ -181,16 +204,24 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     image = undefined;
     url = undefined;
   }
+  function closeFloating() {
+    floatingVersion++;
+    opening = false;
+    floating?.backdrop.destroy();
+    floating?.canvas.remove();
+    floating = undefined;
+  }
   function visibility() {
     window.clearInterval(timer);
     timer = undefined;
-    if (document.hidden) beat.connect(null, 0);
-    if (!visibleDocument()) {
-      if (pending || (canvas && canvas.ownerDocument !== document)) release();
+    if (!visibleDocument() && (pending || (canvas && canvas.ownerDocument !== document))) release();
+    if (document.hidden && !floatingDocument()) {
+      beat.connect(null, 0);
+      closeFloating();
       return;
     }
     timer = window.setInterval(sync, PLAYER_BACKGROUND_SYNC_INTERVAL_MS);
-    void sync();
+    sync();
   }
   function stop() {
     pip.disconnect();
@@ -200,6 +231,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     window.clearInterval(timer);
     timer = undefined;
     release();
+    closeFloating();
+    refused = undefined;
   }
   function fail(error: unknown) {
     logCore("GPU background unavailable", error);
@@ -224,38 +257,16 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       !canvas?.hasAttribute("data-browse") &&
       isPlayerPageClosed(watchedPage) &&
       !watchedPage?.checkVisibility({ visibilityProperty: true }) &&
-      !(palette && document.documentElement.hasAttribute("blyrics-pip-visible"))
+      !(palette && floatingVisible())
     );
   }
-  function updateSource() {
-    if (!backdrop) return;
-    const player = getPlayerVideo(document);
-    const movie = isVideoModeShown(document) ? player : null;
-    const video = drawing && overrides.videoEnabled === false ? null : movie;
-    held = unseen();
-    const playback = held ? halted : player;
-
-    const animated = video ? undefined : animatedCover();
-    const listen =
-      drawing &&
-      !held &&
-      !document.hidden &&
-      !reduced.matches &&
-      overrides.audioResponsive &&
-      (!(video || animated) || overrides.videoAudioResponsive !== false);
-    beat.connect(
-      listen && player && !player.paused && !player.ended && player.readyState >= 2 ? player : null,
-      Number(overrides.audioBeatThreshold ?? 0.75)
-    );
-
-    if (video || videoPalette) {
-      (videoPalette ?? backdrop).setSource(movie, playback);
-      if (video) return;
-    }
-    if (animated) {
-      coverSeen = performance.now();
-      backdrop.setSource(animated, playback);
-    }
+  function adShown() {
+    const player = document.getElementById("movie_player")?.classList;
+    return isAdPlaying(document) || !!player?.contains("ad-showing") || !!player?.contains("ad-interrupting");
+  }
+  function artwork() {
+    const animated = animatedCover();
+    if (animated) coverSeen = performance.now();
     const next = getThemeArtwork();
     if (next !== url) {
       url = next;
@@ -266,14 +277,101 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         image = candidate;
       }
     }
+    if (animated) {
+      coverImage = image;
+      return animated;
+    }
     const waiting = overrides.videoEnabled !== false && performance.now() - coverSeen < COVER_GRACE_MS;
-    if (animated || (waiting && image === coverImage)) {
-      if (animated) coverImage = image;
+    if (!(waiting && image === coverImage) && image?.complete && image.naturalWidth) return image;
+  }
+  function updateSource() {
+    if (!backdrop) return;
+    const player = getPlayerVideo(document);
+    const movie = isVideoModeShown(document) ? player : null;
+    const video = drawing && overrides.videoEnabled === false ? null : movie;
+    held = unseen();
+    const playback = held ? halted : player;
+    if (video || videoPalette) {
+      (videoPalette ?? backdrop).setSource(movie, playback);
+      if (video) return;
+    }
+    const next = artwork();
+    if (next) backdrop.setSource(next, playback);
+  }
+  function listen() {
+    const player = getPlayerVideo(document);
+    const visible = (backdrop && drawing && !held && !document.hidden) || (floating && floatingVisible());
+    const moving = isVideoModeShown(document) || animatedCover();
+    const wanted =
+      visible &&
+      !adShown() &&
+      !reduced.matches &&
+      overrides.audioResponsive &&
+      (!moving || overrides.videoEnabled === false || overrides.videoAudioResponsive !== false);
+    beat.connect(
+      wanted && player && !player.paused && !player.ended && player.readyState >= 2 ? player : null,
+      Number(overrides.audioBeatThreshold ?? 0.75)
+    );
+  }
+  function sync() {
+    void syncPage();
+    void syncFloating();
+    listen();
+  }
+  async function syncFloating() {
+    const owner = enabled && timer !== undefined ? floatingDocument() : undefined;
+    const shell = owner?.querySelector(".blyrics-pip-shell");
+    if (!owner || !shell || owner.getElementById("better-lyrics-kawarp-pip")) {
+      if (floating || opening) closeFloating();
       return;
     }
-    if (image?.complete && image.naturalWidth) backdrop.setSource(image, playback);
+    if (floating && floating.canvas.parentElement !== shell) closeFloating();
+    const player = getPlayerVideo(document);
+    const movie = overrides.videoEnabled !== false && isVideoModeShown(document) && !adShown() ? player : null;
+    const next = movie ?? artwork();
+    const token = floatingVersion;
+    const useWebgl = webgl || floatingWebgl;
+    const refuse = (error: unknown) => {
+      if (token !== floatingVersion) return;
+      logCore("Floating window background unavailable", error);
+      if (!useWebgl && __BL_WEBGL_BACKGROUND__) floatingWebgl = true;
+      else refused = owner.defaultView ?? undefined;
+      closeFloating();
+    };
+    try {
+      if (floating) {
+        if (next) floating.backdrop.setSource(next, player);
+        return;
+      }
+      if (opening || !next || (!useWebgl && !isLoaded())) return;
+      opening = true;
+      const element = owner.createElement("canvas");
+      element.className = "blyrics-pip-background";
+      element.setAttribute("aria-hidden", "true");
+      const options = {
+        hdr,
+        render: true,
+        batch: false,
+        palette: false,
+        overrides,
+        beat: beat.sample,
+        onError: refuse,
+      };
+      const result = await createBackdrop(element, options, useWebgl);
+      if (token !== floatingVersion) {
+        result.destroy();
+        return;
+      }
+      shell.querySelector(".blyrics-pip-backdrop")?.after(element);
+      opening = false;
+      floating = { canvas: element, backdrop: result };
+      void getComputedStyle(element).opacity;
+      sync();
+    } catch (error) {
+      refuse(error);
+    }
   }
-  async function sync() {
+  async function syncPage() {
     const owner = visibleDocument();
     if (pending || disposed || !owner) return;
     const playerPage = document.getElementById(PLAYER_PAGE_ID);
@@ -298,13 +396,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         (document.getElementById("better-lyrics-kawarp-search") ||
           document.getElementById("better-lyrics-kawarp-homepage"))
       );
-    const player = document.getElementById("movie_player")?.classList;
-    if (
-      (!render && !palette) ||
-      isAdPlaying(document) ||
-      player?.contains("ad-showing") ||
-      player?.contains("ad-interrupting")
-    ) {
+    if ((!render && !palette) || adShown()) {
       if (canvas) release();
       return;
     }
@@ -339,10 +431,6 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       ? "position:fixed;pointer-events:none;z-index:-1;inset:0;width:100vw;height:100vh"
       : "position:absolute;pointer-events:none;z-index:-1;top:calc(-1 * var(--ytmusic-nav-bar-height,64px));left:-240px;width:calc(100% + 240px);height:calc(100% + var(--ytmusic-nav-bar-height,64px) + var(--ytmusic-player-bar-height,72px))";
     try {
-      const module: WebGLModule | Module = webgl
-        ? await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background-gl.js"))
-        : await import(/* webpackIgnore: true */ chrome.runtime.getURL("wasm/background.js"));
-      if (token !== version) return;
       const onError = (error: unknown) => {
         if (token === version) fail(error);
       };
@@ -355,17 +443,14 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         beat: beat.sample,
         onError,
       };
-      const result =
-        "createWebGLBackground" in module
-          ? module.createWebGLBackground(element, options)
-          : await module.createBackground(acquire!, element, options);
+      const result = await createBackdrop(element, options);
       if (token !== version) {
         result.destroy();
         return;
       }
       backdrop = result;
-      if (separatePalette && "createBackground" in module && acquire) {
-        const colors = await module.createBackground(acquire, element, {
+      if (separatePalette) {
+        const colors = await createBackdrop(element, {
           hdr: false,
           render: false,
           batch: false,
@@ -409,12 +494,13 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         palette === (wantsPalette && !webgl) &&
         NEEDS_NEW_CANVAS.every(name => overrides[name] === next[name]);
       overrides = next;
-      if (same && backdrop && canvas) {
-        describe(canvas);
+      if (same && !pending && !opening && (backdrop || floating)) {
+        if (canvas) describe(canvas);
         updateArtworkVisibility();
-        backdrop.setOverrides(overrides);
+        backdrop?.setOverrides(overrides);
         videoPalette?.setOverrides(overrides);
-        void sync();
+        floating?.backdrop.setOverrides(overrides);
+        sync();
         return;
       }
       stop();
@@ -427,8 +513,10 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       if (disposed || ticket !== configuration) return;
       hdr = prefs.isGpuBackgroundHdrEnabled === true;
       document.addEventListener("visibilitychange", visibility);
-      if (palette)
-        pip.observe(document.documentElement, { attributes: true, attributeFilter: ["blyrics-pip-visible"] });
+      pip.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: [PIP_OPEN_ATTRIBUTE, PIP_VISIBLE_ATTRIBUTE],
+      });
       visibility();
     } catch (error) {
       if (ticket === configuration && token === version) fail(error);

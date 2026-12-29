@@ -131,5 +131,5 @@ export function backgroundBeat() {
     connect(null, threshold);
     release();
   }
-  return { connect, destroy, sample: (now: number) => sample?.(now) ?? SILENT };
+  return { connect, destroy, sample: () => sample?.(performance.now()) ?? SILENT };
 }
