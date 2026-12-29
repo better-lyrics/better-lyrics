@@ -96,6 +96,7 @@ function createUnavailableView(doc: Document, mount?: HTMLElement): View {
     container = null;
   }
   return {
+    prepareLyrics: () => () => {},
     setLyrics(_lyrics, lyricsOptions) {
       mount = lyricsOptions?.mount ?? mount;
       if (!mount) return;
@@ -401,6 +402,9 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
   }
 
   return {
+    prepareLyrics(lyrics, language) {
+      return current().prepareLyrics(lyrics, language);
+    },
     setLyrics(lyrics, lyricsOptions) {
       state.sync = sourceSync(lyrics);
       if (scoped) state.fullscreen = fullscreen(options.document);
