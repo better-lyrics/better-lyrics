@@ -664,8 +664,8 @@ Open **Display → Background → Background settings** to adjust the defaults. 
     show-on-browse-pages: true;
     audio-reactive: true;
     beat-threshold: 0.75;
-    artwork { beat-speed: 4; beat-zoom: 2; }
-    video { audio-reactive: true; beat-speed: 3; beat-zoom: 2; zoom-attack: 0.5; zoom-release: 0.12; }
+    artwork { beat-speed: 4; beat-zoom: 2.5; }
+    video { audio-reactive: true; beat-speed: 3; beat-zoom: 2.5; zoom-attack: 0.5; zoom-release: 0.12; }
   }
 }
 ```
