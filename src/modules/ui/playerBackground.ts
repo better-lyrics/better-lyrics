@@ -264,8 +264,15 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     const player = document.getElementById("movie_player")?.classList;
     return isAdPlaying(document) || !!player?.contains("ad-showing") || !!player?.contains("ad-interrupting");
   }
-  function artwork() {
-    const animated = animatedCover();
+  function windowCover() {
+    if (overrides.videoEnabled === false) return;
+    return (
+      floatingDocument()?.querySelector<HTMLVideoElement>(
+        ".blyrics-pip-artwork[data-animated] .blyrics-pip-artwork__video"
+      ) ?? undefined
+    );
+  }
+  function artwork(animated = animatedCover()) {
     if (animated) coverSeen = performance.now();
     const next = getThemeArtwork();
     if (next !== url) {
@@ -301,7 +308,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   function listen() {
     const player = getPlayerVideo(document);
     const visible = (backdrop && drawing && !held && !document.hidden) || (floating && floatingVisible());
-    const moving = isVideoModeShown(document) || animatedCover();
+    const moving = isVideoModeShown(document) || animatedCover() || windowCover();
     const wanted =
       visible &&
       !adShown() &&
@@ -328,7 +335,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     if (floating && floating.canvas.parentElement !== shell) closeFloating();
     const player = getPlayerVideo(document);
     const movie = overrides.videoEnabled !== false && isVideoModeShown(document) && !adShown() ? player : null;
-    const next = movie ?? artwork();
+    const next = movie ?? artwork(windowCover());
     const token = floatingVersion;
     const useWebgl = webgl || floatingWebgl;
     const refuse = (error: unknown) => {
