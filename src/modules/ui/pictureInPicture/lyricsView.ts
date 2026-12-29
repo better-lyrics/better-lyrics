@@ -376,6 +376,7 @@ export class PictureInPictureLyricsView {
 
     this.artworkVideo = pipDocument.createElement("video");
     this.artworkVideo.className = "blyrics-pip-artwork__video";
+    this.artworkVideo.crossOrigin = "anonymous";
     this.artworkVideo.muted = true;
     this.artworkVideo.preload = "none";
     this.artworkVideo.loop = true;

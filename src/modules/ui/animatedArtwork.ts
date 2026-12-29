@@ -9,6 +9,7 @@ import {
   PLAYER_BAR_SELECTOR,
   PLAYER_PAGE_ID,
   PLAYER_UI_STATE_ATTRIBUTE,
+  PIP_VISIBLE_ATTRIBUTE,
 } from "@constants";
 import { logCore } from "@core/logger";
 import { getSyncStorage, getTransientStorage, setTransientStorage } from "@core/storage";
@@ -126,7 +127,7 @@ export function watchAnimatedArtwork() {
       isPlayerPageClosed(document.getElementById(PLAYER_PAGE_ID)) &&
       !document.getElementById("blyrics-gpu-background")?.hasAttribute("data-browse") &&
       !(
-        document.documentElement.hasAttribute("blyrics-pip-visible") &&
+        document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE) &&
         document.getElementById("blyrics-gpu-background")?.hasAttribute("data-palette")
       )
     );
@@ -292,7 +293,7 @@ export function watchAnimatedArtwork() {
     }
     if (!host) {
       const root = document.querySelector("ytmusic-player") ?? document.getElementById("player-page");
-      if (root && (!document.hidden || document.documentElement.hasAttribute("blyrics-pip-visible")))
+      if (root && (!document.hidden || document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE)))
         mount.observe(root, { childList: true, subtree: true });
       return;
     }
@@ -301,7 +302,7 @@ export function watchAnimatedArtwork() {
       playback();
       return;
     }
-    if (next.paused || next.ended || (!visible(false) && !document.documentElement.hasAttribute("blyrics-pip-visible")))
+    if (next.paused || next.ended || (!visible(false) && !document.documentElement.hasAttribute(PIP_VISIBLE_ATTRIBUTE)))
       return;
 
     player = next;
@@ -349,7 +350,7 @@ export function watchAnimatedArtwork() {
       visibility.observe(host);
     }
     if (document.body) observer.observe(document.body, { childList: true });
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["blyrics-pip-visible"] });
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: [PIP_VISIBLE_ATTRIBUTE] });
     sync();
   }
 
