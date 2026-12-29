@@ -102,7 +102,7 @@ export function createPercussion() {
     if (!hardest) return 0;
     // A bass note rises in the lows alone. The beater of a kick is heard further up as well, but lasts
     // so briefly that a frame can miss it. The song's recent kicks together tell.
-    const beater = Math.min(1, 1.5 * mean(hits.filter(({ snare }) => !snare).map(({ click }) => click)));
+    const beater = Math.min(1, 2.5 * mean(hits.filter(({ snare }) => !snare).map(({ click }) => click)));
     const kind = hit.snare ? SNARE_ZOOM : 0.2 + 0.8 * beater;
     return kind * Math.min(1, hit.rise / hardest) ** CONTRAST;
   }

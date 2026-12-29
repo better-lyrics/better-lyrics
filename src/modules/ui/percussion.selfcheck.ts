@@ -10,6 +10,7 @@ const sounds: Record<string, (hz: number, age: number) => number> = {
   kick: (hz: number) => (hz < 130 ? 1 : hz < 4000 ? 0.15 : 0),
   bass: (hz: number) => (hz < 130 ? 1 : 0),
   snare: (hz: number) => (hz < 150 ? 0 : hz < 480 ? 0.3 : 0.12),
+  boomyKick: (hz: number) => (hz < 130 ? 1 : hz < 4000 ? 0.009 : 0),
   hat: (hz: number) => (hz > 6500 ? 0.3 : 0),
   sharpKick: (hz: number, age: number) => (hz < 130 ? (age < 30 ? 0 : 1) : hz < 4000 ? 0.25 : 0),
 };
@@ -48,6 +49,9 @@ assert.deepEqual(
 );
 assert.ok(lowest(play([{ sound: "kick" }], { frameMs: 1000 / 30 })) > 0.5, "kicks count at 30 frames a second");
 assert.ok(lowest(play([{ sound: "kick" }], { frameMs: 1000 / 144 })) > 0.9, "kicks count at 144 frames a second");
+
+const boomy = play([{ sound: "boomyKick" }]);
+assert.ok(lowest(boomy) > 0.75, `regression: a kick with a faint click still zooms: ${boomy}`);
 
 const rapid = play([{ sound: "kick" }], { beatMs: 170, beats: 60, frameMs: 1000 / 30 }).slice(20);
 assert.ok(lowest(rapid) > 0.5, `regression: rapid kicks do not drown each other out: ${rapid}`);
