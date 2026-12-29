@@ -140,7 +140,6 @@ export function createPercussion() {
       hits.push(hit);
     }
     if (hit && now - hit.now <= GROW_MS) {
-      if (kick) hit.snare = false;
       hit.click = Math.max(hit.click, click);
       pulse = Math.max(pulse, strength(hit, amplitudes));
     }
