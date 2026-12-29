@@ -4,11 +4,10 @@ import { createPercussion } from "@modules/ui/percussion";
 // Use a disposable stream. Routing the player through an AudioContext would permanently
 // claim its output, including when the extension reloads or the context is suspended.
 type Player = HTMLVideoElement & { captureStream?: () => MediaStream };
-/** Bass pushes the speed, drum hits the zoom. Each is a pulse from 0 to 1. */
 export type Beat = { speed: number; zoom: number };
 const SILENT: Beat = { speed: 0, zoom: 0 };
 const DEFAULT_THRESHOLD = 0.75;
-/** Chrome gives the sound to the newest capture alone, such as the floating window's, and the others go silent. */
+// Chrome silences every capture of the player but the newest one.
 const LOST_SOUND_MS = 3000;
 const LONGEST_WAIT_MS = 60_000;
 export function backgroundBeat() {
@@ -20,8 +19,7 @@ export function backgroundBeat() {
   let capturedAt = 0;
   let stream: MediaStream | undefined;
   let wait = LOST_SOUND_MS;
-  // Chrome never lets go of a captured stream and gives it new tracks for every song. So there is one per
-  // player, and a stream that was replaced must not collect live tracks.
+  // Chrome never releases a captured stream and keeps adding tracks to it, so keep one per player.
   function capture(player: Player) {
     for (const track of stream?.getTracks() ?? []) track.stop();
     const next = player.captureStream?.();
@@ -43,7 +41,6 @@ export function backgroundBeat() {
     if (!player?.captureStream) return;
     try {
       const live = () => stream?.getAudioTracks().find(track => track.readyState === "live");
-      // A song that is played again after its end gives no new tracks to a stream from before.
       if (captured !== player || (!live() && performance.now() - capturedAt > LOST_SOUND_MS)) capture(player);
       const audio = live();
       if (!audio) {
@@ -69,7 +66,6 @@ export function backgroundBeat() {
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.3;
-      // Smoothing over time would hide how suddenly a drum sets in.
       const sudden = context.createAnalyser();
       sudden.fftSize = 2048;
       sudden.smoothingTimeConstant = 0;
@@ -94,7 +90,6 @@ export function backgroundBeat() {
           wait = LOST_SOUND_MS;
         } else if (heard === Infinity) heard = now;
         else if (now - heard > wait) {
-          // The next sync captures the player again. A song can also be silent, so ask less and less often.
           wait = Math.min(2 * wait, LONGEST_WAIT_MS);
           captured = null;
           connect(null, threshold);

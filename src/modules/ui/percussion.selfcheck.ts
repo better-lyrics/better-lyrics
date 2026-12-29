@@ -6,7 +6,6 @@ const BINS = Math.ceil(8000 / HZ_PER_BIN);
 const FRAME_MS = 1000 / 60;
 const BEAT_MS = 500;
 
-/** Which part of the spectrum an instrument fills, and how fast it dies away. */
 const sounds: Record<string, (hz: number, age: number) => number> = {
   kick: (hz: number) => (hz < 130 ? 1 : hz < 4000 ? 0.15 : 0),
   bass: (hz: number) => (hz < 130 ? 1 : 0),
@@ -16,7 +15,6 @@ const sounds: Record<string, (hz: number, age: number) => number> = {
   sharpKick: (hz: number, age: number) => (hz < 130 ? (age < 30 ? 0 : 1) : hz < 4000 ? 0.25 : 0),
 };
 
-/** Plays one sound on every beat over a held chord. Answers the furthest zoom after each. */
 function play(pattern: { sound: string; level?: number }[], { gain = 1, beats = 24, frameMs = FRAME_MS } = {}) {
   const detect = createPercussion();
   const zooms: number[] = Array(beats).fill(0);
@@ -32,7 +30,6 @@ function play(pattern: { sound: string; level?: number }[], { gain = 1, beats = 
     });
     zooms[beat] = Math.max(zooms[beat], detect(spectrum, HZ_PER_BIN, now));
   }
-  // The first hits teach it how hard the song hits.
   return zooms.slice(8);
 }
 const lowest = (zooms: number[]) => Math.min(...zooms);

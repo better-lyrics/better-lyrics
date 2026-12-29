@@ -99,7 +99,6 @@ function followPlayerSlide(layout: HTMLElement) {
 }
 
 function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
-  // The layer below stays until the canvas has faded in over it.
   const syncOpacity = () =>
     host.toggleAttribute(
       "blyrics-background-opaque",
@@ -124,9 +123,7 @@ function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
   };
 }
 
-/** These change where the canvas goes or what it is made of. Everything else applies to the one there is. */
 const NEEDS_NEW_CANVAS = ["showOnBrowsePages", "videoSampleWidth", "videoSampleHeight"];
-/** An animated cover goes away before the next song's artwork is known. */
 const COVER_GRACE_MS = 1500;
 const preferences = ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled", "backgroundSettings"];
 export function watchPlayerBackground(rendererReady: Promise<void>) {
@@ -218,7 +215,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     if (overrides.videoEnabled === false || document.hidden) return;
     const next = document.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
     if (!next?.hasAttribute("data-ready")) return;
-    // It has no frame for a moment when it loops or makes way for a larger one. Stay with it.
+    // An animated cover has no frame for a moment when it loops.
     if (next.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) cover = next;
     return cover?.isConnected ? cover : undefined;
   }
@@ -269,7 +266,6 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         image = candidate;
       }
     }
-    // Loaded by now for when the cover goes, but not shown for the song that is ending.
     const waiting = overrides.videoEnabled !== false && performance.now() - coverSeen < COVER_GRACE_MS;
     if (animated || (waiting && image === coverImage)) {
       if (animated) coverImage = image;
@@ -388,7 +384,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       drawing = render;
       if (render && host) {
         unmount = mountBackground(host, canvas);
-        // Without a style before its first picture there would be nothing to fade in from.
+        // Forces a style, or the fade in has no start value.
         void getComputedStyle(canvas).opacity;
       }
       updateSource();

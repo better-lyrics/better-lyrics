@@ -24,10 +24,7 @@ export function guardContentScriptGpu(win: Pick<Window, "navigator">): void {
   }
 }
 
-/**
- * Loads an image or video from another origin so that its pixels can be read. Firefox fails every such request
- * that an extension's own world makes, but not when the page's world asks.
- */
+// Firefox fails cross-origin media requests from the extension's world, but not from the page's.
 export function loadReadable(media: HTMLImageElement | HTMLVideoElement, url: string) {
   media.crossOrigin = "anonymous";
   ((media as { wrappedJSObject?: { src: string } }).wrappedJSObject ?? media).src = url;
