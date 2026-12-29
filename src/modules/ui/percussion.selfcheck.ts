@@ -4,7 +4,6 @@ import { createPercussion } from "@modules/ui/percussion";
 const HZ_PER_BIN = 48_000 / 2048;
 const BINS = Math.ceil(8000 / HZ_PER_BIN);
 const FRAME_MS = 1000 / 60;
-const BEAT_MS = 500;
 
 /** Which part of the spectrum an instrument fills, and how fast it dies away. */
 const sounds: Record<string, (hz: number, age: number) => number> = {
@@ -16,13 +15,16 @@ const sounds: Record<string, (hz: number, age: number) => number> = {
 };
 
 /** Plays one sound on every beat over a held chord. Answers the furthest zoom after each. */
-function play(pattern: { sound: string; level?: number }[], { gain = 1, beats = 24, frameMs = FRAME_MS } = {}) {
+function play(
+  pattern: { sound: string; level?: number }[],
+  { gain = 1, beats = 24, frameMs = FRAME_MS, beatMs = 500 } = {}
+) {
   const detect = createPercussion();
   const zooms: number[] = Array(beats).fill(0);
-  for (let now = 0; now < beats * BEAT_MS; now += frameMs) {
-    const beat = Math.floor(now / BEAT_MS);
+  for (let now = 0; now < beats * beatMs; now += frameMs) {
+    const beat = Math.floor(now / beatMs);
     const { sound, level = 1 } = pattern[beat % pattern.length];
-    const age = now - beat * BEAT_MS;
+    const age = now - beat * beatMs;
     const envelope = Math.min(1, (age + frameMs) / 30) * Math.exp(-age / 90);
     const spectrum = Float32Array.from({ length: BINS }, (_, bin) => {
       const hz = bin * HZ_PER_BIN;
@@ -46,6 +48,9 @@ assert.deepEqual(
 );
 assert.ok(lowest(play([{ sound: "kick" }], { frameMs: 1000 / 30 })) > 0.5, "kicks count at 30 frames a second");
 assert.ok(lowest(play([{ sound: "kick" }], { frameMs: 1000 / 144 })) > 0.9, "kicks count at 144 frames a second");
+
+const rapid = play([{ sound: "kick" }], { beatMs: 170, beats: 60, frameMs: 1000 / 30 }).slice(20);
+assert.ok(lowest(rapid) > 0.5, `regression: rapid kicks do not drown each other out: ${rapid}`);
 
 const mixed = play([{ sound: "kick" }, { sound: "kick", level: 0.3 }]);
 const [hard, soft] = [mixed.filter((_, i) => i % 2 === 0), mixed.filter((_, i) => i % 2)];
