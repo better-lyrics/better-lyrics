@@ -12,6 +12,8 @@ const OFFSET_PERSIST_DELAY = 400;
 // Every offset change moves the lyrics in both views, so each one re-renders the side panel and
 // hands the floating window the offsets its own tick reads.
 function renderOffsetChange(): void {
+  // A source change can reset its offset while the replacement is still being injected.
+  if (!AppState.parsedLyrics) return;
   retickMainView();
   publishSecondaryViews();
 }

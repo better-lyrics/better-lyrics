@@ -30,6 +30,7 @@ assert.equal(lyricTime(base, 995), 84, "clock skew does not rewind the lyric");
 assert.equal(lyricTime({ ...base, playbackRate: 1.5 }, 3000), 87);
 assert.equal(lyricTime({ ...base, isPlaying: false }, 3000), 84);
 assert.equal(lyricTime(base, 999000), 222);
+assert.equal(lyricTime({ ...base, currentTimeS: 0 }, 1025, 5000), null, "ignore a playing zero before interpolation");
 
 assert.equal(nextPaintDelay(10, 100, 2, 200, false), 125, "wake at the next half step");
 assert.equal(nextPaintDelay(10.75, 100, 1, 1, false), 250, "elapsed label can change first");

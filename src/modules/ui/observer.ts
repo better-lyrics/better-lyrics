@@ -375,6 +375,8 @@ export function initializeLyrics(): void {
 
     if (currentVideoId !== AppState.lastVideoId || currentVideoDetails !== AppState.lastVideoDetails) {
       AppState.areLyricsTicking = false;
+      // Metadata can lag the actual song change. Stop the old providers immediately.
+      if (currentVideoId !== AppState.lastVideoId) AppState.lyricAbortController?.abort("Player changed songs");
       AppState.lastVideoId = currentVideoId;
       AppState.lastVideoDetails = currentVideoDetails;
       resetThumbnailState();

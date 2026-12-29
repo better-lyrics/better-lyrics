@@ -51,6 +51,8 @@ export interface PictureInPictureLyricsPayload {
    * Null when there are no lyrics to show, which is the loader case.
    */
   readonly lyrics: readonly Lyric[] | null;
+  readonly songKey?: string;
+  readonly revision: number | null;
   readonly noLyrics: boolean;
   readonly language?: string | null;
   readonly songwriters?: readonly string[];

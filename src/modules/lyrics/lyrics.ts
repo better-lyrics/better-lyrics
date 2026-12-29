@@ -114,6 +114,8 @@ export type LyricSourceResultWithMeta = LyricSourceResult & {
   duration: number;
   videoId: string;
   providerKey?: string;
+  playbackVideoId: string;
+  songKey: string;
 };
 
 /**
@@ -263,50 +265,34 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
 
     let matchingSong = await getSongMetadata(videoId, 1, signal);
     let swappedVideoId = false;
-    let isAVSwitch =
-      (matchingSong &&
-        matchingSong.counterpartVideoId &&
-        matchingSong.counterpartVideoId === AppState.lastLoadedVideoId) ||
-      AppState.lastLoadedVideoId === videoId;
-
+    if (signal.aborted) return;
     let segmentMap = matchingSong?.segmentMap || null;
-
-    const isSoftReload = AppState.lastLoadedVideoId === videoId && AppState.lyricData != null;
-
-    // On a switch to the song's other version, the lines on screen are swapped for the refetched ones
-    // rather than torn down first. Clearing them collapses the panel, and the browser clamps its scroll
-    // to the top until the next tick brings it back. Only then, though: a same-song reload counts as an
-    // A/V switch above too, and one that turned translations or romanization off has to rebuild, as a
-    // swap keeps the lines that still carry them.
+    const current = AppState.lyricData;
+    const isSoftReload = current?.videoId === videoId;
     const isCounterpartSwitch =
-      !!matchingSong?.counterpartVideoId && matchingSong.counterpartVideoId === AppState.lastLoadedVideoId;
-    let keepsLinesOnScreen = false;
-    if (isAVSwitch && segmentMap) {
-      keepsLinesOnScreen = isCounterpartSwitch;
-      applySegmentMapToLyrics(AppState.lyricData, mainView.lines, segmentMap);
-      AppState.suppressZeroTime = Date.now() + 5000;
-      AppState.areLyricsTicking = true; // Keep lyrics ticking while new lyrics are fetched.
-      // The window keeps showing these lines through the refetch, so it needs the same deadline.
-      publishSecondaryViews();
-      logCore("Switching between audio/video: Skipping Loader", segmentMap);
-    } else if (isSoftReload) {
-      // Same-song reload (provider switch or translation/romanization toggle): keep the
-      // current lyrics on screen and swap them in once the new ones are ready, no loader.
+      !!current && !isSoftReload && matchingSong?.counterpartVideoId === current.videoId && !!segmentMap;
+
+    if (isSoftReload || isCounterpartSwitch) {
+      if (isCounterpartSwitch && segmentMap) {
+        applySegmentMapToLyrics(current, mainView.lines, segmentMap);
+        // Another switch can arrive before the refetch finishes. Track the timing now on screen.
+        current.videoId = videoId;
+      }
       AppState.suppressZeroTime = Date.now() + 5000;
       AppState.areLyricsTicking = true;
       publishSecondaryViews();
-      logCore("Soft reload: keeping current lyrics, skipping loader");
+      logCore("Keeping current lyrics while fetching a replacement");
     } else {
-      logCore("Not Switching between audio/video", isAVSwitch, segmentMap);
       renderLoader();
       shouldCleanupLoader = true;
       clearTranslationCache();
-      matchingSong = await getSongMetadata(videoId, 250, signal);
-      segmentMap = matchingSong?.segmentMap || null;
       AppState.areLyricsLoaded = false;
       AppState.areLyricsTicking = false;
       AppState.suppressZeroTime = 0;
       resetPlaybackClock();
+      matchingSong = await getSongMetadata(videoId, 250, signal);
+      if (signal.aborted) return;
+      segmentMap = matchingSong?.segmentMap || null;
     }
 
     if (matchingSong) {
@@ -362,6 +348,9 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       alwaysFetchMetadata: swappedVideoId,
       signal,
     };
+    // The player can switch between a video and its audio counterpart. Both keep the
+    // original renderer key, even if a later metadata lookup picks a different provider ID.
+    const songKey = current && (isSoftReload || isCounterpartSwitch) ? current.songKey : videoId;
     let ytLyricsEarlyInjectAbortController = new AbortController();
 
     let ytLyricsPromise = getLyrics(providerParameters, "yt-lyrics")
@@ -375,6 +364,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
               artist: providerParameters.artist,
               duration: providerParameters.duration,
               videoId: providerParameters.videoId,
+              playbackVideoId: detail.videoId,
+              songKey,
               album: providerParameters.album || "",
             };
 
@@ -395,11 +386,14 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     const orderedProviders = orderByPin(providerPriority, pinnedProvider);
     if (signal.aborted) return;
 
-    const show = (provider: LyricSourceKey | undefined, sourceLyrics: LyricSourceResult, replacing: boolean) => {
+    const show = (provider: LyricSourceKey | undefined, sourceLyrics: LyricSourceResult) => {
       if (signal.aborted || !sourceLyrics.lyrics) return;
       // The timing already matches this view, so no segment map is needed.
       const songSegmentMap = isMusicVideo === (sourceLyrics.musicVideoSynced === true) ? null : segmentMap;
-      logCore((replacing ? "Upgrading to lyrics from " : "Got Lyrics from ") + sourceLyrics.source);
+      logCore(
+        (AppState.lyricData?.songKey === songKey ? "Upgrading to lyrics from " : "Got Lyrics from ") +
+          sourceLyrics.source
+      );
 
       // Preserve song and artist information in the lyrics data for the "Add Lyrics" button
       const lyricsWithMeta: LyricSourceResultWithMeta = {
@@ -410,6 +404,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         videoId: providerParameters.videoId,
         providerKey: provider,
         ...sourceLyrics,
+        playbackVideoId: detail.videoId,
+        songKey,
       };
 
       // Re-timed here, before anything is built, so the silences the other version opens can be
@@ -423,29 +419,25 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
 
       recordAvailableProviders(sourceMap);
       AppState.lastLoadedVideoId = detail.videoId;
-      processLyrics(document, lyricsWithMeta, false, signal, replacing);
+      processLyrics(document, lyricsWithMeta, false, signal);
       retainParsedLyrics(lyricsWithMeta);
       shouldCleanupLoader = false;
     };
 
     const showNotFound = () =>
-      show(
-        undefined,
-        {
-          lyrics: [
-            {
-              startTimeMs: 0,
-              words: t("lyrics_notFound"),
-              durationMs: 0,
-            },
-          ],
-          source: "Unknown",
-          sourceHref: "",
-          musicVideoSynced: false,
-          cacheAllowed: false,
-        },
-        false
-      );
+      show(undefined, {
+        lyrics: [
+          {
+            startTimeMs: 0,
+            words: t("lyrics_notFound"),
+            durationMs: 0,
+          },
+        ],
+        source: "Unknown",
+        sourceHref: "",
+        musicVideoSynced: false,
+        cacheAllowed: false,
+      });
 
     // A source the listener picked by hand is shown whatever the checks say; they only withhold the rest.
     let savedOverridingPick = false;
@@ -480,7 +472,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       },
       display: (provider, sourceLyrics) => {
         ytLyricsEarlyInjectAbortController.abort("Lyrics are ready");
-        show(provider, sourceLyrics, hasShownLyrics || keepsLinesOnScreen);
+        show(provider, sourceLyrics);
         hasShownLyrics = true;
       },
       displayNone: showNotFound,
@@ -592,7 +584,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     }
     void completeSourceProbe(providerParameters, signal);
   } finally {
-    if (shouldCleanupLoader) {
+    if (shouldCleanupLoader && !signal.aborted) {
       flushLoader();
     }
   }

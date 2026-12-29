@@ -2,7 +2,6 @@ import { FOOTER_CLASS, LYRICS_HOST_RECHECK_MS, PLAYBACK_WAKE_LEAD_MS, PLAYER_TIM
 import { translateContributorCreditLabels } from "@modules/lyrics/contributorCredit";
 import type { PlayerDetails } from "@core/appState";
 import { applyLyricDecorations } from "@modules/lyrics/lyricDecorations";
-import type { Lyric } from "@braccato/core";
 import { createLyricsView } from "@modules/ui/lyricsRenderer";
 import { VIDEO_QUALITY_BOOST_EVENT } from "@modules/settings/videoQuality";
 import { shouldShowWindowStage } from "@modules/karaoke/gate";
@@ -52,27 +51,12 @@ const ANIMATABLE_PROPERTIES: readonly PropertyDefinition[] = [
   { name: "--lyric-transition-amount-end", syntax: "<number>", inherits: true, initialValue: "-0.1" },
 ];
 
-// Lines cross the bridge as JSON, so the array is new every time and only its contents can say
-// whether the song changed. Start time and text are enough: nothing else about a line moves without
-// one of them moving too.
-function hasSameLines(left: readonly Lyric[] | null, right: readonly Lyric[] | null): boolean {
-  if (left === right) return true;
-  if (!left || !right || left.length !== right.length) return false;
-  return left.every(
-    (line, index) => line.startTimeMs === right[index].startTimeMs && line.words === right[index].words
-  );
-}
-
 function hasTimedLyrics(payload: PictureInPictureLyricsPayload | null): boolean {
   return payload !== null && !payload.noLyrics && payload.syncType !== "none" && (payload.lyrics?.length ?? 0) > 0;
 }
 
 function suitsStage(payload: PictureInPictureLyricsPayload | null): boolean {
   return hasTimedLyrics(payload) || payload?.noLyrics === true;
-}
-
-function hasSameNames(left: readonly string[] = [], right: readonly string[] = []): boolean {
-  return left.length === right.length && left.every((name, index) => name === right[index]);
 }
 
 const stylesheetSettlements = new WeakMap<HTMLLinkElement, Promise<void>>();
@@ -144,8 +128,7 @@ export function createPictureInPictureHost(
   let activeMirror: VideoMirror | null = null;
   let activeWindow: Window | null = null;
   let lyricsPayload: PictureInPictureLyricsPayload | null = null;
-  let builtLines: readonly Lyric[] | null = null;
-  let builtSongwriters: readonly string[] | undefined;
+  let builtRevision: number | null = null;
   let clonedFooterSource: Element | null = null;
   let buildCount = 0;
   let syncFrame: number | null = null;
@@ -298,8 +281,7 @@ export function createPictureInPictureHost(
     if (!view || !renderer) return;
 
     const lines = lyricsPayload?.lyrics ?? null;
-    builtLines = lines;
-    builtSongwriters = lyricsPayload?.songwriters;
+    builtRevision = lyricsPayload?.revision ?? null;
     const build = ++buildCount;
 
     const showLoader = (transition = false): void => {
@@ -319,15 +301,15 @@ export function createPictureInPictureHost(
     const mountLyrics = (): void => {
       if (build !== buildCount || activeView !== view) return;
       if (videoId !== null && view.videoId !== videoId) {
-        builtLines = null;
+        builtRevision = null;
         showLoader();
         return;
       }
-      // The container the copy hung off is about to go, so the next sync makes a fresh one.
       const payload = lyricsPayload;
-      clonedFooterSource = null;
+      if (animate) clonedFooterSource = null;
       renderer.setLyrics([...lines], {
         mount,
+        songKey: payload?.songKey,
         loaderVisible: false,
         noLyrics: payload?.noLyrics === true,
         language: payload?.language,
@@ -369,6 +351,7 @@ export function createPictureInPictureHost(
     pendingStage = null;
     stage.build({
       lyrics: [...payload.lyrics],
+      songKey: payload.songKey,
       language: payload.language,
       songwriters: payload.songwriters,
       contributors: payload.contributors,
@@ -459,10 +442,10 @@ export function createPictureInPictureHost(
     if (!payload?.lyrics || !snapshot) return countdownDelay;
 
     const wallTime = Date.now();
-    const currentTime = lyricTime(snapshot, wallTime);
+    const currentTime = lyricTime(snapshot, wallTime, payload.suppressZeroTimeUntil);
     // A reload reports zero before it reports the real time, and taking that at face value throws
     // the window to the first line and back. The side panel's driver drops the same frames.
-    if (currentTime === 0 && wallTime < payload.suppressZeroTimeUntil) return countdownDelay;
+    if (currentTime === null) return countdownDelay;
 
     const tickOptions = {
       eventCreationTime: wallTime,
@@ -517,14 +500,12 @@ export function createPictureInPictureHost(
   document.addEventListener(PLAYER_TIME_EVENT, trackPlayerVideo);
 
   const unsubscribeLyrics = onLyrics(payload => {
+    const replacing = !!payload.songKey && payload.songKey === lyricsPayload?.songKey;
     lyricsPayload = payload;
     requestSync();
-    if (
-      syncTheme() ||
-      !hasSameLines(builtLines, payload.lyrics) ||
-      !hasSameNames(builtSongwriters, payload.songwriters)
-    ) {
-      buildLyrics(activeView?.isSwitchingMode !== true);
+    // Timing and decorations can change even when every line still has the same words.
+    if (syncTheme() || builtRevision !== payload.revision) {
+      buildLyrics(!replacing && activeView?.isSwitchingMode !== true);
       return;
     }
     activeRenderer?.setLanguage(payload.language);
@@ -632,8 +613,7 @@ export function createPictureInPictureHost(
     activeRenderer = null;
     activeView = null;
     lyricsPayload = null;
-    builtLines = null;
-    builtSongwriters = undefined;
+    builtRevision = null;
     clonedFooterSource = null;
     activeWindow = null;
   }

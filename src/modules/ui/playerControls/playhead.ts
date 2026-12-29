@@ -34,7 +34,9 @@ export function interpolate(snapshot: PlaybackSnapshot | null, nowWall: number):
   return Math.min(snapshot.durationS, Math.max(0, value));
 }
 
-export function lyricTime(snapshot: PlaybackSnapshot, nowWall: number): number {
+export function lyricTime(snapshot: PlaybackSnapshot, nowWall: number, suppressZeroUntil = 0): number | null {
+  // Interpolation would turn a transient zero from a playing source into a small positive seek.
+  if (snapshot.currentTimeS === 0 && nowWall < suppressZeroUntil) return null;
   const elapsedS = snapshot.isPlaying ? (Math.max(0, nowWall - snapshot.wallTime) * snapshot.playbackRate) / 1000 : 0;
   return Math.min(snapshot.currentTimeS + elapsedS, snapshot.durationS || Infinity);
 }

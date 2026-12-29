@@ -58,8 +58,8 @@ export function currentTickOptions(eventCreationTime: number, isPlaying: boolean
 export function currentPlayback(wallTime = Date.now()) {
   const snapshot = AppState.playbackSnapshot;
   if (!snapshot) return null;
-  const timeS = lyricTime(snapshot, wallTime);
-  if (timeS === 0 && AppState.suppressZeroTime >= wallTime) return null;
+  const timeS = lyricTime(snapshot, wallTime, AppState.suppressZeroTime);
+  if (timeS === null) return null;
   return { timeS, options: currentTickOptions(wallTime, snapshot.isPlaying) };
 }
 
