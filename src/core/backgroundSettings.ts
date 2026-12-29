@@ -54,7 +54,7 @@ export const backgroundGroups: Record<string, Record<string, SliderControl | boo
     kawarpAudioScaleBoost: slider(2.5, 0, 10, 0.1, " %"),
     videoAudioResponsive: true,
     videoBeatSpeedMultiplier: slider(4, 1, 8, 0.1, "×"),
-    videoBeatZoom: slider(2.5, 0, 10, 0.1, " %"),
+    videoBeatZoom: slider(4, 0, 10, 0.1, " %"),
     videoZoomAttack: slider(0.5, 0.01, 1, 0.01),
     videoZoomRelease: slider(0.12, 0.01, 1, 0.01),
   },
