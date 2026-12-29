@@ -313,7 +313,10 @@ export function cancelPrefetch(unlessPlaying?: string): void {
   queued = null;
 }
 
-export function prefetchLyrics(next: VideoMetadata, nearEnd: boolean): void {
+const WARM_FONTS_SECONDS = 5;
+const PREPARE_VIEW_SECONDS = 2;
+
+export function prefetchLyrics(next: VideoMetadata, remaining: number): void {
   if (queued && (queued.id !== next.id || queued.priority !== providerPriority)) cancelPrefetch();
   if (!queued) {
     if (!next.title.trim() || !next.artist.trim()) return;
@@ -325,7 +328,7 @@ export function prefetchLyrics(next: VideoMetadata, nearEnd: boolean): void {
       logError(error);
     });
   }
-  if (nearEnd) queued.prepareNext();
+  queued.prepareNext(remaining);
 }
 
 // One request owns the providers, selection and any pending upgrades. Only playback
@@ -355,23 +358,39 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
   let hasShownLyrics = false;
   let songKey = song.id;
   let handoff = false;
-  let preparing = false;
+  let remaining = Infinity;
+  let cancelPreparation: (() => void) | undefined;
   let prepared: ReturnType<typeof prepare> | undefined;
   signal.addEventListener(
     "abort",
     () => {
+      cancelPreparation?.();
       session?.selection.dispose();
       activate();
     },
     { once: true }
   );
 
-  function prepareNext() {
-    preparing = true;
+  function prepareNext(seconds = remaining) {
+    if (signal.aborted || live) return;
+    remaining = seconds;
+    if (remaining > PREPARE_VIEW_SECONDS) {
+      cancelPreparation?.();
+      cancelPreparation = undefined;
+    }
+    if (!(remaining <= WARM_FONTS_SECONDS)) return;
     const result = session ? session.selection.best()?.result : sourceMap["yt-lyrics"].lyricSourceResult;
-    if (signal.aborted || live || !result?.lyrics?.length || result === prepared?.result) return;
-    prepared = prepare(song, result);
-    void warmLyricFonts(prepared.timed.lyrics, result.language, signal).catch(logCore);
+    if (result !== prepared?.result) {
+      cancelPreparation?.();
+      cancelPreparation = undefined;
+      prepared = undefined;
+      if (!result?.lyrics?.length) return;
+      prepared = prepare(song, result);
+      void warmLyricFonts(prepared.timed.lyrics, result.language, signal).catch(logCore);
+    }
+    if (prepared && remaining <= PREPARE_VIEW_SECONDS) {
+      cancelPreparation ??= mainView.prepareLyrics(prepared.timed.lyrics, prepared.result.language);
+    }
   }
 
   function show(provider: LyricSourceKey | undefined, result: LyricSourceResult, provisional = false) {
@@ -418,7 +437,7 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
       .then(lyrics => {
         if (live && !signal.aborted && !hasShownLyrics && !AppState.areLyricsLoaded && lyrics) {
           show(undefined, lyrics, true);
-        } else if (!session && preparing) prepareNext();
+        } else if (!session) prepareNext();
         return lyrics;
       })
       .catch(error => {
@@ -464,7 +483,7 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
       },
       display: (provider, sourceLyrics) => {
         if (live) show(provider, sourceLyrics);
-        else if (preparing) prepareNext();
+        else prepareNext();
       },
       displayNone: showNotFound,
     });
@@ -623,6 +642,8 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
         if (early && !AppState.areLyricsLoaded) show(undefined, early, true);
       }
       handoff = false;
+      cancelPreparation?.();
+      cancelPreparation = undefined;
     },
   };
 }
@@ -660,8 +681,8 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       AppState.areLyricsLoaded = false;
       AppState.areLyricsTicking = false;
       AppState.suppressZeroTime = 0;
-      resetPlaybackClock();
       if (!matchingSong) {
+        resetPlaybackClock();
         renderLoader();
         shouldCleanupLoader = true;
         matchingSong = await getSongMetadata(videoId, 250, signal);
@@ -711,6 +732,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     if (newSong && !shouldCleanupLoader) {
       if (AppState.areLyricsLoaded) hideLoader();
       else {
+        resetPlaybackClock();
         renderLoader();
         shouldCleanupLoader = true;
       }

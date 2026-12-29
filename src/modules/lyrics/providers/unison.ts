@@ -379,14 +379,15 @@ function rememberServed(videoId: string, entry: ServedUnison): void {
   }
 }
 
-function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): void {
+async function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): Promise<void> {
   const { sourceMap } = providerParameters;
+  const responseData = lookup.found ? lookup.data : null;
+  const parsingTtml = responseData?.format === "ttml" && responseData.lyrics;
   for (const key of UNISON_KEYS) {
-    sourceMap[key].filled = true;
+    sourceMap[key].filled = !parsingTtml || (key !== "unison-richsynced" && key !== "unison-synced");
     sourceMap[key].lyricSourceResult = null;
   }
 
-  const responseData = lookup.found ? lookup.data : null;
   if (!responseData?.format || !responseData.lyrics) {
     rememberServed(providerParameters.videoId, { lookup, unisonData: null });
     return;
@@ -404,7 +405,7 @@ function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): voi
 
   switch (responseData.format) {
     case "ttml":
-      fillTtml(responseData.lyrics, providerParameters, {
+      await fillTtml(responseData.lyrics, providerParameters, {
         richsyncKey: "unison-richsynced",
         syncedKey: "unison-synced",
         ...result,
@@ -463,8 +464,8 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
   }
 
   if (cached) {
-    fill(providerParameters, cached.lookup);
-    if (!streams.has(videoId) && !recentlyValidated(cached)) void revalidate(videoId);
+    await fill(providerParameters, cached.lookup);
+    if (!signal.aborted && !streams.has(videoId) && !recentlyValidated(cached)) void revalidate(videoId);
     return;
   }
 
@@ -474,5 +475,5 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
   });
   if (signal.aborted) return;
   if (lookup) await writeCached(videoId, lookup, true);
-  if (!signal.aborted) fill(providerParameters, lookup ?? { found: false });
+  if (!signal.aborted) await fill(providerParameters, lookup ?? { found: false });
 }

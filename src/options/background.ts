@@ -4,6 +4,7 @@ import { buildStoreThemeContent, saveCustomCss } from "@core/customCss";
 import { getAppliedStoreThemeId, getLocalStorage, getSyncStorage, purgeExpiredKeys } from "@core/storage";
 import { isThemeCompatible } from "@/options/store/themeBuildResolver";
 import { defaultTheme, getCustomThemes } from "@/options/themes";
+import { parseProviderTtml } from "@modules/lyrics/providers/ttmlSource";
 import { initBackgroundAuth } from "@modules/auth/backgroundAuth";
 import {
   getInstalledStoreThemes,
@@ -15,6 +16,11 @@ import {
 import { initIdentityBackupWatcher, initIdentityFileDownloads } from "@/options/identityBackup";
 import { fetchAllStoreThemes } from "@/options/store/themeStoreService";
 import { logBackground, warnBackground } from "@core/logger";
+
+chrome.runtime.onMessage.addListener((message, _sender, respond) => {
+  if (message?.action !== "parseTtml" || typeof message.xml !== "string") return;
+  respond(parseProviderTtml(message.xml, message.songDurationMs));
+});
 
 const THEME_UPDATE_ALARM = "theme-update-check";
 const UPDATE_INTERVAL_MINUTES = 360; // 6 hours

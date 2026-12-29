@@ -168,3 +168,20 @@ await awaitUnifiedStream(slow.videoId);
 release.resolve();
 assert.equal((await reading)?.source, "cached");
 assert.equal(local[key], hit);
+
+// A song refresh can reset a stream while its TTML reply is in the background worker.
+const parsing = make("ttmlpending");
+const worker = Promise.withResolvers<unknown>();
+const xml = '<tt><body><div><p begin="1s" end="3s">Example</p></div></body></tt>';
+Object.assign(chrome.runtime, { sendMessage: () => worker.promise });
+const pendingTtml = getLyrics(parsing, "bLyrics-synced");
+await setImmediate();
+const parsingDone = awaitUnifiedStream(parsing.videoId);
+send(6, "provider", { provider: "golyrics", results: { lyrics: xml } });
+requests[6].close();
+await setImmediate();
+resetUnifiedStream(parsing.videoId);
+worker.resolve(undefined);
+await parsingDone;
+assert.equal(await pendingTtml, null);
+assert.equal(parsing.sourceMap["bLyrics-synced"].filled, false);

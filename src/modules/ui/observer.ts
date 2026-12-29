@@ -308,7 +308,6 @@ export function lyricReloader(): void {
 }
 
 // The player bridge refreshes the queue as it enters this window.
-const PREPARE_LYRICS_SECONDS = 5;
 
 let prefetch: {
   videoId: string;
@@ -341,7 +340,7 @@ function updatePrefetch(detail: PlayerDetails): void {
     preloadHighResThumbnail(next.smallThumbnail);
     prefetch.thumbnailWarmed = true;
   }
-  prefetchLyrics(next, Number(detail.duration) - detail.currentTime <= PREPARE_LYRICS_SECONDS);
+  prefetchLyrics(next, Number(detail.duration) - detail.currentTime);
 }
 
 /**
