@@ -25,6 +25,7 @@ import {
   cleanup,
   createLyricsWrapper,
   flushLoader,
+  isAdPlaying,
   renderLoader,
   setFullscreenNoLyricsState,
 } from "@modules/ui/dom";
@@ -32,7 +33,7 @@ import { mainView, tickMainView } from "@modules/ui/mainLyricsView";
 import { disableNativeLyricsFocus } from "@modules/ui/nativeLyricsFocus";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import type { LineData } from "@braccato/core";
-import { captureSongSlide } from "@modules/ui/songSlide";
+import { ytmHost } from "@modules/ui/lyricsHost";
 import { injectRomanization, injectTranslation, resetPlaybackClock } from "@modules/ui/lyricsRenderer";
 import { findBestLanguageMatch, langCodesMatch, languageMatchesAny } from "@utils";
 import { logCore } from "@core/logger";
@@ -159,7 +160,6 @@ function injectLyrics(
   const lyrics = data.lyrics!;
   const { scripts, allZero, hasNonLatin } = prepared;
   const switching = options.handoff && AppState.lyricData?.songKey !== data.songKey;
-  const slide = switching && replacing ? captureSongSlide() : undefined;
   if (switching) resetPlaybackClock();
   cleanup(replacing);
   disableNativeLyricsFocus();
@@ -188,6 +188,7 @@ function injectLyrics(
     songwriters: data.songwriters,
     // Lyrics for the song on screen swap into its view, so an upgrade keeps the lines that match.
     songKey: data.songKey,
+    slide: switching && replacing && !document.hidden && !isAdPlaying() && ytmHost.isViewVisible(),
   });
 
   const syncType: SyncType = mainView.syncType;
@@ -253,7 +254,6 @@ function injectLyrics(
   AppState.areLyricsTicking = true;
   mainView.relayout();
   tickMainView();
-  slide?.(signal);
   if (!keepLoaderVisible) {
     requestAnimationFrame(() => {
       if (!isStale()) flushLoader(allZero && !noLyrics);

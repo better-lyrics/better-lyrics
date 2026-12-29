@@ -307,8 +307,6 @@ export function lyricReloader(): void {
   }
 }
 
-// The player bridge refreshes the queue as it enters this window.
-
 let prefetch: {
   videoId: string;
   firstSeen: number;
