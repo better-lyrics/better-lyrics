@@ -1,5 +1,5 @@
 import { isThemeFont, readLyricFont, themeFonts } from "@modules/ui/lyricFont";
-import { load } from "@braccato/core";
+import { load, type Lyric } from "@braccato/core";
 import { RENDERER_WASM_LOAD_FAILED_LOG } from "@constants";
 import { logCore } from "@core/logger";
 
@@ -93,12 +93,38 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
   };
 }
 
+let mainFonts: ReturnType<typeof rendererFonts> | undefined;
+let warmedFonts = new Map<string, ReturnType<typeof readLyricFont>>();
+
+function readSubset(id: string) {
+  const warmed = warmedFonts.get(id);
+  warmedFonts.delete(id);
+  return warmed ?? readLyricFont(id);
+}
+
+export async function warmLyricFonts(lyrics: Lyric[], language: string | null | undefined, signal: AbortSignal) {
+  if (!mainFonts) return;
+  const previous = warmedFonts;
+  const fonts = new Map<string, ReturnType<typeof readLyricFont>>();
+  warmedFonts = fonts;
+  const text = lyrics.map(line => line.words).join(" ");
+  const ids = await mainFonts.subsets(text, language ?? undefined);
+  if (signal.aborted || warmedFonts !== fonts) return;
+  signal.addEventListener("abort", () => fonts.clear(), { once: true });
+  for (const id of ids.slice(0, 256)) {
+    const pending = previous.get(id) ?? readLyricFont(id);
+    fonts.set(id, pending);
+    void pending.catch(() => fonts.delete(id));
+  }
+}
+
 export async function loadLyricsRenderer(): Promise<void> {
   try {
     // Gecko shares the fetched bytes with the page-world Picture-in-Picture host.
     // Elsewhere wasm-bindgen can compile the response as it arrives.
     const source = "wrappedJSObject" in window ? await rendererBytes() : chrome.runtime.getURL("wasm/renderer.wasm");
-    await load(source, rendererFonts(), chrome.runtime.getURL("wasm/braccato_gl.js"));
+    mainFonts ??= rendererFonts(undefined, readSubset);
+    await load(source, mainFonts, chrome.runtime.getURL("wasm/braccato_gl.js"));
   } catch (error) {
     logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
   }

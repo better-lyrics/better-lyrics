@@ -16,7 +16,7 @@ import { isKaraokeActive } from "@modules/karaoke/state";
 import { refreshThemeFullscreen } from "@modules/ui/lyricsRenderer";
 import { setArtworkTrack } from "@modules/ui/animatedArtwork";
 import { setThemeArtwork } from "@modules/ui/mediaColors";
-import { preFetchLyrics, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
+import { cancelPrefetch, prefetchLyrics, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import {
   getArtworkMetadata,
   getPrefetchSong,
@@ -42,10 +42,8 @@ import { isLyricsWantedOffTab } from "@modules/ui/secondaryViews";
 import { logCore, logError } from "@core/logger";
 import {
   addThumbnail,
-  cleanup,
   injectSongAttributes,
   preloadHighResThumbnail,
-  renderLoader,
   resetThumbnailState,
   showYtThumbnail,
   updateFullscreenControlsSnapshot,
@@ -298,9 +296,8 @@ export function lyricReloader(): void {
     onReaderClick(tab2, () => {
       if (!AppState.areLyricsLoaded) {
         logCore(LYRICS_TAB_CLICKED_LOG);
-        cleanup();
-        renderLoader();
         reloadLyrics();
+        setTimeout(() => document.dispatchEvent(new Event("blyrics-request-player-time")), 0);
       }
     });
 
@@ -310,25 +307,26 @@ export function lyricReloader(): void {
   }
 }
 
+// The player bridge refreshes the queue as it enters this window.
+const PREPARE_LYRICS_SECONDS = 5;
+
 let prefetch: {
   videoId: string;
   firstSeen: number;
-  controller?: AbortController;
+  thumbnailWarmed?: boolean;
   artworkWarmed?: boolean;
 } | null = null;
 
 function updatePrefetch(detail: PlayerDetails): void {
+  if (AppState.lastLoadedVideoId !== detail.videoId) return;
   const nextId = getQueueVideoId(detail.nextQueueItem);
   if (prefetch && prefetch.videoId !== nextId) {
-    prefetch.controller?.abort();
+    cancelPrefetch();
     prefetch = null;
   }
   if (!nextId || nextId === detail.videoId || !AppState.areLyricsLoaded) return;
 
-  if (!AppState.areLyricsTicking && !isLyricsWantedOffTab() && AppState.lastLoadedVideoId !== detail.videoId) return;
   prefetch ??= { videoId: nextId, firstSeen: performance.now() };
-
-  if (prefetch.controller && (!AppState.isPictureInPictureOpen || prefetch.artworkWarmed)) return;
 
   const fallback =
     performance.now() - prefetch.firstSeen >= PREFETCH_METADATA_WAIT_MS ? detail.nextQueueItem : undefined;
@@ -339,10 +337,11 @@ function updatePrefetch(detail: PlayerDetails): void {
     preloadArtwork(next.thumbnail.url);
     prefetch.artworkWarmed = true;
   }
-  if (prefetch.controller) return;
-  prefetch.controller = new AbortController();
-  preloadHighResThumbnail(next.smallThumbnail);
-  void preFetchLyrics(next, prefetch.controller.signal).catch(logError);
+  if (!prefetch.thumbnailWarmed) {
+    preloadHighResThumbnail(next.smallThumbnail);
+    prefetch.thumbnailWarmed = true;
+  }
+  prefetchLyrics(next, Number(detail.duration) - detail.currentTime <= PREPARE_LYRICS_SECONDS);
 }
 
 /**
@@ -390,7 +389,7 @@ export function initializeLyrics(): void {
 
       AppState.queueLyricInjection = true;
       AppState.queueSongDetailsInjection = true;
-      prefetch?.controller?.abort();
+      cancelPrefetch(currentVideoId);
       prefetch = null;
 
       const abortController = new AbortController();

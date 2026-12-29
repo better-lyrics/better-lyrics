@@ -11,7 +11,7 @@ import {
 import { AppState } from "@core/appState";
 import { t } from "@core/i18n";
 import type { LyricSourceResultWithMeta } from "@modules/lyrics/lyrics";
-import type { LyricContributor, LyricPart } from "@modules/lyrics/providers/shared";
+import type { Lyric, LyricContributor, LyricPart } from "@modules/lyrics/providers/shared";
 import { createScriptClassifier, type ScriptClassifier } from "@modules/lyrics/nonLatinScript";
 import {
   getRomanizationFromCache,
@@ -74,6 +74,15 @@ function isTranslationDisabledForLang(lang: string): boolean {
   return languageMatchesAny(lang, AppState.translationDisabledLanguages);
 }
 
+export function prepareLyrics(lyrics: readonly Lyric[]) {
+  const scripts = createScriptClassifier(lyrics.map(item => item.words));
+  return {
+    scripts,
+    hasNonLatin: lyrics.some(item => !!item.words && scripts.hasNonLatinScript(item.words)),
+    allZero: lyrics.every(item => item.startTimeMs === 0),
+  };
+}
+
 export type SyncType = "richsync" | "synced" | "none";
 
 /**
@@ -98,23 +107,14 @@ export interface LyricsData {
   isProvisional: boolean;
 }
 
-/**
- * Processes lyrics data and prepares it for rendering.
- * Sets language settings, validates data, and initiates DOM injection.
- *
- * @param doc - Document the translation and romanization nodes are created in
- * @param data - Processed lyrics data
- * @param keepLoaderVisible
- * @param signal - AbortSignal to cancel async operations
- * @param data.language - Language code for the lyrics
- * @param data.lyrics - Array of lyric lines
- */
-export function processLyrics(
-  doc: Document,
-  data: LyricSourceResultWithMeta,
-  keepLoaderVisible = false,
-  signal?: AbortSignal
-): void {
+interface InjectionOptions {
+  keepLoaderVisible: boolean;
+  signal: AbortSignal;
+  handoff: boolean;
+  prepared: ReturnType<typeof prepareLyrics>;
+}
+
+export function processLyrics(doc: Document, data: LyricSourceResultWithMeta, options: InjectionOptions): void {
   const lyrics = data.lyrics;
   if (!lyrics || lyrics.length === 0) {
     throw new Error(NO_LYRICS_FOUND_LOG);
@@ -127,25 +127,14 @@ export function processLyrics(
     ytMusicLyrics.classList.add("blyrics-hidden");
   }
 
-  const replacing = AppState.lyricData?.songKey === data.songKey && !!mainView.container?.isConnected;
+  const replacing =
+    !!mainView.container?.isConnected && (options.handoff || AppState.lyricData?.songKey === data.songKey);
   if (!replacing && !mainView.clearOnScreenLyrics()) {
     logCore(LYRICS_TAB_NOT_DISABLED_LOG);
   }
-  injectLyrics(doc, data, keepLoaderVisible, signal, replacing);
+  injectLyrics(doc, data, options, replacing);
 }
 
-/**
- * Injects lyrics into the DOM with timing, click handlers, and animations.
- * Creates the complete lyrics interface including synchronization support.
- *
- * @param doc - Document the translation and romanization nodes are created in
- * @param data - Complete lyrics data object
- * @param keepLoaderVisible
- * @param signal - AbortSignal to cancel async operations
- * @param data.lyrics - Array of lyric lines with timing
- * @param [data.source] - Source attribution for lyrics
- * @param [data.sourceHref] - URL for source link
- */
 /** Names the lyrics on screen in the logs, so a later swap can say what it replaced. */
 let shownLyricsLabel: string | null = null;
 let nextRevision = 0;
@@ -157,16 +146,16 @@ function lyricsLabel(data: LyricSourceResultWithMeta): string {
 function injectLyrics(
   doc: Document,
   data: LyricSourceResultWithMeta,
-  keepLoaderVisible = false,
-  signal?: AbortSignal,
-  replacing = false
+  options: InjectionOptions,
+  replacing: boolean
 ): void {
+  const { keepLoaderVisible, signal, prepared } = options;
   // Provisional and upgraded lyrics can share one request and reuse the same line elements.
   const revision = ++nextRevision;
-  const isStale = () => signal?.aborted || AppState.lyricData?.revision !== revision;
+  const isStale = () => signal.aborted || AppState.lyricData?.revision !== revision;
 
   const lyrics = data.lyrics!;
-  const scripts = createScriptClassifier(lyrics.map(item => item.words));
+  const { scripts, allZero, hasNonLatin } = prepared;
   cleanup(replacing);
   disableNativeLyricsFocus();
 
@@ -177,7 +166,6 @@ function injectLyrics(
     logCore(TRANSLATION_ENABLED_LOG, AppState.translationLanguage);
   }
 
-  const allZero = lyrics.every(item => item.startTimeMs === 0);
   const noLyrics = lyrics[0].words === t("lyrics_notFound");
   setFullscreenNoLyricsState(noLyrics);
 
@@ -225,7 +213,7 @@ function injectLyrics(
     language: data.language,
     isMusicVideoSynced: data.musicVideoSynced === true,
     tabSelector,
-    hasNonLatin: lyrics.some(item => !!item.words && scripts.hasNonLatinScript(item.words)),
+    hasNonLatin,
     songwriters: data.songwriters,
     contributors: data.contributors,
     song: data.song,

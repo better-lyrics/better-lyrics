@@ -107,6 +107,8 @@ export interface ProviderParameters {
   album: string | null;
   sourceMap: SourceMapType;
   alwaysFetchMetadata: boolean;
+  /** The queued song can receive YouTube lyrics early. Its timeout starts when playback does. */
+  whenPlaying?: Promise<void>;
   signal: AbortSignal;
 }
 

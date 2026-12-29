@@ -249,8 +249,8 @@ export default function initializePlayerBridge() {
   };
   const pip = new MutationObserver(syncSnapshotTimer);
   pip.observe(document.documentElement, { attributeFilter: ["blyrics-pip-visible"] });
-  // The isolated world may finish loading after our first player snapshot.
-  document.addEventListener("blyrics-request-player-time", checkPlayerAndPublish, { once: true });
+  // The isolated world requests a snapshot on startup and when the lyrics tab reopens.
+  document.addEventListener("blyrics-request-player-time", checkPlayerAndPublish);
   document.addEventListener("visibilitychange", syncSnapshotTimer);
   const stopPlayerBridge = () => {
     pip.disconnect();

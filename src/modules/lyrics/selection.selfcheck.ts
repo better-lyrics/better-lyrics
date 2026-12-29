@@ -115,4 +115,13 @@ function setup() {
   );
 }
 
+{
+  const { selection, shown, fire } = setup();
+  selection.report("b", { kind: "displayable", result: "queued" });
+  selection.present();
+  fire();
+  selection.report("a", { kind: "displayable", result: "live" });
+  assert.deepEqual(shown, ["b:queued", "a:live"], "handoff bypasses the quiet period once and still upgrades");
+}
+
 console.log("selection self-check passed");

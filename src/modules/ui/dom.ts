@@ -1252,6 +1252,18 @@ export function renderLoader(small = false): void {
   }
 }
 
+/** A quick skip can land on prepared lyrics while the previous loader is still exiting. */
+export function hideLoader(): void {
+  clearTimeout(loaderStateTimeout);
+  clearTimeout(AppState.loaderAnimationEndTimeout);
+  setDockSuppression("loading", false);
+  const loader = document.getElementById(LYRICS_LOADER_ID);
+  if (!loader || loader.hidden) return;
+  setLoaderState("hidden");
+  loader.hidden = true;
+  logCore(LOADER_TRANSITION_ENDED);
+}
+
 /**
  * Removes the loading spinner with animation and cleanup.
  */
@@ -1270,11 +1282,7 @@ export function flushLoader(showNoSyncAvailable = false): void {
       const duration = toMs(
         window.getComputedStyle(loaderWrapper).getPropertyValue("--blyrics-loader-transition-duration")
       );
-      AppState.loaderAnimationEndTimeout = window.setTimeout(() => {
-        setLoaderState("hidden");
-        loaderWrapper.hidden = true;
-        logCore(LOADER_TRANSITION_ENDED);
-      }, duration * 2); // Make longer than css duration
+      AppState.loaderAnimationEndTimeout = window.setTimeout(hideLoader, duration * 2);
     };
 
     if (showNoSyncAvailable) {
