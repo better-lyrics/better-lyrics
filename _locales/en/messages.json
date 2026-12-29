@@ -3130,6 +3130,14 @@
     "message": "Scroll",
     "description": "Value type for active in Rics editor help. Keep code identifiers unchanged."
   },
+  "options_editor_docs_keyword_song_switch": {
+    "message": "Control the slide between songs independently of line timing.",
+    "description": "Explanation for song-switch in Rics editor help. Keep code identifiers unchanged."
+  },
+  "options_editor_docs_keyword_song_switch_type": {
+    "message": "Scroll",
+    "description": "Value type for song-switch in Rics editor help. Keep code identifiers unchanged."
+  },
   "options_editor_docs_keyword_above": {
     "message": "Override travel time on this side of the lead line.",
     "description": "Explanation for above below in Rics editor help. Keep code identifiers unchanged."
