@@ -17,10 +17,7 @@ const sounds: Record<string, (hz: number, age: number) => number> = {
 };
 
 /** Plays one sound on every beat over a held chord. Answers the furthest zoom after each. */
-function play(
-  pattern: { sound: string; level?: number }[],
-  { gain = 1, beats = 24, frameMs = FRAME_MS } = {}
-) {
+function play(pattern: { sound: string; level?: number }[], { gain = 1, beats = 24, frameMs = FRAME_MS } = {}) {
   const detect = createPercussion();
   const zooms: number[] = Array(beats).fill(0);
   for (let now = 0; now < beats * BEAT_MS; now += frameMs) {
