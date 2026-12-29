@@ -108,7 +108,7 @@ export interface LyricsData {
 }
 
 interface InjectionOptions {
-  keepLoaderVisible: boolean;
+  provisional: boolean;
   signal: AbortSignal;
   handoff: boolean;
   prepared: ReturnType<typeof prepareLyrics>;
@@ -149,7 +149,8 @@ function injectLyrics(
   options: InjectionOptions,
   replacing: boolean
 ): void {
-  const { keepLoaderVisible, signal, prepared } = options;
+  const { provisional, signal, prepared } = options;
+  const keepLoaderVisible = provisional && !options.handoff;
   // Provisional and upgraded lyrics can share one request and reuse the same line elements.
   const revision = ++nextRevision;
   const isStale = () => signal.aborted || AppState.lyricData?.revision !== revision;
@@ -192,7 +193,7 @@ function injectLyrics(
   shownLyricsLabel = label;
   if (!replacing) {
     logCore(
-      `Set up lyrics from ${label}: ${lines.length} lines, sync ${syncType}${keepLoaderVisible ? " (provisional)" : ""}`
+      `Set up lyrics from ${label}: ${lines.length} lines, sync ${syncType}${provisional ? " (provisional)" : ""}`
     );
   } else if (previousContainer !== null && mainView.container === previousContainer) {
     const kept = lines.filter(line => previousLines.has(line.lyricElement)).length;
@@ -218,7 +219,7 @@ function injectLyrics(
     contributors: data.contributors,
     song: data.song,
     artist: data.artist,
-    isProvisional: keepLoaderVisible,
+    isProvisional: provisional,
   };
 
   // Set before addFooter so the dock controls read the current song's lyric data.

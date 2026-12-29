@@ -368,8 +368,8 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
 
   function prepareNext() {
     preparing = true;
-    const result = session?.selection.best()?.result;
-    if (signal.aborted || live || !result || result === prepared?.result) return;
+    const result = session ? session.selection.best()?.result : sourceMap["yt-lyrics"].lyricSourceResult;
+    if (signal.aborted || live || !result?.lyrics?.length || result === prepared?.result) return;
     prepared = prepare(song, result);
     void warmLyricFonts(prepared.timed.lyrics, result.language, signal).catch(logCore);
   }
@@ -397,7 +397,7 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
       recordAvailableProviders(sourceMap);
       AppState.lastLoadedVideoId = song.id;
     }
-    processLyrics(document, data, { keepLoaderVisible: provisional, signal, handoff, prepared: ready.analysis });
+    processLyrics(document, data, { provisional, signal, handoff, prepared: ready.analysis });
     retainParsedLyrics(data);
     hasShownLyrics = !provisional;
   }
@@ -418,7 +418,7 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
       .then(lyrics => {
         if (live && !signal.aborted && !hasShownLyrics && !AppState.areLyricsLoaded && lyrics) {
           show(undefined, lyrics, true);
-        }
+        } else if (!session && preparing) prepareNext();
         return lyrics;
       })
       .catch(error => {
@@ -616,7 +616,12 @@ function startRequest(song: Song, manual: LyricSourceKey | null) {
       activeSession = session;
       activate();
       handoff = true;
-      session?.selection.present();
+      if (session) session.selection.present();
+      else {
+        // YouTube can answer before metadata and pins finish setting up the selection.
+        const early = sourceMap["yt-lyrics"].lyricSourceResult;
+        if (early && !AppState.areLyricsLoaded) show(undefined, early, true);
+      }
       handoff = false;
     },
   };
@@ -704,7 +709,7 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
     signal.addEventListener("abort", () => request.controller.abort(), { once: true });
     request.play(song, detail.audioTrackData, current && !newSong ? current.songKey : videoId);
     if (newSong && !shouldCleanupLoader) {
-      if (request.shown) hideLoader();
+      if (AppState.areLyricsLoaded) hideLoader();
       else {
         renderLoader();
         shouldCleanupLoader = true;
