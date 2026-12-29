@@ -23,3 +23,9 @@ export function guardContentScriptGpu(win: Pick<Window, "navigator">): void {
     logCore(RENDERER_WEBGPU_FALLBACK_LOG, error);
   }
 }
+
+// Firefox fails cross-origin media requests from the extension's world, but not from the page's.
+export function loadReadable(media: HTMLImageElement | HTMLVideoElement, url: string) {
+  media.crossOrigin = "anonymous";
+  ((media as { wrappedJSObject?: { src: string } }).wrappedJSObject ?? media).src = url;
+}

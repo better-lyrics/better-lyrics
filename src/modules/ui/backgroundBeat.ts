@@ -1,31 +1,57 @@
 import { logCore } from "@core/logger";
+import { createPercussion } from "@modules/ui/percussion";
 
 // Use a disposable stream. Routing the player through an AudioContext would permanently
 // claim its output, including when the extension reloads or the context is suspended.
 type Player = HTMLVideoElement & { captureStream?: () => MediaStream };
+export type Beat = { speed: number; zoom: number };
+const SILENT: Beat = { speed: 0, zoom: 0 };
+const DEFAULT_THRESHOLD = 0.75;
+// Chrome silences every capture of the player but the newest one.
+const LOST_SOUND_MS = 3000;
+const LONGEST_WAIT_MS = 60_000;
 export function backgroundBeat() {
   let current: Player | null = null;
   let close: (() => void) | undefined;
-  let sample: ((now: number) => number) | undefined;
-  let threshold = 0.75;
+  let sample: ((now: number) => Beat) | undefined;
+  let threshold = DEFAULT_THRESHOLD;
+  let captured: Player | null = null;
+  let capturedAt = 0;
+  let stream: MediaStream | undefined;
+  let wait = LOST_SOUND_MS;
+  function release() {
+    for (const track of stream?.getTracks() ?? []) track.stop();
+    stream = undefined;
+    captured = null;
+  }
+  // Chrome never releases a captured stream and keeps adding tracks to it, so keep one per player.
+  function capture(player: Player) {
+    release();
+    const next = player.captureStream?.();
+    stream = next;
+    captured = player;
+    capturedAt = performance.now();
+    if (!next) return;
+    for (const track of next.getVideoTracks()) track.stop();
+    next.addEventListener("addtrack", ({ track }) => {
+      if (track.kind === "video" || next !== stream) track.stop();
+    });
+  }
   function connect(player: Player | null, sensitivity: number) {
     threshold = sensitivity;
     if (current === player) return;
     close?.();
     close = sample = undefined;
     current = player;
-    const capture = player?.captureStream;
-    if (!player || !capture) return;
-    let stream: MediaStream;
+    if (!player?.captureStream) return;
     try {
-      stream = capture.call(player);
-      for (const track of stream.getVideoTracks()) track.stop();
-      const audio = stream.getAudioTracks()[0];
+      const live = () => stream?.getAudioTracks().find(track => track.readyState === "live");
+      if (captured !== player || (!live() && performance.now() - capturedAt > LOST_SOUND_MS)) capture(player);
+      const audio = live();
       if (!audio) {
         current = null;
         return;
       }
-      close = () => audio.stop();
       const context = new AudioContext();
       const resume = () => {
         if (context.state === "suspended")
@@ -36,7 +62,6 @@ export function backgroundBeat() {
         audio.removeEventListener("ended", end);
         document.removeEventListener("pointerdown", resume, true);
         document.removeEventListener("keydown", resume, true);
-        for (const track of stream.getTracks()) track.stop();
         void context.close().catch(error => logCore("Beat analysis cleanup failed", error));
       };
       audio.addEventListener("ended", end);
@@ -46,19 +71,41 @@ export function backgroundBeat() {
       const analyser = context.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.3;
-      context.createMediaStreamSource(new MediaStream([audio])).connect(analyser);
+      const sudden = context.createAnalyser();
+      sudden.fftSize = 2048;
+      sudden.smoothingTimeConstant = 0;
+      const source = context.createMediaStreamSource(new MediaStream([audio]));
+      source.connect(analyser);
+      source.connect(sudden);
       const bin = analyser.fftSize / context.sampleRate;
       const low = Math.ceil(40 * bin);
       const bins = new Float32Array(Math.floor(150 * bin) + 1);
+      const spectrum = new Float32Array(Math.ceil(8000 * bin));
+      const percussion = createPercussion();
       let average = 0,
         previous = 0,
         last = -Infinity,
         onset = -Infinity,
+        heard = Infinity,
         pulse = 0;
+      const drums = (now: number) => {
+        sudden.getFloatFrequencyData(spectrum);
+        if (spectrum.some(Number.isFinite)) {
+          heard = now;
+          wait = LOST_SOUND_MS;
+        } else if (heard === Infinity) heard = now;
+        else if (now - heard > wait) {
+          wait = Math.min(2 * wait, LONGEST_WAIT_MS);
+          captured = null;
+          connect(null, threshold);
+        }
+        return percussion(spectrum, 1 / bin, now, threshold / DEFAULT_THRESHOLD);
+      };
       sample = now => {
-        if (context.state !== "running" || audio.muted) return 0;
+        if (context.state !== "running" || audio.muted) return SILENT;
+        const zoom = drums(now);
         const elapsed = now - last;
-        if (elapsed < 16) return pulse;
+        if (elapsed < 16) return { speed: pulse, zoom };
         last = now;
         analyser.getFloatFrequencyData(bins);
         let energy = 0;
@@ -72,7 +119,7 @@ export function backgroundBeat() {
         }
         previous = energy;
         average += (energy - average) * (1 - Math.exp(-elapsed / 1000));
-        return pulse;
+        return { speed: pulse, zoom };
       };
     } catch (error) {
       close?.();
@@ -80,5 +127,9 @@ export function backgroundBeat() {
       logCore("Beat analysis unavailable", error);
     }
   }
-  return { connect, sample: (now: number) => sample?.(now) ?? 0 };
+  function destroy() {
+    connect(null, threshold);
+    release();
+  }
+  return { connect, destroy, sample: (now: number) => sample?.(now) ?? SILENT };
 }

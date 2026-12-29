@@ -5,6 +5,7 @@ import {
   PLAYER_PAGE_ID,
   PLAYER_UI_STATE_ATTRIBUTE,
 } from "@constants";
+import { loadReadable } from "@core/browser";
 import { logCore } from "@core/logger";
 import { getSyncStorage } from "@core/storage";
 import { getPlayerVideo, isAdPlaying, isVideoModeShown } from "@modules/ui/playerControls/playerBarControls";
@@ -15,7 +16,7 @@ import {
   type BackgroundValues,
 } from "@core/backgroundSettings";
 import { updateArtworkVisibility } from "@modules/ui/animatedArtwork";
-import { backgroundBeat } from "@modules/ui/backgroundBeat";
+import { backgroundBeat, type Beat } from "@modules/ui/backgroundBeat";
 import { playbackTheme, type PlaybackTheme } from "@core/lyricsTheme/program";
 import { isPlayerPageClosed } from "@modules/ui/lyricsHostState";
 import { getThemeArtwork } from "@modules/ui/mediaColors";
@@ -24,6 +25,7 @@ declare const __BL_WEBGL_BACKGROUND__: boolean;
 
 type Background = {
   setSource(source: HTMLVideoElement | HTMLImageElement | null, playback?: HTMLVideoElement | null): void;
+  setOverrides(overrides: BackgroundValues): void;
   destroy(): void;
 };
 type Acquire = (canvas: HTMLCanvasElement) => Promise<unknown>;
@@ -37,7 +39,7 @@ type Module = {
       batch: boolean;
       palette: boolean;
       overrides: BackgroundValues;
-      beat?: (now: number) => number;
+      beat?: (now: number) => Beat;
       onError(error: unknown): void;
     }
   ): Promise<Background>;
@@ -97,7 +99,11 @@ function followPlayerSlide(layout: HTMLElement) {
 }
 
 function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
-  const syncOpacity = () => host.toggleAttribute("blyrics-background-opaque", canvas.hasAttribute("data-opaque"));
+  const syncOpacity = () =>
+    host.toggleAttribute(
+      "blyrics-background-opaque",
+      canvas.hasAttribute("data-opaque") && getComputedStyle(canvas).opacity === "1"
+    );
   const observer = new MutationObserver(syncOpacity);
   const browse = canvas.hasAttribute("data-browse");
   host.toggleAttribute("blyrics-browse-background", browse);
@@ -105,6 +111,7 @@ function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
   const stopSlide = browse ? followPlayerSlide(host) : undefined;
   if (browse) updateArtworkVisibility();
   observer.observe(canvas, { attributes: true, attributeFilter: ["data-opaque"] });
+  canvas.addEventListener("transitionend", syncOpacity);
   syncOpacity();
   return () => {
     observer.disconnect();
@@ -116,18 +123,22 @@ function mountBackground(host: HTMLElement, canvas: HTMLCanvasElement) {
   };
 }
 
+const NEEDS_NEW_CANVAS = ["showOnBrowsePages", "videoSampleWidth", "videoSampleHeight"];
+const COVER_GRACE_MS = 1500;
 const preferences = ["isGpuBackgroundEnabled", "isGpuBackgroundHdrEnabled", "backgroundSettings"];
 export function watchPlayerBackground(rendererReady: Promise<void>) {
   const acquire = (load as typeof load & { acquireBackground?: Acquire }).acquireBackground;
   let webgl = !acquire || !navigator.gpu;
   if (webgl && !__BL_WEBGL_BACKGROUND__) return () => {};
   let version = 0;
+  let configuration = 0;
   let timer: number | undefined;
   let canvas: HTMLCanvasElement | undefined;
   let unmount: (() => void) | undefined;
   let backdrop: Background | undefined;
   let videoPalette: Background | undefined;
   let image: HTMLImageElement | undefined;
+  let coverImage: HTMLImageElement | undefined;
   let url: string | undefined;
   let retries = 0;
   let disposed = false;
@@ -148,6 +159,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   /** Stands in for the player while nobody can see the background, which then holds its last frame. */
   const halted = document.createElement("video");
   let held = false;
+  let cover: HTMLVideoElement | undefined;
+  let coverSeen = Number.NEGATIVE_INFINITY;
   function visibleDocument() {
     if (!document.hidden) return document;
     if (!palette || !document.documentElement.hasAttribute("blyrics-pip-visible")) return;
@@ -200,8 +213,11 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
   }
   function animatedCover() {
     if (overrides.videoEnabled === false || document.hidden) return;
-    const cover = document.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
-    if (cover?.hasAttribute("data-ready") && cover.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) return cover;
+    const next = document.getElementById(ANIMATED_ART_ID) as HTMLVideoElement | null;
+    if (!next?.hasAttribute("data-ready")) return;
+    // An animated cover has no frame for a moment when it loops.
+    if (next.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) cover = next;
+    return cover?.isConnected ? cover : undefined;
   }
   function unseen() {
     return (
@@ -216,34 +232,29 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     const player = getPlayerVideo(document);
     const movie = isVideoModeShown(document) ? player : null;
     const video = drawing && overrides.videoEnabled === false ? null : movie;
-    const resumed = held;
     held = unseen();
     const playback = held ? halted : player;
 
-    const cover = video ? undefined : animatedCover();
+    const animated = video ? undefined : animatedCover();
     const listen =
       drawing &&
       !held &&
       !document.hidden &&
       !reduced.matches &&
       overrides.audioResponsive &&
-      (!(video || cover) || overrides.videoAudioResponsive !== false);
+      (!(video || animated) || overrides.videoAudioResponsive !== false);
     beat.connect(
       listen && player && !player.paused && !player.ended && player.readyState >= 2 ? player : null,
       Number(overrides.audioBeatThreshold ?? 0.75)
     );
 
     if (video || videoPalette) {
-      // The video played on while the background held still. If it's paused by now, no new frame
-      // will say so, and only a new source is captured regardless.
-      const target = videoPalette ?? backdrop;
-      if (resumed && !held && movie?.paused) target.setSource(null);
-      target.setSource(movie, playback);
+      (videoPalette ?? backdrop).setSource(movie, playback);
       if (video) return;
     }
-    if (cover) {
-      backdrop.setSource(cover, playback);
-      return;
+    if (animated) {
+      coverSeen = performance.now();
+      backdrop.setSource(animated, playback);
     }
     const next = getThemeArtwork();
     if (next !== url) {
@@ -251,10 +262,14 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       image = undefined;
       if (next) {
         const candidate = new Image();
-        candidate.crossOrigin = "anonymous";
-        candidate.src = next;
+        loadReadable(candidate, next);
         image = candidate;
       }
+    }
+    const waiting = overrides.videoEnabled !== false && performance.now() - coverSeen < COVER_GRACE_MS;
+    if (animated || (waiting && image === coverImage)) {
+      if (animated) coverImage = image;
+      return;
     }
     if (image?.complete && image.naturalWidth) backdrop.setSource(image, playback);
   }
@@ -317,9 +332,8 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     const element = owner.createElement("canvas");
     element.id = "blyrics-gpu-background";
     element.setAttribute("aria-hidden", "true");
-    element.toggleAttribute("data-animated-cover", overrides.videoEnabled !== false);
+    describe(element);
     element.toggleAttribute("data-palette", palette);
-    element.toggleAttribute("data-even", !Object.keys(overrides).some(name => /(BlurPasses|Dithering)$/.test(name)));
     element.toggleAttribute("data-browse", render && !!shared);
     element.style.cssText = shared
       ? "position:fixed;pointer-events:none;z-index:-1;inset:0;width:100vw;height:100vh"
@@ -338,7 +352,7 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
         batch: render,
         palette: palette && !separatePalette,
         overrides,
-        beat: overrides.audioResponsive ? beat.sample : undefined,
+        beat: beat.sample,
         onError,
       };
       const result =
@@ -368,32 +382,56 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
       pending = false;
       canvas = element;
       drawing = render;
-      if (render && host) unmount = mountBackground(host, canvas);
+      if (render && host) {
+        unmount = mountBackground(host, canvas);
+        // Forces a style, or the fade in has no start value.
+        void getComputedStyle(canvas).opacity;
+      }
       updateSource();
     } catch (error) {
       if (token === version) fail(error);
     }
   }
+  function describe(element: HTMLCanvasElement) {
+    element.toggleAttribute("data-animated-cover", overrides.videoEnabled !== false);
+    element.toggleAttribute("data-even", !Object.keys(overrides).some(name => /(BlurPasses|Dithering)$/.test(name)));
+  }
   async function configure() {
-    stop();
-    const token = version;
-    retries = 0;
+    const ticket = ++configuration;
+    let token = version;
     try {
       const prefs = await getSyncStorage<Record<string, unknown>>(preferences);
-      if (token !== version) return;
-      overrides = mergeBackground(themeValues, readBackgroundValues(prefs.backgroundSettings));
+      if (disposed || ticket !== configuration) return;
+      const next = mergeBackground(themeValues, readBackgroundValues(prefs.backgroundSettings));
+      const same =
+        enabled === (prefs.isGpuBackgroundEnabled !== false) &&
+        hdr === (prefs.isGpuBackgroundHdrEnabled === true) &&
+        palette === (wantsPalette && !webgl) &&
+        NEEDS_NEW_CANVAS.every(name => overrides[name] === next[name]);
+      overrides = next;
+      if (same && backdrop && canvas) {
+        describe(canvas);
+        updateArtworkVisibility();
+        backdrop.setOverrides(overrides);
+        videoPalette?.setOverrides(overrides);
+        void sync();
+        return;
+      }
+      stop();
+      token = version;
+      retries = 0;
       enabled = prefs.isGpuBackgroundEnabled !== false;
       palette = wantsPalette && !webgl;
       if (!enabled && !palette) return;
       await rendererReady;
-      if (disposed || token !== version) return;
+      if (disposed || ticket !== configuration) return;
       hdr = prefs.isGpuBackgroundHdrEnabled === true;
       document.addEventListener("visibilitychange", visibility);
       if (palette)
         pip.observe(document.documentElement, { attributes: true, attributeFilter: ["blyrics-pip-visible"] });
       visibility();
     } catch (error) {
-      if (token === version) fail(error);
+      if (ticket === configuration && token === version) fail(error);
     }
   }
   function changed(changes: Record<string, unknown>, area: string) {
@@ -419,5 +457,6 @@ export function watchPlayerBackground(rendererReady: Promise<void>) {
     onTheme = undefined;
     chrome.storage.onChanged.removeListener(changed);
     stop();
+    beat.destroy();
   };
 }

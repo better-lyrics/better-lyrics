@@ -1,0 +1,133 @@
+const LOWS = [
+  [35, 70],
+  [70, 95],
+  [95, 130],
+];
+const BODY = [
+  [150, 220],
+  [220, 320],
+  [320, 480],
+];
+const MIDS = [
+  [500, 800],
+  [800, 1200],
+  [1200, 1900],
+];
+const NOISE = [
+  [2000, 2700],
+  [2700, 3600],
+  [3600, 4800],
+  [4800, 6200],
+  [6200, 7800],
+];
+const BANDS_HZ = [...LOWS, ...BODY, ...MIDS, ...NOISE];
+const BODY_FROM = LOWS.length;
+const MIDS_FROM = BODY_FROM + BODY.length;
+const NOISE_FROM = MIDS_FROM + MIDS.length;
+
+const STEP_MS = 12;
+const LOOK_BACK_MS = 38;
+const PEAK_MS = 12_000;
+const AVERAGE_MS = 1400;
+const COMPRESSION = 15;
+const GAP_MS = 90;
+const GROW_MS = 50;
+const MEMORY_MS = 8000;
+const FULL_STRENGTH_RANK = 0.7;
+const SNARE_ZOOM = 0.5;
+const CONTRAST = 1.5;
+const DECAY_MS = 180;
+
+type Frame = { now: number; levels: number[]; amplitudes: number[] };
+type Hit = { now: number; before: number[]; snare: boolean; rise: number; click: number };
+
+const mean = (values: number[]) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const ranked = (values: number[], rank: number) =>
+  [...values].sort((a, b) => a - b)[Math.floor((values.length - 1) * rank)];
+
+function outlier(floor: number, spread: number) {
+  let average = 0;
+  let deviation = 0.02;
+  let previous = 0;
+  return (value: number, elapsed: number, threshold: number) => {
+    const limit = floor * threshold + average + spread * threshold * deviation;
+    const out = value > limit && value >= 0.9 * previous ? value / limit : 0;
+    const share = 1 - Math.exp(-elapsed / AVERAGE_MS);
+    previous = value;
+    average += (Math.min(value, 3 * limit) - average) * share;
+    deviation += (Math.abs(value - average) - deviation) * share;
+    return out;
+  };
+}
+
+export function createPercussion() {
+  const kicks = outlier(0.17, 1);
+  const snares = outlier(0.07, 1.2);
+  let frames: Frame[] = [];
+  let hits: Hit[] = [];
+  let peak = 0;
+  let last = Number.NEGATIVE_INFINITY;
+  let pulse = 0;
+
+  function strength(hit: Hit, amplitudes: number[]) {
+    const risen = amplitudes.map((value, i) =>
+      i >= MIDS_FROM && i < NOISE_FROM ? 0 : Math.max(0, value - hit.before[i])
+    );
+    // A kick's click can arrive a frame before its lows.
+    if (Math.hypot(...risen.slice(0, BODY_FROM)) > Math.hypot(...risen.slice(BODY_FROM))) hit.snare = false;
+    hit.rise = Math.max(hit.rise, Math.hypot(...risen));
+    const hardest = ranked(
+      hits.map(({ rise }) => rise),
+      FULL_STRENGTH_RANK
+    );
+    if (!hardest) return 0;
+    // A single frame can miss the beater click that sets kicks apart from bass notes, so average it.
+    const beater = Math.min(1, 2.5 * mean(hits.filter(({ snare }) => !snare).map(({ click }) => click)));
+    const kind = hit.snare ? SNARE_ZOOM : 0.2 + 0.8 * beater;
+    return kind * Math.min(1, hit.rise / hardest) ** CONTRAST;
+  }
+
+  return (spectrum: Float32Array, hzPerBin: number, now: number, threshold = 1) => {
+    const elapsed = now - last;
+    if (elapsed < STEP_MS) return pulse;
+    last = now;
+    pulse = elapsed < DECAY_MS * 5 ? pulse * Math.exp(-elapsed / DECAY_MS) : 0;
+
+    const amplitudes = BANDS_HZ.map(([low, high]) => {
+      const first = Math.max(1, Math.round(low / hzPerBin));
+      const end = Math.min(spectrum.length - 1, Math.max(first, Math.round(high / hzPerBin)));
+      let energy = 0;
+      for (let bin = first; bin <= end; bin++) energy += 10 ** (spectrum[bin] / 10);
+      return Math.sqrt(energy);
+    });
+    peak = Math.max(...amplitudes, peak * Math.exp(-Math.min(elapsed, PEAK_MS) / PEAK_MS));
+    if (!peak) return pulse;
+
+    const levels = amplitudes.map(value => Math.log1p((COMPRESSION * value) / peak));
+    if (elapsed > 4 * LOOK_BACK_MS) frames = [];
+    frames.push({ now, levels, amplitudes });
+    while (frames.length > 2 && now - frames[1].now >= LOOK_BACK_MS) frames.shift();
+    const before = frames[0];
+    const rises = levels.map((level, i) => Math.max(0, level - before.levels[i]));
+
+    const low = mean(rises.slice(0, BODY_FROM));
+    const click = low ? Math.min(1, (5 * ranked(rises.slice(NOISE_FROM - 1), 0.5)) / low) : 0;
+    const noise = ranked(rises.slice(NOISE_FROM), 0.5);
+    const body = mean(rises.slice(BODY_FROM, MIDS_FROM));
+    const step = Math.min(elapsed, 100);
+    const kick = kicks(low * (0.73 + 0.27 * click), step, threshold);
+    const snare = snares(Math.min(noise, body), step, threshold);
+
+    let hit = hits.at(-1);
+    if ((kick || snare) && (!hit || now - hit.now >= GAP_MS)) {
+      hit = { now, before: before.amplitudes, snare: !kick, rise: 0, click: 0 };
+      hits = hits.filter(old => now - old.now < MEMORY_MS);
+      hits.push(hit);
+    }
+    if (hit && now - hit.now <= GROW_MS) {
+      hit.click = Math.max(hit.click, click);
+      pulse = Math.max(pulse, strength(hit, amplitudes));
+    }
+    return pulse;
+  };
+}
