@@ -21,6 +21,8 @@ export function publishPictureInPictureLyrics(): void {
   sendLyrics({
     theme: playbackTheme,
     ...currentViewLyrics(),
+    songKey: lyricData?.songKey,
+    revision: lyricData?.revision ?? null,
     syncType,
     title: lyricData?.song ?? "",
     artist: lyricData?.artist ?? "",

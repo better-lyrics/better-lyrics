@@ -1259,7 +1259,7 @@ export function flushLoader(showNoSyncAvailable = false): void {
   try {
     setDockSuppression("loading", false);
     const loaderWrapper = document.getElementById(LYRICS_LOADER_ID);
-    if (!loaderWrapper) return;
+    if (!loaderWrapper || loaderWrapper.hidden) return;
 
     clearTimeout(loaderStateTimeout);
     clearTimeout(AppState.loaderAnimationEndTimeout);
@@ -1674,8 +1674,10 @@ export function cleanup(keepView = false): void {
     buttonContainer.remove();
   }
 
-  if (!keepView) clearLyrics();
-  publishSecondaryViews();
+  if (!keepView) {
+    clearLyrics();
+    publishSecondaryViews();
+  }
 }
 
 /**

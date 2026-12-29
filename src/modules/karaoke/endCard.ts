@@ -16,6 +16,7 @@ export function decorateEndCard(
 ): void {
   const credits = container?.querySelector<HTMLElement>(`:scope > .${CREDITS_CLASS}`);
   if (!credits) return;
+  credits.querySelector(`.${SOURCE_CLASS}`)?.remove();
 
   const provider = PROVIDER_CONFIGS.find(config => config.key === providerKey);
   const doc = credits.ownerDocument;

@@ -11,6 +11,8 @@ import {
   type LyricsRendererOptions,
   loadSync,
   ownsLine,
+  removeRomanization,
+  removeTranslation,
   resetPlaybackClock as resetRendererPlaybackClock,
   resumeAllAutoscroll as resumeRendererAutoscroll,
   snapshotCanvas,
@@ -412,6 +414,16 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
       updateSettings();
       const view = current();
       view.setLyrics(lyrics, lyricsOptions);
+      // A swap retains decorations on matching rows. Reconcile them with the new
+      // provider and language settings before the next frame, including toggles off.
+      const clearTranslations = view.container && translated.delete(view.container);
+      const clearRomanizations = view.container && romanized.delete(view.container);
+      if (clearTranslations || clearRomanizations) {
+        for (const { lyricElement } of view.lines) {
+          if (clearTranslations) removeTranslation(lyricElement);
+          if (clearRomanizations) removeRomanization(lyricElement);
+        }
+      }
       if (view.renderer) {
         mount?.addEventListener("braccato:error", onRendererError);
         mount?.addEventListener("braccato:backend", onBackend);
@@ -480,8 +492,15 @@ export function resumeAllAutoscroll(): void {
 
 // -- Decorations --------------------------
 
+// A theme refresh can replace every row while keeping the container and its decorations.
+const translated = new WeakSet<HTMLElement>();
+const romanized = new WeakSet<HTMLElement>();
+
 export function injectTranslation(doc: Document, lyricElement: HTMLElement, text: string, language?: string | null) {
-  if (isLoaded() && ownsLine(lyricElement)) injectRendererTranslation(doc, lyricElement, text, language);
+  if (isLoaded() && ownsLine(lyricElement)) {
+    if (lyricElement.parentElement) translated.add(lyricElement.parentElement);
+    injectRendererTranslation(doc, lyricElement, text, language);
+  }
 }
 
 export function injectRomanization(
@@ -492,6 +511,7 @@ export function injectRomanization(
   timedRomanization: LyricPart[] | null = null
 ) {
   if (isLoaded() && ownsLine(lyricElement)) {
+    if (lyricElement.parentElement) romanized.add(lyricElement.parentElement);
     injectRendererRomanization(doc, lyricElement, lineData, text, timedRomanization);
   }
 }
