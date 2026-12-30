@@ -40,10 +40,33 @@ const compilerInputs = paths(compiler, [
   "smoke.test.js",
   "../../scripts/rust.mjs",
 ]);
+const buildWeb = existsSync(join(local, "scripts/web.mjs"));
+const buildBackground = existsSync(join(local, "scripts/background.mjs"));
 const sharedInputs = [
   join(local, "scripts/shared.mjs"),
-  join(local, "js/background.js"),
-  join(local, "js/background-gl.js"),
+  join(local, "package.json"),
+  ...(buildWeb
+    ? paths(local, ["scripts/web.mjs", "tsconfig.web.json", "web", "js/renderer.d.ts", "js/element.d.ts"])
+    : []),
+  ...paths(
+    local,
+    buildBackground
+      ? [
+          "scripts/background.mjs",
+          "tsconfig.background.json",
+          "../../tsconfig.json",
+          "../../scripts/rust.mjs",
+          "js/background.ts",
+          "js/background-gl.ts",
+          "background/Cargo.toml",
+          "background/Cargo.lock",
+          "background/src",
+          "src/background/frame.rs",
+          "src/background/blur.rs",
+          "src/shaders/background-web.wgsl",
+        ]
+      : ["js/background.js", "js/background-gl.js"]
+  ),
   join(local, "src/shaders/background.wgsl"),
   join(local, "src/shaders/color.wgsl"),
   ...paths(repo, [
@@ -76,7 +99,9 @@ function dependencies(published) {
       root,
       existsSync(join(root, "node_modules")) ? "npm install --no-audit --no-fund" : "npm ci --no-audit --no-fund"
     );
-  if (!published && !existsSync(join(repo, "node_modules/.bin/turbo")))
+  const needsTypes =
+    (buildWeb || buildBackground) && !existsSync(join(local, "node_modules/@webgpu/types/package.json"));
+  if (!published && (needsTypes || !existsSync(join(repo, "node_modules/.bin/turbo"))))
     setup(repo, "pnpm install --frozen-lockfile", { CI: "true" });
 }
 
@@ -88,10 +113,18 @@ function renderer() {
     () => run(compiler, process.execPath, ["run.mjs", "build"], requireRust),
     true
   );
-  prepare("renderer-shared", sharedInputs, [join(local, "dist"), join(repo, "packages/core/dist")], () => {
-    setup(repo, "pnpm exec turbo build --filter=@braccato/core-dom...", requireRust);
-    run(local, process.execPath, ["scripts/shared.mjs"]);
-  });
+  const sharedOutputs = [join(local, "dist"), join(repo, "packages/core/dist")];
+  if (buildWeb) sharedOutputs.push(join(local, "js"));
+  prepare(
+    "renderer-shared",
+    sharedInputs,
+    sharedOutputs,
+    () => {
+      setup(repo, "pnpm exec turbo build --filter=@braccato/core-dom...", requireRust);
+      run(local, process.execPath, ["scripts/shared.mjs"], requireRust);
+    },
+    buildBackground
+  );
   prepare(
     "renderer",
     rustInputs,
@@ -278,8 +311,10 @@ Set BRACCATO_DIR for a non-sibling checkout or CHROME_PATH for Chromium.`);
     "extension.config.js",
     "tooling/compile-theme.ts",
   ]);
-  if (!published)
-    inputs.push(...rustInputs, ...compilerInputs, ...sharedInputs, join(local, "js"), join(local, "package.json"));
+  if (!published) {
+    inputs.push(...rustInputs, ...compilerInputs, ...sharedInputs);
+    if (!buildWeb) inputs.push(join(local, "js"));
+  }
   const watchers = [];
   const stop = async () => {
     if (stopped) return;
@@ -290,7 +325,7 @@ Set BRACCATO_DIR for a non-sibling checkout or CHROME_PATH for Chromium.`);
   };
   browser.onClose(stop);
   try {
-    for (const path of inputs) {
+    for (const path of new Set(inputs)) {
       watchers.push(
         watch(path, { recursive: true }, (_, file) => {
           if (!file?.replaceAll("\\", "/").includes("core/generated/")) changed();
