@@ -96,10 +96,16 @@ export function rendererFonts(base = chrome.runtime.getURL("fonts/"), readSubset
 let mainFonts: ReturnType<typeof rendererFonts> | undefined;
 let warmedFonts = new Map<string, ReturnType<typeof readLyricFont>>();
 
-function readSubset(id: string) {
+// Subset IDs come from the packaged indexes. This only skips speculative work:
+// if Braccato evicts a face it can still request the bytes again.
+const deliveredSubsets = new Set<string>();
+
+async function readSubset(id: string) {
   const warmed = warmedFonts.get(id);
   warmedFonts.delete(id);
-  return warmed ?? readLyricFont(id);
+  const bytes = await (warmed ?? readLyricFont(id));
+  if (!isThemeFont(id)) deliveredSubsets.add(id);
+  return bytes;
 }
 
 export async function warmLyricFonts(lyrics: Lyric[], language: string | null | undefined, signal: AbortSignal) {
@@ -112,6 +118,7 @@ export async function warmLyricFonts(lyrics: Lyric[], language: string | null | 
   if (signal.aborted || warmedFonts !== fonts) return;
   signal.addEventListener("abort", () => fonts.clear(), { once: true });
   for (const id of ids.slice(0, 256)) {
+    if (deliveredSubsets.has(id)) continue;
     const pending = previous.get(id) ?? readLyricFont(id);
     fonts.set(id, pending);
     void pending.catch(() => fonts.delete(id));
