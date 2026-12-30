@@ -27,6 +27,10 @@ interface SelectionOptions<K, R> {
 export interface Selection<K, R> {
   report: (key: K, verdict: Verdict<R>) => void;
   refreshVisibility: () => void;
+  /** The best visible answer now, even while a higher priority provider is pending. */
+  best: () => { key: K; result: R } | null;
+  /** Hand the current answer to a newly attached view without waiting for the quiet period. */
+  present: () => void;
   /** The provider on screen, if any. */
   readonly displayedKey: K | null;
   dispose: () => void;
@@ -98,6 +102,11 @@ export function createSelection<K, R>(options: SelectionOptions<K, R>): Selectio
 
   return {
     refreshVisibility: evaluate,
+    best,
+    present() {
+      displayed = null;
+      flush();
+    },
     report(key, verdict) {
       verdicts.set(key, verdict);
       evaluate();

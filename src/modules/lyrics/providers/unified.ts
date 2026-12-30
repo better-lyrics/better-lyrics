@@ -397,14 +397,14 @@ async function startStream(providerParameters: ProviderParameters, signal: Abort
 
         for (const message of messages) {
           if (signal.aborted) return;
-          await parseSSEMessage(message, providerParameters);
+          await parseSSEMessage(message, providerParameters, signal);
         }
       }
 
       if (done) {
         // Process any remaining data in the buffer
         if (buffer.trim()) {
-          await parseSSEMessage(buffer, providerParameters);
+          await parseSSEMessage(buffer, providerParameters, signal);
         }
         if (!signal.aborted) finishProviders(providerParameters);
         break;
@@ -422,7 +422,7 @@ async function startStream(providerParameters: ProviderParameters, signal: Abort
 /**
  * Parses a single SSE message block which may contain multiple lines (event, data, etc.)
  */
-async function parseSSEMessage(message: string, params: ProviderParameters) {
+async function parseSSEMessage(message: string, params: ProviderParameters, signal: AbortSignal) {
   let currentEvent = "";
   let dataBuffer = "";
   const lines = message.split(/\r?\n/);
@@ -439,14 +439,14 @@ async function parseSSEMessage(message: string, params: ProviderParameters) {
     try {
       if (dataBuffer === "[DONE]") return;
       const data = JSON.parse(dataBuffer);
-      await processStreamData(currentEvent, data, params);
+      await processStreamData(currentEvent, data, params, signal);
     } catch (e) {
       errorCore("Error parsing stream JSON:", e, "Event:", currentEvent, "Data:", dataBuffer);
     }
   }
 }
 
-async function processStreamData(event: string, data: any, params: ProviderParameters) {
+async function processStreamData(event: string, data: any, params: ProviderParameters, signal: AbortSignal) {
   const { sourceMap } = params;
   const durationMs = params.duration * 1000;
 
@@ -558,6 +558,9 @@ async function processStreamData(event: string, data: any, params: ProviderParam
       }
     }
 
+    // A refresh can cancel just this stream while a background parse is running.
+    const ttmlParams = { ...params, signal };
+
     // BetterLyrics (TTML)
     if (provider === "golyrics") {
       if (results.lyrics) {
@@ -569,22 +572,21 @@ async function processStreamData(event: string, data: any, params: ProviderParam
         } catch (_e) {
           // Not double-encoded, use as is
         }
-        fillTtml(ttml, params);
-        // fillTtml marks filled and updates sourceMap directly
-        publish(params, "bLyrics-synced", "bLyrics-richsynced");
+        await fillTtml(ttml, ttmlParams);
+        if (!signal.aborted) publish(params, "bLyrics-synced", "bLyrics-richsynced");
       }
     }
 
     // Binimum (TTML via BiniLyrics)
     if (provider === "binimum") {
       if (results.lyrics) {
-        fillTtml(results.lyrics, params, {
+        await fillTtml(results.lyrics, ttmlParams, {
           richsyncKey: "binimum-richsynced",
           syncedKey: "binimum-synced",
           source: "BiniLyrics",
           sourceHref: "https://binimum.org/",
         });
-        publish(params, "binimum-richsynced", "binimum-synced");
+        if (!signal.aborted) publish(params, "binimum-richsynced", "binimum-synced");
       }
     }
 
@@ -592,7 +594,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
     if (provider === "spicy") {
       if (results.lyrics) {
         const attribution: SpicyAttribution | null = results.attribution ?? null;
-        fillTtml(results.lyrics, params, {
+        await fillTtml(results.lyrics, ttmlParams, {
           richsyncKey: "spicy-richsynced",
           syncedKey: "spicy-synced",
           source: "Spicy Lyrics",
@@ -607,7 +609,7 @@ async function processStreamData(event: string, data: any, params: ProviderParam
             : undefined,
         });
 
-        publish(params, "spicy-richsynced", "spicy-synced");
+        if (!signal.aborted) publish(params, "spicy-richsynced", "spicy-synced");
       }
     }
   }

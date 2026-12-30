@@ -148,6 +148,8 @@ interface StreamState {
 }
 
 interface ServedUnison {
+  replacement?: UnisonLookup;
+  revalidation?: Promise<void>;
   lookup: UnisonLookup;
   /** The object handed to the rendered result, mutated in place when only vote details change. */
   unisonData: UnisonData | null;
@@ -245,7 +247,17 @@ export function endUnisonStream(videoId: string): void {
   if (!state) return;
   streams.delete(videoId);
   wakeAll(state);
-  if (!state.personalReceived && served.has(videoId)) void revalidate(videoId);
+  const given = served.get(videoId);
+  if (!state.personalReceived && given) given.revalidation = revalidate(videoId);
+}
+
+/** A shared answer can be replaced by the personal lookup, even after the other providers finish. */
+export async function waitForUnison(videoId: string, signal: AbortSignal): Promise<void> {
+  const state = streams.get(videoId);
+  while (state && state === streams.get(videoId) && !state.personalReceived && !signal.aborted) {
+    await waitForProvider(state.waiters, signal);
+  }
+  if (!signal.aborted) await served.get(videoId)?.revalidation;
 }
 
 function wakeAll(state: StreamState): void {
@@ -263,6 +275,7 @@ function upgradeIfChanged(videoId: string, lookup: UnisonLookup): ServedUnison |
   const given = served.get(videoId);
   if (!given) return null;
   if (sameLyrics(given.lookup, lookup)) return given;
+  given.replacement = lookup;
   served.delete(videoId);
   listeners?.onLyricsChanged(videoId);
   return null;
@@ -319,8 +332,8 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
     lookup = results.found ? { found: true, data: results.data } : { found: false };
   }
 
-  if (state) state.personalReceived = true;
   await applyPersonal(videoId, lookup, state);
+  if (state) state.personalReceived = true;
   markAnswered(state);
 }
 
@@ -379,21 +392,23 @@ function rememberServed(videoId: string, entry: ServedUnison): void {
   }
 }
 
-function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): void {
+async function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): Promise<void> {
   const { sourceMap } = providerParameters;
+  const responseData = lookup.found ? lookup.data : null;
+  const parsingTtml = responseData?.format === "ttml" && responseData.lyrics;
   for (const key of UNISON_KEYS) {
-    sourceMap[key].filled = true;
+    sourceMap[key].filled = !parsingTtml || (key !== "unison-richsynced" && key !== "unison-synced");
     sourceMap[key].lyricSourceResult = null;
   }
 
-  const responseData = lookup.found ? lookup.data : null;
   if (!responseData?.format || !responseData.lyrics) {
     rememberServed(providerParameters.videoId, { lookup, unisonData: null });
     return;
   }
 
   const unisonData = toUnisonData(responseData);
-  rememberServed(providerParameters.videoId, { lookup, unisonData });
+  const given: ServedUnison = { lookup, unisonData };
+  rememberServed(providerParameters.videoId, given);
 
   const result = {
     cacheAllowed: false,
@@ -404,11 +419,13 @@ function fill(providerParameters: ProviderParameters, lookup: UnisonLookup): voi
 
   switch (responseData.format) {
     case "ttml":
-      fillTtml(responseData.lyrics, providerParameters, {
+      await fillTtml(responseData.lyrics, providerParameters, {
         richsyncKey: "unison-richsynced",
         syncedKey: "unison-synced",
         ...result,
       });
+      // A pin can be waiting on this parse before a live session exists to refresh.
+      if (given.replacement && !providerParameters.signal.aborted) await fill(providerParameters, given.replacement);
       break;
     case "lrc": {
       const lrc = parseLRC(responseData.lyrics, providerParameters.duration * 1000);
@@ -463,8 +480,12 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
   }
 
   if (cached) {
-    fill(providerParameters, cached.lookup);
-    if (!streams.has(videoId) && !recentlyValidated(cached)) void revalidate(videoId);
+    await fill(providerParameters, cached.lookup);
+    const given = served.get(videoId);
+    // A personal answer may have replaced this lookup while the worker was parsing.
+    if (given?.lookup === cached.lookup && !signal.aborted && !streams.has(videoId) && !recentlyValidated(cached)) {
+      given.revalidation ??= revalidate(videoId);
+    }
     return;
   }
 
@@ -474,5 +495,5 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
   });
   if (signal.aborted) return;
   if (lookup) await writeCached(videoId, lookup, true);
-  if (!signal.aborted) fill(providerParameters, lookup ?? { found: false });
+  if (!signal.aborted) await fill(providerParameters, lookup ?? { found: false });
 }

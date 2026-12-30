@@ -7,8 +7,15 @@ import type { Rule } from "@core/lyricsTheme/program";
 import { FETCH_LYRICS_LOG, LYRICS_TAB_HIDDEN_LOG, SEEK_EVENT, SERVER_ERROR_LOG, TAB_HEADER_CLASS } from "@constants";
 import { AppState, type PlayerDetails, reloadLyrics } from "@core/appState";
 import { t } from "@core/i18n";
-import { type LineData, type LyricsData, processLyrics } from "@modules/lyrics/injectLyrics";
-import { flushLoader, refreshDockSources, refreshShownUnisonData, renderLoader } from "@modules/ui/dom";
+import { type LineData, type LyricsData, prepareLyrics, processLyrics } from "@modules/lyrics/injectLyrics";
+import {
+  cleanup,
+  flushLoader,
+  hideLoader,
+  refreshDockSources,
+  refreshShownUnisonData,
+  renderLoader,
+} from "@modules/ui/dom";
 import { isLyricsWantedOffTab, publishSecondaryViews } from "@modules/ui/secondaryViews";
 import type { Lyric, LyricSourceResult, ProviderParameters, SourceMapType } from "./providers/shared";
 import {
@@ -24,18 +31,25 @@ import {
   unisonRanksAbove,
 } from "@modules/lyrics/providerPin";
 import { getLyrics, type LyricSourceKey, newSourceMap, providerPriority, settledLyrics } from "./providers/shared";
-import { setUnisonListeners } from "@modules/lyrics/providers/unison";
+import { setUnisonListeners, waitForUnison } from "@modules/lyrics/providers/unison";
 import { createSelection, type Selection } from "@modules/lyrics/selection";
 import { agreeingKeys, lyricsMatch } from "@modules/lyrics/sourceAgreement";
 import { awaitUnifiedStream } from "./providers/unified";
 import type { YTLyricSourceResult } from "./providers/yt";
-import { getSongAlbum, getSongMetadata, type SegmentMap, type VideoMetadata } from "./requestSniffer/requestSniffer";
+import {
+  getPrefetchSong,
+  getSongAlbum,
+  getSongMetadata,
+  type SegmentMap,
+  type VideoMetadata,
+} from "@modules/lyrics/requestSniffer/requestSniffer";
 import { getSegmentMapTimeShiftMs, retimeToSegmentMap } from "@modules/lyrics/segmentMap";
 import { clearCache as clearTranslationCache } from "./translation";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { resetPlaybackClock, resumeAllAutoscroll } from "@modules/ui/lyricsRenderer";
 import { fullscreen, matchedViewport, viewportQueries, instrumentalFilter, sourceSync } from "@core/lyricsTheme/state";
-import { logCore } from "@core/logger";
+import { warmLyricFonts } from "@modules/ui/rendererWasm";
+import { logCore, logError } from "@core/logger";
 
 let filterRules: Rule[] = [];
 let playing = false;
@@ -71,15 +85,21 @@ export function refreshInstrumentalFilter({
 }
 
 /** The song whose lyrics are being chosen or shown; late Unison answers are fed back into it. */
-let activeSession: {
+interface Session {
   videoId: string;
   signal: AbortSignal;
   selection: Selection<LyricSourceKey, LyricSourceResult>;
   refreshUnison: () => Promise<void>;
-} | null = null;
+}
+let activeSession: Session | null = null;
+let queued: ReturnType<typeof startRequest> | null = null;
 
 setUnisonListeners({
   onLyricsChanged: videoId => {
+    if (queued?.videoId === videoId) {
+      if (queued.session) void queued.session.refreshUnison();
+      else cancelPrefetch();
+    }
     const session = activeSession;
     if (!session || session.videoId !== videoId || session.signal.aborted) return;
     logCore("Unison lyrics changed, re-evaluating");
@@ -191,8 +211,11 @@ function unisonLyricIn(sourceMap: SourceMapType): (UnisonLyric & { vote: number 
   return null;
 }
 
-async function resolvePin(videoId: string, providerParameters: ProviderParameters): Promise<LyricSourceKey | null> {
-  const manual = AppState.manualProviderKey;
+async function resolvePin(
+  videoId: string,
+  providerParameters: ProviderParameters,
+  manual: LyricSourceKey | null
+): Promise<LyricSourceKey | null> {
   const stored = manual ? null : await loadProviderPin(videoId);
   const pinned = manual ?? stored?.key ?? null;
   if (!pinned) return null;
@@ -210,7 +233,10 @@ async function resolvePin(videoId: string, providerParameters: ProviderParameter
   const unison = unisonLyricIn(providerParameters.sourceMap);
   const override = stored && unisonOverride(providerPriority, stored, unison);
   if (override && unison) {
-    void saveProviderPin(videoId, { key: override, unisonLyricsId: unison.lyricsId });
+    void providerParameters.whenPlaying?.then(() => {
+      if (!providerParameters.signal.aborted)
+        void saveProviderPin(videoId, { key: override, unisonLyricsId: unison.lyricsId });
+    });
     return pinWithVote(override, unison.vote);
   }
   return pinWithVote(pinned, unison?.vote);
@@ -238,206 +264,215 @@ async function completeSourceProbe(providerParameters: ProviderParameters, signa
   }
 }
 
-/**
- * Main function to create and inject lyrics for the current song.
- * Handles caching, API requests, and fallback mechanisms.
- *
- * @param detail - Song and player details
- * @param signal - signal to cancel injection
- */
-export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): Promise<void> {
-  let song = detail.song;
-  let artist = detail.artist;
-  let videoId = detail.videoId;
-  let duration = Number(detail.duration);
-  const audioTrackData = detail.audioTrackData;
-  const isMusicVideo = detail.contentRect.width !== 0 && detail.contentRect.height !== 0;
+async function applyProviderMetadata(params: ProviderParameters): Promise<void> {
+  try {
+    const meta = await getLyrics(params, "metadata");
+    if (meta?.album) params.album = meta.album;
+    if (meta?.song) params.song = meta.song;
+    if (meta?.artist) params.artist = meta.artist;
+    if (meta?.duration) params.duration = meta.duration;
+  } catch (err) {
+    logCore(err);
+  }
+}
 
-  if (!videoId) {
-    logCore(SERVER_ERROR_LOG, "Invalid video id");
-    return;
+interface Song {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  isVideo: boolean;
+  counterpartVideoId?: string | null;
+  segmentMap?: SegmentMap | null;
+}
+
+function providerId(song: Song): string {
+  return song.isVideo && song.segmentMap && song.counterpartVideoId ? song.counterpartVideoId : song.id;
+}
+
+function timedLyrics(song: Song, result: LyricSourceResult) {
+  const lines = result.lyrics!;
+  if (
+    song.segmentMap &&
+    song.isVideo !== (result.musicVideoSynced === true) &&
+    lines.some(line => line.startTimeMs !== 0)
+  ) {
+    return { lyrics: retimeToSegmentMap(lines, song.segmentMap, song.duration * 1000), musicVideoSynced: song.isVideo };
+  }
+  return { lyrics: lines, musicVideoSynced: result.musicVideoSynced };
+}
+
+function prepare(song: Song, result: LyricSourceResult) {
+  const timed = timedLyrics(song, result);
+  return { result, timed, analysis: prepareLyrics(timed.lyrics) };
+}
+
+export function cancelPrefetch(unlessPlaying?: string): void {
+  if (!queued || queued.id === unlessPlaying) return;
+  queued.controller.abort();
+  queued = null;
+}
+
+interface ReadyPrefetch {
+  videoId: string;
+  prefetched: Song;
+  confirm: (detail: PlayerDetails) => void;
+}
+
+export type LyricPlayback = PlayerDetails | ReadyPrefetch;
+
+export function readyPrefetch(videoId: string): ReadyPrefetch | null {
+  if (!queued || queued.id !== videoId || queued.priority !== providerPriority || !queued.ready) return null;
+  const metadata = getPrefetchSong(videoId);
+  if (!metadata?.durationMs || !metadata.title.trim() || !metadata.artist.trim()) return null;
+  const prefetched = { ...metadata, duration: Math.round(metadata.durationMs / 1000) };
+  if (queued.videoId !== providerId(prefetched)) return null;
+  return { videoId, prefetched, confirm: queued.confirm };
+}
+
+const WARM_FONTS_SECONDS = 5;
+const PREPARE_VIEW_SECONDS = 2;
+
+export function prefetchLyrics(next: VideoMetadata, remaining: number): void {
+  if (queued && (queued.id !== next.id || queued.priority !== providerPriority)) cancelPrefetch();
+  if (!queued) {
+    if (!next.title.trim() || !next.artist.trim()) return;
+    logCore("Prefetching for: ", next.title, next.artist);
+    queued = startRequest({ ...next, duration: Math.round(next.durationMs / 1000) }, null);
+    const request = queued;
+    void request.done.catch(error => {
+      if (queued === request) cancelPrefetch();
+      logError(error);
+    });
+  }
+  queued.prepareNext(remaining);
+}
+
+// One request owns the providers, selection and any pending upgrades. Only playback
+// attaches a view and supplies the caption tracks and the deadline for YouTube lyrics.
+function startRequest(song: Song, manual: LyricSourceKey | null) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  const videoId = providerId(song);
+  const swappedVideoId = videoId !== song.id;
+  const priority = providerPriority;
+  const sourceMap = newSourceMap();
+  const { promise: whenPlaying, resolve: activate } = Promise.withResolvers<void>();
+  const providerParameters: ProviderParameters = {
+    song: song.title.trim(),
+    artist: normalizeArtist(song.artist),
+    duration: song.duration,
+    videoId,
+    audioTrackData: null,
+    album: song.album,
+    sourceMap,
+    alwaysFetchMetadata: swappedVideoId,
+    whenPlaying,
+    signal,
+  };
+  let session: Session | null = null;
+  let live = false;
+  let hasShownLyrics = false;
+  let settled = false;
+  let songKey = song.id;
+  let handoff = false;
+  let remaining = Infinity;
+  let cancelPreparation: (() => void) | undefined;
+  let prepared: ReturnType<typeof prepare> | undefined;
+  signal.addEventListener(
+    "abort",
+    () => {
+      cancelPreparation?.();
+      session?.selection.dispose();
+      activate();
+    },
+    { once: true }
+  );
+
+  function bestResult() {
+    return session ? session.selection.best()?.result : sourceMap["yt-lyrics"].lyricSourceResult;
   }
 
-  let shouldCleanupLoader = false;
-
-  try {
-    // We should get recalled if we were executed without a valid song/artist and aren't able to get lyrics
-
-    let matchingSong = await getSongMetadata(videoId, 1, signal);
-    let swappedVideoId = false;
-    if (signal.aborted) return;
-    let segmentMap = matchingSong?.segmentMap || null;
-    const current = AppState.lyricData;
-    const isSoftReload = current?.videoId === videoId;
-    const isCounterpartSwitch =
-      !!current && !isSoftReload && matchingSong?.counterpartVideoId === current.videoId && !!segmentMap;
-
-    if (isSoftReload || isCounterpartSwitch) {
-      if (isCounterpartSwitch && segmentMap) {
-        applySegmentMapToLyrics(current, mainView.lines, segmentMap);
-        // Another switch can arrive before the refetch finishes. Track the timing now on screen.
-        current.videoId = videoId;
-      }
-      AppState.suppressZeroTime = Date.now() + 5000;
-      AppState.areLyricsTicking = true;
-      publishSecondaryViews();
-      logCore("Keeping current lyrics while fetching a replacement");
-    } else {
-      renderLoader();
-      shouldCleanupLoader = true;
-      clearTranslationCache();
-      AppState.areLyricsLoaded = false;
-      AppState.areLyricsTicking = false;
-      AppState.suppressZeroTime = 0;
-      resetPlaybackClock();
-      matchingSong = await getSongMetadata(videoId, 250, signal);
-      if (signal.aborted) return;
-      segmentMap = matchingSong?.segmentMap || null;
+  function prepareNext(seconds = remaining) {
+    if (signal.aborted || live) return;
+    remaining = seconds;
+    if (remaining > PREPARE_VIEW_SECONDS) {
+      cancelPreparation?.();
+      cancelPreparation = undefined;
     }
-
-    if (matchingSong) {
-      song = matchingSong.title;
-      artist = matchingSong.artist || artist;
-
-      if (isMusicVideo && matchingSong.counterpartVideoId && matchingSong.segmentMap) {
-        logCore("Switching VideoId to Audio Id");
-        swappedVideoId = true;
-        videoId = matchingSong.counterpartVideoId;
-      }
+    if (!(remaining <= WARM_FONTS_SECONDS)) return;
+    const result = bestResult();
+    if (result !== prepared?.result) {
+      cancelPreparation?.();
+      cancelPreparation = undefined;
+      prepared = undefined;
+      if (!result?.lyrics?.length) return;
+      prepared = prepare(song, result);
+      void warmLyricFonts(prepared.timed.lyrics, result.language, signal).catch(logCore);
     }
-
-    const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1];
-    if (tabSelector?.getAttribute("aria-selected") !== "true" && !isLyricsWantedOffTab()) {
-      AppState.areLyricsLoaded = false;
-      AppState.areLyricsTicking = false;
-      AppState.lyricInjectionFailed = true;
-      logCore(LYRICS_TAB_HIDDEN_LOG);
-      return;
+    if (prepared && remaining <= PREPARE_VIEW_SECONDS) {
+      cancelPreparation ??= mainView.prepareLyrics(prepared.timed.lyrics, prepared.result.language);
     }
+  }
 
-    song = song.trim();
-    artist = normalizeArtist(artist);
-    let album = await getSongAlbum(videoId, signal);
-    if (!album) {
-      album = "";
-    }
-
-    // Check for empty strings after trimming
-    if (!song || !artist) {
-      logCore(SERVER_ERROR_LOG, "Empty song or artist name");
-      return;
-    }
-
-    if (signal.aborted) {
-      return;
-    }
-
-    logCore(FETCH_LYRICS_LOG, song, artist);
-
-    let sourceMap = newSourceMap();
-
-    // We depend on the cubey lyrics to fetch certain metadata, so we always call it even if it isn't the top priority
-    let providerParameters: ProviderParameters = {
-      song,
-      artist,
-      duration,
+  function show(provider: LyricSourceKey | undefined, result: LyricSourceResult, provisional = false) {
+    if (!live || signal.aborted || !result.lyrics?.length) return;
+    logCore(
+      (AppState.lyricData?.songKey === songKey ? "Upgrading to lyrics from " : "Got Lyrics from ") + result.source
+    );
+    const ready = prepared?.result === result ? prepared : prepare(song, result);
+    prepared = undefined;
+    const data: LyricSourceResultWithMeta = {
+      song: providerParameters.song,
+      artist: providerParameters.artist,
+      album: providerParameters.album || "",
+      duration: providerParameters.duration,
       videoId,
-      audioTrackData,
-      album,
-      sourceMap,
-      alwaysFetchMetadata: swappedVideoId,
-      signal,
+      providerKey: provider,
+      ...result,
+      ...ready.timed,
+      playbackVideoId: song.id,
+      songKey,
     };
-    // The player can switch between a video and its audio counterpart. Both keep the
-    // original renderer key, even if a later metadata lookup picks a different provider ID.
-    const songKey = current && (isSoftReload || isCounterpartSwitch) ? current.songKey : videoId;
-    let ytLyricsEarlyInjectAbortController = new AbortController();
+    if (!provisional) {
+      recordAvailableProviders(sourceMap);
+      AppState.lastLoadedVideoId = song.id;
+    }
+    processLyrics(document, data, { provisional, signal, handoff, prepared: ready.analysis, searchDone: done });
+    retainParsedLyrics(data);
+    hasShownLyrics = !provisional;
+  }
 
-    let ytLyricsPromise = getLyrics(providerParameters, "yt-lyrics")
+  const showNotFound = () =>
+    show(undefined, {
+      lyrics: [{ startTimeMs: 0, words: t("lyrics_notFound"), durationMs: 0 }],
+      source: "Unknown",
+      sourceHref: "",
+      musicVideoSynced: false,
+      cacheAllowed: false,
+    });
+
+  async function fetchSources() {
+    providerParameters.album = (await getSongAlbum(videoId, signal)) || song.album;
+    if (signal.aborted) return;
+    const ytLyricsPromise = getLyrics(providerParameters, "yt-lyrics")
       .then(lyrics => {
-        if (!AppState.areLyricsLoaded && lyrics && !signal.aborted) {
-          if (!ytLyricsEarlyInjectAbortController.signal.aborted) {
-            logCore("Temporarily Using YT Music Lyrics while we wait for synced lyrics to load");
-            let lyricsWithMeta = {
-              ...lyrics,
-              song: providerParameters.song,
-              artist: providerParameters.artist,
-              duration: providerParameters.duration,
-              videoId: providerParameters.videoId,
-              playbackVideoId: detail.videoId,
-              songKey,
-              album: providerParameters.album || "",
-            };
-
-            processLyrics(document, lyricsWithMeta, true, signal);
-            retainParsedLyrics(lyricsWithMeta);
-          }
-        }
+        if (live && !signal.aborted && !hasShownLyrics && !AppState.areLyricsLoaded && lyrics) {
+          show(undefined, lyrics, true);
+        } else if (!session) prepareNext();
         return lyrics;
       })
-      .catch(err => {
-        logCore(err);
+      .catch(error => {
+        logCore(error);
         return null;
       });
 
     await applyProviderMetadata(providerParameters);
-
-    const pinnedProvider = await resolvePin(detail.videoId, providerParameters);
-    const orderedProviders = orderByPin(providerPriority, pinnedProvider);
     if (signal.aborted) return;
-
-    const show = (provider: LyricSourceKey | undefined, sourceLyrics: LyricSourceResult) => {
-      if (signal.aborted || !sourceLyrics.lyrics) return;
-      // The timing already matches this view, so no segment map is needed.
-      const songSegmentMap = isMusicVideo === (sourceLyrics.musicVideoSynced === true) ? null : segmentMap;
-      logCore(
-        (AppState.lyricData?.songKey === songKey ? "Upgrading to lyrics from " : "Got Lyrics from ") +
-          sourceLyrics.source
-      );
-
-      // Preserve song and artist information in the lyrics data for the "Add Lyrics" button
-      const lyricsWithMeta: LyricSourceResultWithMeta = {
-        song: providerParameters.song,
-        artist: providerParameters.artist,
-        album: providerParameters.album || "",
-        duration: providerParameters.duration,
-        videoId: providerParameters.videoId,
-        providerKey: provider,
-        ...sourceLyrics,
-        playbackVideoId: detail.videoId,
-        songKey,
-      };
-
-      // Re-timed here, before anything is built, so the silences the other version opens can be
-      // filled with instrumental lines, and every view builds from the same lines. Unsynced lines
-      // have no timing to move. The outro is filled to the length of what is playing, which is not
-      // the provider's duration once the video id was swapped for its audio counterpart.
-      if (songSegmentMap !== null && sourceLyrics.lyrics.some(line => line.startTimeMs !== 0)) {
-        lyricsWithMeta.lyrics = retimeToSegmentMap(sourceLyrics.lyrics, songSegmentMap, duration * 1000);
-        lyricsWithMeta.musicVideoSynced = isMusicVideo;
-      }
-
-      recordAvailableProviders(sourceMap);
-      AppState.lastLoadedVideoId = detail.videoId;
-      processLyrics(document, lyricsWithMeta, false, signal);
-      retainParsedLyrics(lyricsWithMeta);
-      shouldCleanupLoader = false;
-    };
-
-    const showNotFound = () =>
-      show(undefined, {
-        lyrics: [
-          {
-            startTimeMs: 0,
-            words: t("lyrics_notFound"),
-            durationMs: 0,
-          },
-        ],
-        source: "Unknown",
-        sourceHref: "",
-        musicVideoSynced: false,
-        cacheAllowed: false,
-      });
+    const pinnedProvider = await resolvePin(song.id, providerParameters, manual);
+    if (signal.aborted) return;
+    const orderedProviders = orderByPin(priority, pinnedProvider);
 
     // A source the listener picked by hand is shown whatever the checks say; they only withhold the rest.
     let savedOverridingPick = false;
@@ -445,9 +480,9 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       if (pinnedProvider && keepsPin(pinnedProvider, provider)) {
         // Picking the top source saves no pin, since it normally shows by itself. One that only shows
         // because the pick overrode a check has to be remembered, or it is withheld again next time.
-        if (!savedOverridingPick && pinnedProvider === AppState.manualProviderKey) {
+        if (!savedOverridingPick && pinnedProvider === manual) {
           savedOverridingPick = true;
-          void saveProviderPin(detail.videoId, {
+          void saveProviderPin(song.id, {
             key: pinnedProvider,
             unisonLyricsId: AppState.availableUnisonLyricsId,
           });
@@ -457,7 +492,6 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       return false;
     };
 
-    let hasShownLyrics = false;
     const selection = createSelection<LyricSourceKey, LyricSourceResult>({
       order: orderedProviders,
       isVisible: (provider, result) => {
@@ -471,11 +505,13 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
         );
       },
       display: (provider, sourceLyrics) => {
-        ytLyricsEarlyInjectAbortController.abort("Lyrics are ready");
-        show(provider, sourceLyrics);
-        hasShownLyrics = true;
+        if (live) show(provider, sourceLyrics);
+        else prepareNext();
       },
-      displayNone: showNotFound,
+      displayNone: () => {
+        // Withheld sources can still be reinstated after the agreement check.
+        if (settled) showNotFound();
+      },
     });
 
     const isCheckedAgainstYt = (provider: LyricSourceKey) => !isUnisonKey(provider) && provider !== "yt-lyrics";
@@ -527,7 +563,16 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
 
     const run = async (provider: LyricSourceKey): Promise<void> => {
       try {
-        await getLyrics(providerParameters, provider);
+        if (provider === "yt-lyrics") await ytLyricsPromise;
+        else {
+          if (provider === "yt-captions") await whenPlaying;
+          await getLyrics(providerParameters, provider);
+          if (!live && !sourceMap[provider].filled && !signal.aborted) {
+            // A failed stream leaves unanswered sources unfilled. Give playback its usual retry.
+            await whenPlaying;
+            await getLyrics(providerParameters, provider);
+          }
+        }
       } catch (err) {
         logCore(err);
       }
@@ -535,28 +580,33 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       await evaluate(provider);
     };
 
-    activeSession?.selection.dispose();
-    activeSession = {
+    let refreshing: Promise<void> | undefined;
+    async function refreshUnison() {
+      // The saved pin was decided from the previous Unison answer, so decide it again.
+      if (pinnedProvider && (isUnisonKey(pinnedProvider) || unisonRanksAbove(priority, pinnedProvider))) {
+        if (live) reloadLyrics();
+        else cancelPrefetch();
+        return;
+      }
+      const unisonKeys = orderedProviders.filter(isUnisonKey);
+      // A request still finishing would be joined instead of refilled, and report the old lyrics.
+      await Promise.allSettled(unisonKeys.map(key => settledLyrics(providerParameters, key)));
+      if (signal.aborted) return;
+      for (const key of unisonKeys) {
+        sourceMap[key].filled = false;
+        selection.report(key, { kind: "pending" });
+      }
+      await Promise.all(unisonKeys.map(run));
+    }
+
+    session = {
       videoId,
       signal,
       selection,
-      refreshUnison: async () => {
-        // The saved pin was decided from the previous Unison answer, so decide it again.
-        if (pinnedProvider && (isUnisonKey(pinnedProvider) || unisonRanksAbove(providerPriority, pinnedProvider))) {
-          reloadLyrics();
-          return;
-        }
-        const unisonKeys = orderedProviders.filter(isUnisonKey);
-        // A request still finishing would be joined instead of refilled, and report the old lyrics.
-        await Promise.allSettled(unisonKeys.map(key => settledLyrics(providerParameters, key)));
-        if (signal.aborted) return;
-        for (const key of unisonKeys) {
-          sourceMap[key].filled = false;
-          selection.report(key, { kind: "pending" });
-        }
-        await Promise.all(unisonKeys.map(run));
-      },
+      refreshUnison: () => (refreshing = refreshUnison()),
     };
+
+    if (live) activeSession = session;
 
     // Unison is not checked against YouTube and can answer much later, so the verdict does not wait on it.
     const ytChecked = orderedProviders.filter(isCheckedAgainstYt);
@@ -565,73 +615,184 @@ export async function createLyrics(detail: PlayerDetails, signal: AbortSignal): 
       Promise.allSettled(ytChecked.map(run)).then(reinstateAgreeingSources),
       ...ytUnchecked.map(run),
     ]);
+    await whenPlaying;
     if (signal.aborted) return;
+
+    // Show usable lyrics immediately. Only a negative verdict needs to wait for
+    // Unison's personal answer and any parsing it triggered.
+    const lines = selection.best()?.result.lyrics;
+    if (orderedProviders.some(isUnisonKey) && !lines?.some(line => line.startTimeMs !== 0)) {
+      await waitForUnison(videoId, signal);
+      await refreshing;
+      if (signal.aborted) return;
+    }
+    settled = true;
+    const winner = selection.best();
+    if (!winner) showNotFound();
+    else if (selection.displayedKey !== winner.key) selection.present();
 
     if (
       pinnedProvider &&
       !keepsPin(pinnedProvider, selection.displayedKey ?? undefined) &&
       !(swappedVideoId && isUnisonKey(pinnedProvider)) &&
-      pinnedVariants(providerPriority, pinnedProvider).every(key => sourceMap[key]?.filled)
+      pinnedVariants(priority, pinnedProvider).every(key => sourceMap[key]?.filled)
     ) {
-      void saveProviderPin(detail.videoId, null);
+      void saveProviderPin(song.id, null);
     }
 
-    if (!hasShownLyrics) {
-      ytLyricsEarlyInjectAbortController.abort("No lyrics found");
-      showNotFound();
-    } else if (recordAvailableProviders(sourceMap)) {
+    if (recordAvailableProviders(sourceMap)) {
       refreshDockSources();
     }
     void completeSourceProbe(providerParameters, signal);
-  } finally {
-    if (shouldCleanupLoader && !signal.aborted) {
-      flushLoader();
-    }
   }
-}
 
-async function applyProviderMetadata(params: ProviderParameters): Promise<void> {
-  try {
-    const meta = await getLyrics(params, "metadata");
-    if (meta?.album) params.album = meta.album;
-    if (meta?.song) params.song = meta.song;
-    if (meta?.artist) params.artist = meta.artist;
-    if (meta?.duration) params.duration = meta.duration;
-  } catch (err) {
-    logCore(err);
-  }
-}
-
-export async function preFetchLyrics(next: VideoMetadata, signal: AbortSignal): Promise<void> {
-  const song = next.title.trim();
-  const artist = normalizeArtist(next.artist);
-  const duration = Math.round(next.durationMs / 1000);
-  const album = (await getSongAlbum(next.id, signal)) || next.album;
-  if (signal.aborted || !song || !artist) return;
-
-  logCore("Prefetching for: ", song, artist);
-  const providerParameters: ProviderParameters = {
-    song,
-    artist,
-    duration,
-    videoId: next.id,
-    audioTrackData: null,
-    album,
-    sourceMap: newSourceMap(),
-    alwaysFetchMetadata: false,
-    signal,
-  };
-
-  await applyProviderMetadata(providerParameters);
-  for (const provider of providerPriority) {
+  // A queue ID is enough to present lyrics. Captions need the new player's audio track.
+  function confirm(detail: PlayerDetails) {
     if (signal.aborted) return;
-    if (provider === "yt-lyrics" || provider === "yt-captions") continue;
+    providerParameters.audioTrackData = detail.audioTrackData;
+    if (!sourceMap.metadata.lyricSourceResult?.duration) providerParameters.duration = Number(detail.duration);
+    activate();
+  }
 
-    try {
-      const result = await getLyrics(providerParameters, provider);
-      if (result?.lyrics?.length) break;
-    } catch (err) {
-      logCore(err);
+  const done = fetchSources();
+  return {
+    id: song.id,
+    videoId,
+    priority,
+    controller,
+    done,
+    prepareNext,
+    confirm,
+    get ready() {
+      return !!bestResult()?.lyrics?.length;
+    },
+    get session() {
+      return session;
+    },
+    get shown() {
+      return hasShownLyrics;
+    },
+    play(current: Song, detail: PlayerDetails | null, rendererKey: string) {
+      if (
+        current.segmentMap !== song.segmentMap ||
+        (song.segmentMap && (current.isVideo !== song.isVideo || current.duration !== song.duration))
+      ) {
+        prepared = undefined;
+      }
+      song = current;
+      songKey = rendererKey;
+      live = true;
+      activeSession = session;
+      if (detail) confirm(detail);
+      handoff = true;
+      if (session) session.selection.present();
+      else {
+        // YouTube can answer before metadata and pins finish setting up the selection.
+        const early = sourceMap["yt-lyrics"].lyricSourceResult;
+        if (early && !AppState.areLyricsLoaded) show(undefined, early, true);
+      }
+      handoff = false;
+      cancelPreparation?.();
+      cancelPreparation = undefined;
+    },
+  };
+}
+
+export async function createLyrics(detail: LyricPlayback, signal: AbortSignal): Promise<void> {
+  const { videoId } = detail;
+  if (!videoId) {
+    logCore(SERVER_ERROR_LOG, "Invalid video id");
+    return;
+  }
+
+  let shouldCleanupLoader = false;
+  try {
+    let matchingSong = "prefetched" in detail ? detail.prefetched : await getSongMetadata(videoId, 1, signal);
+    if (signal.aborted) return;
+    const segmentMap = matchingSong?.segmentMap;
+    const current = AppState.lyricData;
+    const isSoftReload = current?.videoId === videoId;
+    const isCounterpartSwitch =
+      !!current && !isSoftReload && matchingSong?.counterpartVideoId === current.videoId && !!segmentMap;
+    const newSong = !isSoftReload && !isCounterpartSwitch;
+
+    if (!newSong) {
+      if (isCounterpartSwitch && segmentMap) {
+        applySegmentMapToLyrics(current, mainView.lines, segmentMap);
+        // Another switch can arrive before the refetch finishes. Track the timing now on screen.
+        current.videoId = videoId;
+      }
+      AppState.suppressZeroTime = Date.now() + 5000;
+      AppState.areLyricsTicking = true;
+      publishSecondaryViews();
+      logCore("Keeping current lyrics while fetching a replacement");
+    } else {
+      clearTranslationCache();
+      AppState.areLyricsLoaded = false;
+      AppState.areLyricsTicking = false;
+      AppState.suppressZeroTime = 0;
+      if (!matchingSong) {
+        resetPlaybackClock();
+        renderLoader();
+        shouldCleanupLoader = true;
+        matchingSong = await getSongMetadata(videoId, 250, signal);
+        if (signal.aborted) return;
+      }
     }
+
+    const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1];
+    if (tabSelector?.getAttribute("aria-selected") !== "true" && !isLyricsWantedOffTab()) {
+      AppState.areLyricsLoaded = false;
+      AppState.areLyricsTicking = false;
+      AppState.lyricInjectionFailed = true;
+      if (newSong && !shouldCleanupLoader) cleanup();
+      logCore(LYRICS_TAB_HIDDEN_LOG);
+      return;
+    }
+
+    const song: Song =
+      "prefetched" in detail
+        ? detail.prefetched
+        : {
+            id: videoId,
+            title: matchingSong?.title || detail.song,
+            artist: matchingSong?.artist || detail.artist,
+            album: matchingSong?.album || "",
+            duration: Number(detail.duration),
+            isVideo: detail.contentRect.width !== 0 && detail.contentRect.height !== 0,
+            counterpartVideoId: matchingSong?.counterpartVideoId,
+            segmentMap: matchingSong?.segmentMap,
+          };
+    if (!song.title.trim() || !song.artist.trim()) {
+      logCore(SERVER_ERROR_LOG, "Empty song or artist name");
+      return;
+    }
+
+    logCore(FETCH_LYRICS_LOG, song.title, song.artist);
+    if (
+      queued &&
+      (queued.id !== videoId ||
+        queued.videoId !== providerId(song) ||
+        queued.priority !== providerPriority ||
+        AppState.manualProviderKey)
+    ) {
+      cancelPrefetch();
+    }
+    const request = queued ?? startRequest(song, AppState.manualProviderKey);
+    queued = null;
+    signal.addEventListener("abort", () => request.controller.abort(), { once: true });
+    request.play(song, "prefetched" in detail ? null : detail, current && !newSong ? current.songKey : videoId);
+    if (newSong && !shouldCleanupLoader) {
+      if (AppState.areLyricsLoaded) hideLoader();
+      else {
+        resetPlaybackClock();
+        renderLoader();
+        shouldCleanupLoader = true;
+      }
+    }
+    await request.done;
+    if (request.shown) shouldCleanupLoader = false;
+  } finally {
+    if (shouldCleanupLoader && !signal.aborted) flushLoader();
   }
 }

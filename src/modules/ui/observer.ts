@@ -16,7 +16,7 @@ import { isKaraokeActive } from "@modules/karaoke/state";
 import { refreshThemeFullscreen } from "@modules/ui/lyricsRenderer";
 import { setArtworkTrack } from "@modules/ui/animatedArtwork";
 import { setThemeArtwork } from "@modules/ui/mediaColors";
-import { preFetchLyrics, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
+import { cancelPrefetch, prefetchLyrics, readyPrefetch, refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import {
   getArtworkMetadata,
   getPrefetchSong,
@@ -42,10 +42,9 @@ import { isLyricsWantedOffTab } from "@modules/ui/secondaryViews";
 import { logCore, logError } from "@core/logger";
 import {
   addThumbnail,
-  cleanup,
   injectSongAttributes,
+  isAdPlaying,
   preloadHighResThumbnail,
-  renderLoader,
   resetThumbnailState,
   showYtThumbnail,
   updateFullscreenControlsSnapshot,
@@ -298,9 +297,8 @@ export function lyricReloader(): void {
     onReaderClick(tab2, () => {
       if (!AppState.areLyricsLoaded) {
         logCore(LYRICS_TAB_CLICKED_LOG);
-        cleanup();
-        renderLoader();
         reloadLyrics();
+        setTimeout(() => document.dispatchEvent(new Event("blyrics-request-player-time")), 0);
       }
     });
 
@@ -313,22 +311,20 @@ export function lyricReloader(): void {
 let prefetch: {
   videoId: string;
   firstSeen: number;
-  controller?: AbortController;
+  thumbnailWarmed?: boolean;
   artworkWarmed?: boolean;
 } | null = null;
 
 function updatePrefetch(detail: PlayerDetails): void {
+  if (AppState.lastLoadedVideoId !== detail.videoId) return;
   const nextId = getQueueVideoId(detail.nextQueueItem);
   if (prefetch && prefetch.videoId !== nextId) {
-    prefetch.controller?.abort();
+    cancelPrefetch();
     prefetch = null;
   }
   if (!nextId || nextId === detail.videoId || !AppState.areLyricsLoaded) return;
 
-  if (!AppState.areLyricsTicking && !isLyricsWantedOffTab() && AppState.lastLoadedVideoId !== detail.videoId) return;
   prefetch ??= { videoId: nextId, firstSeen: performance.now() };
-
-  if (prefetch.controller && (!AppState.isPictureInPictureOpen || prefetch.artworkWarmed)) return;
 
   const fallback =
     performance.now() - prefetch.firstSeen >= PREFETCH_METADATA_WAIT_MS ? detail.nextQueueItem : undefined;
@@ -339,10 +335,45 @@ function updatePrefetch(detail: PlayerDetails): void {
     preloadArtwork(next.thumbnail.url);
     prefetch.artworkWarmed = true;
   }
-  if (prefetch.controller) return;
-  prefetch.controller = new AbortController();
-  preloadHighResThumbnail(next.smallThumbnail);
-  void preFetchLyrics(next, prefetch.controller.signal).catch(logError);
+  if (!prefetch.thumbnailWarmed) {
+    preloadHighResThumbnail(next.smallThumbnail);
+    prefetch.thumbnailWarmed = true;
+  }
+  prefetchLyrics(next, Number(detail.duration) - detail.currentTime);
+}
+
+function updateSongDetails(detail: PlayerDetails, signal: AbortSignal): void {
+  AppState.queueSongDetailsInjection = !document.getElementById("main-panel");
+  if (AppState.queueSongDetailsInjection) return;
+  injectSongAttributes(detail.song, detail.artist);
+  void getSongAlbum(detail.videoId, signal).then(album => {
+    if (album && !signal.aborted) injectSongAttributes(detail.song, detail.artist, album);
+  });
+}
+
+function updateSongArtwork(detail: PlayerDetails, signal: AbortSignal): void {
+  setArtworkTrack();
+  const videoId = detail.videoId;
+  const applyArtwork = (songMetadata: VideoMetadata | null) => {
+    if (signal.aborted || AppState.lastVideoId !== videoId) return;
+
+    setArtworkTrack({
+      title: songMetadata?.title || detail.song,
+      artist: songMetadata?.artist || detail.artist,
+      album: songMetadata?.album || "",
+      duration: Math.round(songMetadata?.durationMs ? songMetadata.durationMs / 1000 : Number(detail.duration)),
+    });
+    if (songMetadata) {
+      setThemeArtwork(songMetadata.smallThumbnail.url);
+      addThumbnail(songMetadata.smallThumbnail);
+    } else {
+      const fallback = showYtThumbnail();
+      if (fallback) setThemeArtwork(fallback);
+    }
+  };
+  void getArtworkMetadata(videoId, 250, signal, () => applyArtwork(null)).then(metadata => {
+    if (metadata) applyArtwork(metadata);
+  });
 }
 
 /**
@@ -361,10 +392,37 @@ export function initializeLyrics(): void {
   });
   document.addEventListener("visibilitychange", syncPlayback);
 
+  let early: ReturnType<typeof readyPrefetch> = null;
+  document.addEventListener("blyrics-player-video-id", event => {
+    const videoId = (event as CustomEvent<string>).detail;
+    if (videoId !== prefetch?.videoId || videoId === AppState.lastVideoId || document.hidden || isAdPlaying()) return;
+    if (document.getElementsByClassName(TAB_HEADER_CLASS)[1]?.getAttribute("aria-selected") !== "true") return;
+    const next = readyPrefetch(videoId);
+    if (!next) return;
+
+    metadataAbortController?.abort();
+    resetThumbnailState();
+    prefetch = null;
+    early = next;
+    AppState.lastVideoId = videoId;
+    AppState.lastVideoDetails = null;
+    AppState.lyricInjectionFailed = false;
+    AppState.queueLyricInjection = false;
+    // The outgoing clock may still be at the end of the previous song.
+    AppState.playbackSnapshot = {
+      currentTimeS: 0,
+      durationS: next.prefetched.duration,
+      wallTime: Date.now(),
+      playbackRate: 1,
+      isPlaying: false,
+    };
+    handleModifications(next);
+  });
+
   // @ts-ignore
   document.addEventListener("blyrics-send-player-time", (event: CustomEvent<PlayerDetails>) => {
     const detail = event.detail;
-    if ((AppState.playbackSnapshot?.isPlaying ?? false) !== detail.playing) {
+    if (early || (AppState.playbackSnapshot?.isPlaying ?? false) !== detail.playing) {
       refreshInstrumentalFilter({ isPlaying: detail.playing });
     }
     AppState.playbackSnapshot = playbackSnapshot(detail);
@@ -374,62 +432,44 @@ export function initializeLyrics(): void {
     const currentVideoDetails = detail.song + " " + detail.artist;
 
     if (currentVideoId !== AppState.lastVideoId || currentVideoDetails !== AppState.lastVideoDetails) {
-      AppState.areLyricsTicking = false;
-      // Metadata can lag the actual song change. Stop the old providers immediately.
-      if (currentVideoId !== AppState.lastVideoId) AppState.lyricAbortController?.abort("Player changed songs");
+      const switching = currentVideoId !== AppState.lastVideoId;
+      const started = !switching && !AppState.lyricInjectionFailed && early?.videoId === currentVideoId ? early : null;
+      if (started) started.confirm(detail);
+      else AppState.areLyricsTicking = false;
+      early = null;
+      if (switching) AppState.lyricAbortController?.abort("Player changed songs");
       AppState.lastVideoId = currentVideoId;
       AppState.lastVideoDetails = currentVideoDetails;
       resetThumbnailState();
       metadataAbortController?.abort();
-      setArtworkTrack();
       if (!detail.song || !detail.artist) {
         logCore("Lyrics switched: Still waiting for metadata ", detail.videoId);
         return;
       }
       logCore(SONG_SWITCHED_LOG, detail.videoId);
 
-      AppState.queueLyricInjection = true;
-      AppState.queueSongDetailsInjection = true;
-      prefetch?.controller?.abort();
+      AppState.queueLyricInjection = !started;
+      AppState.queueSongDetailsInjection = false;
+      cancelPrefetch(currentVideoId);
       prefetch = null;
 
       const abortController = new AbortController();
       metadataAbortController = abortController;
 
-      const videoIdAtStart = detail.videoId;
-      const applyArtwork = (songMetadata: VideoMetadata | null) => {
-        if (abortController.signal.aborted || AppState.lastVideoId !== videoIdAtStart) return;
-
-        setArtworkTrack({
-          title: songMetadata?.title || detail.song,
-          artist: songMetadata?.artist || detail.artist,
-          album: songMetadata?.album || "",
-          duration: Math.round(songMetadata?.durationMs ? songMetadata.durationMs / 1000 : Number(detail.duration)),
-        });
-        if (songMetadata) {
-          setThemeArtwork(songMetadata.smallThumbnail.url);
-          addThumbnail(songMetadata.smallThumbnail);
-        } else {
-          const fallback = showYtThumbnail();
-          if (fallback) setThemeArtwork(fallback);
-        }
+      const updateDetails = () => {
+        if (abortController.signal.aborted) return;
+        updateSongArtwork(detail, abortController.signal);
+        updateSongDetails(detail, abortController.signal);
       };
-      void getArtworkMetadata(videoIdAtStart, 250, abortController.signal, () => applyArtwork(null)).then(metadata => {
-        if (metadata) applyArtwork(metadata);
-      });
+      if ((switching || started) && !document.hidden) {
+        // Measuring the thumbnail and rebuilding fullscreen controls can force layout of the entire player.
+        requestAnimationFrame(() => setTimeout(updateDetails, 0));
+      } else updateDetails();
+    } else if (AppState.queueSongDetailsInjection && metadataAbortController) {
+      updateSongDetails(detail, metadataAbortController.signal);
     }
 
     updatePrefetch(detail);
-
-    if (AppState.queueSongDetailsInjection && detail.song && detail.artist && document.getElementById("main-panel")) {
-      AppState.queueSongDetailsInjection = false;
-      injectSongAttributes(detail.song, detail.artist);
-      void getSongAlbum(detail.videoId).then(album => {
-        if (album && document.getElementById("blyrics-title")?.textContent === detail.song) {
-          injectSongAttributes(detail.song, detail.artist, album);
-        }
-      });
-    }
 
     if (AppState.lyricInjectionFailed && !isLyricsWantedOffTab()) {
       const tabSelector = document.getElementsByClassName(TAB_HEADER_CLASS)[1];

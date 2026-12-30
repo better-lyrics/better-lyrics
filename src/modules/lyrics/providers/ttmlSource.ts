@@ -19,7 +19,12 @@ interface FillTtmlOptions {
   contributors?: LyricContributor[];
 }
 
-export function fillTtml(
+export function parseProviderTtml(xml: string, songDurationMs: number) {
+  const parsed = parseTTMLContent(xml, { songDurationMs });
+  return { ...parsed, songwriters: TTMLParser.metadata(xml).songwriters };
+}
+
+export async function fillTtml(
   responseString: string,
   providerParameters: ProviderParameters,
   options: FillTtmlOptions = {
@@ -33,9 +38,17 @@ export function fillTtml(
 ) {
   const { richsyncKey, syncedKey, source, sourceHref, cacheAllowed, unisonData, contributors } = options;
 
-  const { lyrics, isWordSynced, language } = parseTTMLContent(responseString, {
-    songDurationMs: providerParameters.duration * 1000,
-  });
+  const { signal } = providerParameters;
+  if (signal.aborted) return;
+  const songDurationMs = providerParameters.duration * 1000;
+  let parsed: ReturnType<typeof parseProviderTtml> | undefined;
+  try {
+    parsed = await chrome.runtime.sendMessage({ action: "parseTtml", xml: responseString, songDurationMs });
+  } catch (error) {
+    logCore("TTML background parser unavailable", error);
+  }
+  if (signal.aborted) return;
+  const { lyrics, isWordSynced, language, songwriters } = parsed ?? parseProviderTtml(responseString, songDurationMs);
 
   if (lyrics.length === 0) {
     logCore(`No timed lines parsed from ${source} TTML (${responseString.length} chars)`);
@@ -53,7 +66,7 @@ export function fillTtml(
     musicVideoSynced: false,
     source,
     sourceHref,
-    songwriters: TTMLParser.metadata(responseString).songwriters,
+    songwriters,
     unisonData,
     contributors,
   };

@@ -129,7 +129,8 @@ function waitFor<T>(
   read: () => T | undefined,
   maxRetries: number,
   signal?: AbortSignal,
-  onSlow?: () => void
+  onSlow?: () => void,
+  startTimeout?: Promise<void>
 ): Promise<T | undefined> {
   if (signal?.aborted) return Promise.resolve(undefined);
   const current = read();
@@ -146,8 +147,13 @@ function waitFor<T>(
     };
     const abort = () => check(true);
     // The active song can show a fallback and keep waiting until the next song aborts the read.
-    const timer = setTimeout(onSlow ?? abort, (maxRetries + 2) * 20);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const arm = () => {
+      if (readers.has(check)) timer = setTimeout(onSlow ?? abort, (maxRetries + 2) * 20);
+    };
     readers.add(check);
+    if (startTimeout) void startTimeout.then(arm);
+    else arm();
     signal?.addEventListener("abort", abort, { once: true });
   });
 }
@@ -156,7 +162,12 @@ function lyricsFor(track?: Track): LyricsInfo | undefined {
   return track?.shelf === null ? unavailable : track?.shelf?.result;
 }
 
-export async function getLyrics(videoId: string, maxRetries = 250, signal?: AbortSignal): Promise<LyricsInfo> {
+export async function getLyrics(
+  videoId: string,
+  maxRetries = 250,
+  signal?: AbortSignal,
+  whenPlaying?: Promise<void>
+): Promise<LyricsInfo> {
   const result = await waitFor(
     () => {
       const track = tracks.get(videoId);
@@ -164,7 +175,9 @@ export async function getLyrics(videoId: string, maxRetries = 250, signal?: Abor
       return lyricsFor(track) ?? (other ? lyricsFor(tracks.get(other)) : undefined);
     },
     maxRetries,
-    signal
+    signal,
+    undefined,
+    whenPlaying
   );
   return result ?? unavailable;
 }

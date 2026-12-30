@@ -347,6 +347,7 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
       duration: 760ms;
       easing: linear(0, 0.55 25%, 1.04 65%, 1);
     }
+    song-switch { duration: 940ms; easing: linear; }
     above { duration: 800ms; easing: ease-out; }
     below {
       duration: calc(800ms + min(abs(line.distance), 4) * 55ms);
@@ -359,7 +360,8 @@ Start by choosing where the focused lyrics should sit. Then choose when the move
 - `target` is a fraction of viewport height measured from the top, from `0` to `1`. Here `0.4` places the focus 40% down the panel, subject to the ends of the song.
 - `offset` shifts the scroll clock. A positive value moves the lyrics earlier. `early` sets how far to look ahead when grouping nearby lines. The floating window ignores this offset and defaults to `0s`, so the lyrics move when the next line starts, not before. To change it there, use `pip { offset: 200ms; }`.
 - `enabled` controls animated scrolling. Set `duration` and `easing` on `scroll` for shared timing or inside `active`, `above` and `below` for individual timings. `active` is the lead line. `above` refers to lines ahead in the direction of travel, `below` to those trailing. The sides swap when movement reverses.
-- A duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
+- `song-switch` controls the slide when lyrics for the next song are ready. It defaults to `0.8s` and `cubic-bezier(0.77, 0, 0.18, 1)`, independently of line timings. Use `song-switch { enabled: false; }` or `duration: 0ms` inside that block to skip only the song slide. Reduced motion and `scroll { enabled: false; }` also disable it.
+- A line duration can use CSS `calc(…)` with `line.distance`. For scrolling, this is the signed line index relative to the lead, negative on the `above` side. Timings are computed through distance 32. The example gives the first trailing line 855ms, the second 910ms and the fourth and farther lines 1020ms.
 
 **Easing curves.** Use `linear`, `ease`, `ease-in`, `ease-out`, `ease-in-out`, `cubic-bezier(x1, y1, x2, y2)` or `linear(…)`. In `linear(0, 0.55 25%, 1.04 65%, 1)` the line covers 55% of its travel in the first quarter, overshoots by 4% and settles at the target. Use the same curve syntax for focus, transitions, pulses and keyframe segments.
 

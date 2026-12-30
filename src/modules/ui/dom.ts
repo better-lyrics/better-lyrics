@@ -256,7 +256,7 @@ function createRequestSyncedButton(meta: RequestButtonMeta): HTMLElement {
   return container;
 }
 
-let lyricsObserver: MutationObserver | null = null;
+let queueScrollObserver: MutationObserver | null = null;
 let adStateObserver: MutationObserver | null = null;
 /**
  * Creates or reuses the lyrics wrapper element and sets up scroll event handling.
@@ -268,6 +268,19 @@ export function createLyricsWrapper(keepContents = false): HTMLElement {
 
   tabRenderer.removeEventListener("scroll", scrollEventHandler);
   tabRenderer.addEventListener("scroll", scrollEventHandler);
+
+  // YouTube Music scrolls the shared panel to the selected queue item even on Lyrics.
+  // Stop that animation before its first scroll event can pause lyric following.
+  queueScrollObserver?.disconnect();
+  queueScrollObserver = new MutationObserver(() => {
+    if (
+      tabRenderer.style.scrollBehavior === "smooth" &&
+      tabRenderer.getAttribute("page-type") === "MUSIC_PAGE_TYPE_TRACK_LYRICS"
+    ) {
+      tabRenderer.scrollTo({ top: tabRenderer.scrollTop, behavior: "instant" });
+    }
+  });
+  queueScrollObserver.observe(tabRenderer, { attributes: true, attributeFilter: ["style"] });
 
   const existingWrapper = document.getElementById(LYRICS_WRAPPER_ID);
 
@@ -354,18 +367,15 @@ export function addFooter(
   showRequestButton = false,
   contributors: LyricContributor[] = []
 ): void {
-  if (document.getElementsByClassName(FOOTER_CLASS).length !== 0) {
-    document.getElementsByClassName(FOOTER_CLASS)[0].remove();
-  }
-
   const lyricsElement = document.getElementsByClassName(LYRICS_CLASS)[0];
+  const outgoing = lyricsElement.querySelector(`:scope > .${FOOTER_CLASS}[inert]`);
   const footer = document.createElement("div");
   footer.classList.add(FOOTER_CLASS);
-  lyricsElement.appendChild(footer);
+  lyricsElement.insertBefore(footer, outgoing);
   observeFooterForRecalc(footer);
-  createFooter(song, artist, album, duration, videoId, showRequestButton);
+  createFooter(footer, song, artist, album, duration, videoId, showRequestButton);
 
-  const footerLink = document.getElementById("betterLyricsFooterLink") as HTMLAnchorElement;
+  const footerLink = footer.querySelector<HTMLAnchorElement>("#betterLyricsFooterLink")!;
   sourceHref = sourceHref || HOMEPAGE_URL;
 
   const info = providerKey ? providerDisplayInfo[providerKey] : null;
@@ -1116,12 +1126,14 @@ function setScoreLine(refs: ScoreLineRefs, score: number, votes: number): void {
 /**
  * Creates the footer elements including source link, Discord link, and add lyrics button.
  *
+ * @param footer - Container for the new song's controls.
  * @param song - Song title
  * @param artist - Artist name
  * @param album - Album name
  * @param duration - Song duration in seconds
  */
 function createFooter(
+  footer: HTMLElement,
   song: string,
   artist: string,
   album: string,
@@ -1130,9 +1142,6 @@ function createFooter(
   showRequestButton = false
 ): void {
   try {
-    const footer = document.getElementsByClassName(FOOTER_CLASS)[0] as HTMLElement;
-    footer.replaceChildren();
-
     const footerContainer = document.createElement("div");
     footerContainer.className = `${FOOTER_CLASS}__container`;
 
@@ -1252,6 +1261,18 @@ export function renderLoader(small = false): void {
   }
 }
 
+/** A quick skip can land on prepared lyrics while the previous loader is still exiting. */
+export function hideLoader(): void {
+  clearTimeout(loaderStateTimeout);
+  clearTimeout(AppState.loaderAnimationEndTimeout);
+  setDockSuppression("loading", false);
+  const loader = document.getElementById(LYRICS_LOADER_ID);
+  if (!loader || loader.hidden) return;
+  setLoaderState("hidden");
+  loader.hidden = true;
+  logCore(LOADER_TRANSITION_ENDED);
+}
+
 /**
  * Removes the loading spinner with animation and cleanup.
  */
@@ -1270,11 +1291,7 @@ export function flushLoader(showNoSyncAvailable = false): void {
       const duration = toMs(
         window.getComputedStyle(loaderWrapper).getPropertyValue("--blyrics-loader-transition-duration")
       );
-      AppState.loaderAnimationEndTimeout = window.setTimeout(() => {
-        setLoaderState("hidden");
-        loaderWrapper.hidden = true;
-        logCore(LOADER_TRANSITION_ENDED);
-      }, duration * 2); // Make longer than css duration
+      AppState.loaderAnimationEndTimeout = window.setTimeout(hideLoader, duration * 2);
     };
 
     if (showNoSyncAvailable) {
@@ -1626,11 +1643,12 @@ export async function injectHeadTags(): Promise<void> {
 }
 
 /**
- * Cleans up this elements and resets state when switching songs.
+ * Clears the lyrics and resets state when switching songs.
  *
  * @param keepView - Leaves the lyric view standing for lyrics about to be swapped into it.
+ * @param slide - Leave the old footer for the renderer to slide out with its lyrics.
  */
-export function cleanup(keepView = false): void {
+export function cleanup(keepView = false, slide = false): void {
   // The side panel's view only, even though on Chromium the floating window's is in the same
   // registry: clearing it from here would go around its own renderer and leave the container it
   // built standing in the floating document. It drops the song off the publish this function ends
@@ -1638,10 +1656,8 @@ export function cleanup(keepView = false): void {
   if (!keepView) mainView.clear();
   setFullscreenNoLyricsState(false);
 
-  if (lyricsObserver) {
-    lyricsObserver.disconnect();
-    lyricsObserver = null;
-  }
+  queueScrollObserver?.disconnect();
+  queueScrollObserver = null;
 
   AppState.lyricData = null;
   AppState.parsedLyrics = null;
@@ -1652,10 +1668,11 @@ export function cleanup(keepView = false): void {
     ytMusicLyrics.style.display = "";
   }
 
-  const blyricsFooter = document.getElementsByClassName(FOOTER_CLASS)[0];
-
-  if (blyricsFooter) {
-    blyricsFooter.remove();
+  const footer = mainView.container?.querySelector(`:scope > .${FOOTER_CLASS}:not([inert])`);
+  if (slide) {
+    footer?.querySelector("#betterLyricsFooterLink")?.removeAttribute("id");
+  } else {
+    footer?.remove();
   }
   closeEditorCredit();
 
