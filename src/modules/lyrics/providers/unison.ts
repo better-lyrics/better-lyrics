@@ -148,6 +148,7 @@ interface StreamState {
 }
 
 interface ServedUnison {
+  replacement?: UnisonLookup;
   revalidation?: Promise<void>;
   lookup: UnisonLookup;
   /** The object handed to the rendered result, mutated in place when only vote details change. */
@@ -274,6 +275,7 @@ function upgradeIfChanged(videoId: string, lookup: UnisonLookup): ServedUnison |
   const given = served.get(videoId);
   if (!given) return null;
   if (sameLyrics(given.lookup, lookup)) return given;
+  given.replacement = lookup;
   served.delete(videoId);
   listeners?.onLyricsChanged(videoId);
   return null;
@@ -405,7 +407,8 @@ async function fill(providerParameters: ProviderParameters, lookup: UnisonLookup
   }
 
   const unisonData = toUnisonData(responseData);
-  rememberServed(providerParameters.videoId, { lookup, unisonData });
+  const given: ServedUnison = { lookup, unisonData };
+  rememberServed(providerParameters.videoId, given);
 
   const result = {
     cacheAllowed: false,
@@ -421,6 +424,8 @@ async function fill(providerParameters: ProviderParameters, lookup: UnisonLookup
         syncedKey: "unison-synced",
         ...result,
       });
+      // A pin can be waiting on this parse before a live session exists to refresh.
+      if (given.replacement && !providerParameters.signal.aborted) await fill(providerParameters, given.replacement);
       break;
     case "lrc": {
       const lrc = parseLRC(responseData.lyrics, providerParameters.duration * 1000);
@@ -477,7 +482,8 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
   if (cached) {
     await fill(providerParameters, cached.lookup);
     const given = served.get(videoId);
-    if (given && !signal.aborted && !streams.has(videoId) && !recentlyValidated(cached)) {
+    // A personal answer may have replaced this lookup while the worker was parsing.
+    if (given?.lookup === cached.lookup && !signal.aborted && !streams.has(videoId) && !recentlyValidated(cached)) {
       given.revalidation ??= revalidate(videoId);
     }
     return;

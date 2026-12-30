@@ -188,7 +188,9 @@ assert.equal(parsing.sourceMap["bLyrics-synced"].filled, false);
 
 // The providers' "done" event can precede Unison's personal result. A shared
 // miss must not finish the search, and skipping must release just that waiter.
-const { beginUnisonStream, waitForUnison } = await import("@modules/lyrics/providers/unison");
+const { beginUnisonStream, endUnisonStream, handleUnisonStreamEvent, waitForUnison } = await import(
+  "@modules/lyrics/providers/unison"
+);
 const late = make("latepersonal");
 const lateMetadata = getLyrics(late, "metadata");
 await setImmediate();
@@ -208,3 +210,44 @@ send(7, "provider", { provider: "unison", results: { stage: "personal", found: f
 assert.equal(await Promise.race([personal, setImmediate("waiting")]), undefined);
 requests[7].close();
 await awaitUnifiedStream(late.videoId);
+
+// A saved pin reads Unison before a live selection exists to handle a refresh.
+const pinned = make("pinnedparse");
+const answer = {
+  id: 1,
+  videoId: pinned.videoId,
+  song: pinned.song,
+  artist: pinned.artist,
+  lyrics: xml,
+  format: "ttml",
+  syncType: "linesync",
+  effectiveScore: 0,
+  voteCount: 0,
+  userVote: null,
+} as const;
+delete local[`blyrics_${pinned.videoId}_unison`];
+beginUnisonStream(pinned.videoId);
+await handleUnisonStreamEvent(pinned.videoId, { stage: "shared", found: true, data: answer });
+const delayedParse = Promise.withResolvers<unknown>();
+const parsingPin = Promise.withResolvers<void>();
+Object.assign(chrome.runtime, {
+  getURL: (path: string) => path,
+  sendMessage: () => {
+    parsingPin.resolve();
+    return delayedParse.promise;
+  },
+});
+const pin = getLyrics(pinned, "unison-synced");
+await parsingPin.promise;
+await handleUnisonStreamEvent(pinned.videoId, {
+  stage: "personal",
+  found: true,
+  data: { ...answer, id: 2, userVote: 1, format: "lrc", lyrics: "[00:01.00]Personal" },
+});
+endUnisonStream(pinned.videoId);
+delayedParse.resolve(undefined);
+const replacement = await pin;
+assert.equal(replacement?.unisonData?.lyricsId, 2);
+assert.equal(replacement?.unisonData?.vote, 1);
+assert.equal(replacement?.lyrics?.[0].words, "Personal");
+assert.equal(await getLyrics(pinned, "unison-synced"), replacement);
