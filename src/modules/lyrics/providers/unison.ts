@@ -148,6 +148,7 @@ interface StreamState {
 }
 
 interface ServedUnison {
+  revalidation?: Promise<void>;
   lookup: UnisonLookup;
   /** The object handed to the rendered result, mutated in place when only vote details change. */
   unisonData: UnisonData | null;
@@ -245,7 +246,17 @@ export function endUnisonStream(videoId: string): void {
   if (!state) return;
   streams.delete(videoId);
   wakeAll(state);
-  if (!state.personalReceived && served.has(videoId)) void revalidate(videoId);
+  const given = served.get(videoId);
+  if (!state.personalReceived && given) given.revalidation = revalidate(videoId);
+}
+
+/** A shared answer can be replaced by the personal lookup, even after the other providers finish. */
+export async function waitForUnison(videoId: string, signal: AbortSignal): Promise<void> {
+  const state = streams.get(videoId);
+  while (state && state === streams.get(videoId) && !state.personalReceived && !signal.aborted) {
+    await waitForProvider(state.waiters, signal);
+  }
+  if (!signal.aborted) await served.get(videoId)?.revalidation;
 }
 
 function wakeAll(state: StreamState): void {
@@ -319,8 +330,8 @@ export async function handleUnisonStreamEvent(videoId: string, results: UnisonSt
     lookup = results.found ? { found: true, data: results.data } : { found: false };
   }
 
-  if (state) state.personalReceived = true;
   await applyPersonal(videoId, lookup, state);
+  if (state) state.personalReceived = true;
   markAnswered(state);
 }
 
@@ -465,7 +476,10 @@ async function fillUnison(providerParameters: ProviderParameters): Promise<void>
 
   if (cached) {
     await fill(providerParameters, cached.lookup);
-    if (!signal.aborted && !streams.has(videoId) && !recentlyValidated(cached)) void revalidate(videoId);
+    const given = served.get(videoId);
+    if (given && !signal.aborted && !streams.has(videoId) && !recentlyValidated(cached)) {
+      given.revalidation ??= revalidate(videoId);
+    }
     return;
   }
 

@@ -1,6 +1,6 @@
 import { DOCK_CONTROL_ORDER_DEFAULT, DOCK_DEFAULT_POSITION } from "@constants";
 import type { LyricDecorations, LyricsData } from "@modules/lyrics/injectLyrics";
-import { createLyrics, type ParsedLyrics } from "@modules/lyrics/lyrics";
+import { createLyrics, type LyricPlayback, type ParsedLyrics } from "@modules/lyrics/lyrics";
 import type { QueueItem } from "@modules/lyrics/requestSniffer/NextResponse";
 import type { LyricSourceKey } from "@modules/lyrics/providers/shared";
 import { resetUnifiedStream } from "@modules/lyrics/providers/unified";
@@ -140,7 +140,7 @@ export async function refreshCurrentSong(): Promise<void> {
   reloadLyrics();
 }
 
-export function handleModifications(detail: PlayerDetails): void {
+export function handleModifications(detail: LyricPlayback): void {
   if (detail.videoId !== AppState.lastLoadedVideoId) {
     AppState.lyricOffset = 0;
     AppState.manualProviderKey = null;

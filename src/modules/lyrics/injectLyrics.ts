@@ -25,6 +25,7 @@ import {
   cleanup,
   createLyricsWrapper,
   flushLoader,
+  isLoaderActive,
   isAdPlaying,
   renderLoader,
   setFullscreenNoLyricsState,
@@ -113,6 +114,7 @@ interface InjectionOptions {
   provisional: boolean;
   signal: AbortSignal;
   handoff: boolean;
+  searchDone: Promise<void>;
   prepared: ReturnType<typeof prepareLyrics>;
 }
 
@@ -161,7 +163,8 @@ function injectLyrics(
   const { scripts, allZero, hasNonLatin } = prepared;
   const switching = options.handoff && AppState.lyricData?.songKey !== data.songKey;
   if (switching) resetPlaybackClock();
-  cleanup(replacing);
+  const slide = switching && replacing && !document.hidden && !isAdPlaying() && ytmHost.isViewVisible();
+  cleanup(replacing, slide);
   disableNativeLyricsFocus();
 
   const lyricsWrapper = createLyricsWrapper(replacing);
@@ -174,7 +177,8 @@ function injectLyrics(
   const noLyrics = lyrics[0].words === t("lyrics_notFound");
   setFullscreenNoLyricsState(noLyrics);
 
-  if (keepLoaderVisible) renderLoader(true);
+  const checkSync = allZero && !noLyrics && !options.handoff && isLoaderActive();
+  if (keepLoaderVisible || checkSync) renderLoader(true);
 
   const previousContainer = replacing ? mainView.container : null;
   const previousLines = new Set(replacing ? mainView.lines.map(line => line.lyricElement) : []);
@@ -188,7 +192,7 @@ function injectLyrics(
     songwriters: data.songwriters,
     // Lyrics for the song on screen swap into its view, so an upgrade keeps the lines that match.
     songKey: data.songKey,
-    slide: switching && replacing && !document.hidden && !isAdPlaying() && ytmHost.isViewVisible(),
+    slide,
   });
 
   const syncType: SyncType = mainView.syncType;
@@ -255,9 +259,14 @@ function injectLyrics(
   mainView.relayout();
   tickMainView();
   if (!keepLoaderVisible) {
-    requestAnimationFrame(() => {
-      if (!isStale()) flushLoader(allZero && !noLyrics);
-    });
+    const finish = () => {
+      requestAnimationFrame(() => {
+        if (!isStale()) flushLoader(checkSync);
+      });
+    };
+    // A plain fallback is readable immediately, but a synced provider may still upgrade it.
+    if (checkSync) void options.searchDone.then(finish, finish);
+    else finish();
   }
   if (allZero) {
     logCore(SYNC_DISABLED_LOG);

@@ -185,3 +185,26 @@ worker.resolve(undefined);
 await parsingDone;
 assert.equal(await pendingTtml, null);
 assert.equal(parsing.sourceMap["bLyrics-synced"].filled, false);
+
+// The providers' "done" event can precede Unison's personal result. A shared
+// miss must not finish the search, and skipping must release just that waiter.
+const { beginUnisonStream, waitForUnison } = await import("@modules/lyrics/providers/unison");
+const late = make("latepersonal");
+const lateMetadata = getLyrics(late, "metadata");
+await setImmediate();
+send(7, "metadata", { song: "Example" });
+await lateMetadata;
+beginUnisonStream(late.videoId);
+send(7, "provider", { provider: "unison", results: { stage: "shared", found: false } });
+send(7, "done", {});
+await setImmediate();
+const skipped = new AbortController();
+const stopped = waitForUnison(late.videoId, skipped.signal);
+const personal = waitForUnison(late.videoId, late.signal);
+skipped.abort();
+await stopped;
+assert.equal(await Promise.race([personal, setImmediate("waiting")]), "waiting");
+send(7, "provider", { provider: "unison", results: { stage: "personal", found: false } });
+assert.equal(await Promise.race([personal, setImmediate("waiting")]), undefined);
+requests[7].close();
+await awaitUnifiedStream(late.videoId);
