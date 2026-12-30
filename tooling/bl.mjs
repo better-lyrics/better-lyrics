@@ -40,7 +40,6 @@ const compilerInputs = paths(compiler, [
   "smoke.test.js",
   "../../scripts/rust.mjs",
 ]);
-// Older renderer checkouts keep their browser modules directly in js/.
 const buildWeb = existsSync(join(local, "scripts/web.mjs"));
 const buildBackground = existsSync(join(local, "scripts/background.mjs"));
 const sharedInputs = [
