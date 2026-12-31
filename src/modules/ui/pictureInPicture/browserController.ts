@@ -114,6 +114,7 @@ function reportFailure(message: string, error: unknown): void {
 // in this world can script it (bugzilla 2045666 and 2053139, fixed upstream in Firefox 154). The
 // page world is unaffected on every version, so Gecko always delegates and Chromium never does.
 // `wrappedJSObject` is the Xray marker that identifies the sandbox with the restriction.
+let rendererSent = false;
 const delegatesToPageWorld = "wrappedJSObject" in window;
 
 const activeController: PictureInPictureToggle = delegatesToPageWorld
@@ -167,6 +168,7 @@ function createPageWorldDelegate(): PictureInPictureToggle {
         sendMetadata({ requestId: signal.requestId, metadata })
       );
     } else if (signal.type === "ready") {
+      rendererSent = false;
       publishPictureInPictureResources();
       publishPictureInPictureLyrics();
     }
@@ -184,11 +186,17 @@ function createPageWorldDelegate(): PictureInPictureToggle {
 export function publishPictureInPictureResources(): void {
   if (!delegatesToPageWorld) return;
   getStorage(PIP_SETTING_DEFAULTS, async items => {
-    const rendererWasm = await rendererWasmDataUrl().catch(error => {
-      logError("Failed to load Picture-in-Picture renderer", error);
-      return null;
-    });
-    if (!rendererWasm) return;
+    let rendererWasm: string | undefined;
+    if (!rendererSent) {
+      try {
+        const dataUrl = await rendererWasmDataUrl();
+        // Several settings reads can be waiting for the same bootstrap.
+        if (!rendererSent) rendererWasm = dataUrl;
+      } catch (error) {
+        logError("Failed to load Picture-in-Picture renderer", error);
+        return;
+      }
+    }
     sendInit({
       strings: Object.fromEntries(
         PIP_STRING_KEYS.map(key => [key, key === "picture_in_picture_adUpNext" ? t(key, AD_UP_NEXT_SLOT) : t(key)])
@@ -207,6 +215,7 @@ export function publishPictureInPictureResources(): void {
       logsEnabled: items.isLogsEnabled !== false,
       rendererWasm,
     });
+    rendererSent = true;
   });
 }
 

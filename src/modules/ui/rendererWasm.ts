@@ -139,14 +139,21 @@ export async function loadLyricsRenderer(): Promise<void> {
 
 let dataUrl: Promise<string> | undefined;
 export function rendererWasmDataUrl(): Promise<string> {
-  dataUrl ??= rendererBytes().then(
-    bytes =>
-      new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(reader.error);
-        reader.readAsDataURL(new Blob([bytes], { type: "application/wasm" }));
-      })
-  );
+  dataUrl ??= rendererBytes()
+    .then(
+      bytes =>
+        new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(new Blob([bytes], { type: "application/wasm" }));
+        })
+    )
+    .finally(() => {
+      // Both worlds own their compiled renderer now or have their own reference
+      // to the bytes. A new page host can request a fresh copy if needed.
+      source = undefined;
+      dataUrl = undefined;
+    });
   return dataUrl;
 }

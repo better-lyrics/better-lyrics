@@ -34,7 +34,35 @@ interface Track {
 
 const tracks = new Map<string, Track>();
 const shelves = new Map<string, Shelf>();
-const readers = new Set<(cancel?: boolean) => void>();
+const readers = new Map<(cancel?: boolean) => void, string>();
+const TRACK_LIMIT = 256;
+let currentId: string | undefined;
+let currentSequence = -1;
+let prefetchId: string | undefined;
+type QueuePage = { sequence: number; ids: string[] };
+let playlist: QueuePage | undefined;
+let page: QueuePage | undefined;
+
+// Keep the active playlist and latest continuation, as the replay cache does.
+// A pending lyrics read needs both the tab and its paired audio/video tab.
+function trimHistory() {
+  if (tracks.size <= TRACK_LIMIT) return;
+  const keep = new Set(readers.values());
+  for (const id of playlist?.ids ?? []) keep.add(id);
+  if (page !== playlist) for (const id of page?.ids ?? []) keep.add(id);
+  if (currentId) keep.add(currentId);
+  if (prefetchId) keep.add(prefetchId);
+  for (const id of keep) {
+    const paired = tracks.get(id)?.metadata?.counterpartVideoId;
+    if (paired) keep.add(paired);
+  }
+  for (const [id, track] of tracks) {
+    if (keep.has(id)) continue;
+    selectShelf(track, null);
+    tracks.delete(id);
+    if (tracks.size <= TRACK_LIMIT) break;
+  }
+}
 
 function trackFor(videoId: string): Track {
   let track = tracks.get(videoId);
@@ -78,6 +106,17 @@ function saveQueue(
   { videos, videoId, album, browseId, tabOnly }: ReturnType<typeof parseQueue> & { tabOnly?: boolean },
   sequence: number
 ): void {
+  if (videos.length) {
+    const incoming = { sequence, ids: videos.map(video => video.id) };
+    if (!page || sequence >= page.sequence) page = incoming;
+    if (
+      videoId &&
+      (!playlist || sequence >= playlist.sequence) &&
+      (browseId !== undefined || incoming.ids.includes(videoId))
+    ) {
+      playlist = incoming;
+    }
+  }
   for (const video of videos) {
     const track = trackFor(video.id);
     saveAlbum(track, video.album, sequence);
@@ -90,6 +129,10 @@ function saveQueue(
     }
   }
   if (!videoId) return;
+  if (sequence >= currentSequence) {
+    currentId = videoId;
+    currentSequence = sequence;
+  }
   const track = trackFor(videoId);
   if (album) {
     saveAlbum(track, album, sequence, true);
@@ -105,10 +148,11 @@ function saveQueue(
 }
 
 function wakeReaders(): void {
-  for (const read of readers) read();
+  for (const read of readers.keys()) read();
 }
 
 export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): VideoMetadata | undefined {
+  prefetchId = videoId;
   const song = tracks.get(videoId)?.metadata;
   if (!fallback || song?.artist) return song;
   const videos: VideoMetadata[] = [];
@@ -119,6 +163,7 @@ export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): V
     track.metadata = video;
     track.album ||= video.album;
   }
+  trimHistory();
   wakeReaders();
   return tracks.get(videoId)?.metadata;
 }
@@ -126,6 +171,7 @@ export function getPrefetchSong(videoId: string, fallback?: QueueItem | null): V
 // Preserve the previous 20 ms retry budgets, but only recheck after a response
 // or fallback has populated all its rows, counterpart links and album overrides.
 function waitFor<T>(
+  videoId: string,
   read: () => T | undefined,
   maxRetries: number,
   signal?: AbortSignal,
@@ -151,7 +197,7 @@ function waitFor<T>(
     const arm = () => {
       if (readers.has(check)) timer = setTimeout(onSlow ?? abort, (maxRetries + 2) * 20);
     };
-    readers.add(check);
+    readers.set(check, videoId);
     if (startTimeout) void startTimeout.then(arm);
     else arm();
     signal?.addEventListener("abort", abort, { once: true });
@@ -169,6 +215,7 @@ export async function getLyrics(
   whenPlaying?: Promise<void>
 ): Promise<LyricsInfo> {
   const result = await waitFor(
+    videoId,
     () => {
       const track = tracks.get(videoId);
       const other = track?.metadata?.counterpartVideoId;
@@ -187,7 +234,7 @@ export async function getSongMetadata(
   maxCheckCount = 250,
   signal?: AbortSignal
 ): Promise<VideoMetadata | null> {
-  return (await waitFor(() => tracks.get(videoId)?.metadata, maxCheckCount, signal)) ?? null;
+  return (await waitFor(videoId, () => tracks.get(videoId)?.metadata, maxCheckCount, signal)) ?? null;
 }
 
 export async function getArtworkMetadata(
@@ -196,13 +243,13 @@ export async function getArtworkMetadata(
   signal?: AbortSignal,
   onSlow?: () => void
 ): Promise<VideoMetadata | null> {
-  const song = await waitFor(() => tracks.get(videoId)?.metadata, maxCheckCount, signal, onSlow);
+  const song = await waitFor(videoId, () => tracks.get(videoId)?.metadata, maxCheckCount, signal, onSlow);
   if (song?.isVideo && song.counterpartVideoId) return tracks.get(song.counterpartVideoId)?.metadata ?? song;
   return song ?? null;
 }
 
 export function getSongAlbum(videoId: string, signal?: AbortSignal): Promise<string | null | undefined> {
-  return waitFor(() => tracks.get(videoId)?.album, 250, signal);
+  return waitFor(videoId, () => tracks.get(videoId)?.album, 250, signal);
 }
 
 export function setupRequestSniffer(): () => void {
@@ -219,6 +266,7 @@ export function setupRequestSniffer(): () => void {
       // A partial /next can arrive before this video's first lyrics tab.
       if (result.videoId && (result.videoId !== initialVideoId || result.browseId !== undefined)) initialVideoId = null;
       saveQueue(result, event.detail.sequence ?? 0);
+      trimHistory();
       if (readers.size) queueMicrotask(wakeReaders);
     } else if (url.startsWith(BROWSE_URL)) {
       const browseId = event.detail.browseId ?? requestJson?.browseId;
@@ -243,6 +291,11 @@ export function setupRequestSniffer(): () => void {
   return () => {
     window.clearTimeout(retry);
     document.removeEventListener(RESPONSE_EVENT, handleResponse);
-    for (const read of readers) read(true);
+    for (const read of readers.keys()) read(true);
+    tracks.clear();
+    shelves.clear();
+    currentId = prefetchId = undefined;
+    currentSequence = -1;
+    playlist = page = undefined;
   };
 }

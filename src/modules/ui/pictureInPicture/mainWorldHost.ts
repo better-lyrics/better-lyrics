@@ -137,9 +137,9 @@ export function startPictureInPicturePageHost(): () => void {
     resolve(metadata);
   });
 
-  const unsubscribeInit = onInit(payload => {
+  const unsubscribeInit = onInit(({ rendererWasm, ...payload }) => {
     resources = payload;
-    provideRendererWasm(payload.rendererWasm, payload.lyricsStylesheetUrl);
+    if (rendererWasm) provideRendererWasm(rendererWasm, payload.lyricsStylesheetUrl);
     pageLog = createLogSink(LOG_PREFIX, payload.logsEnabled);
     if (!controller) {
       controller = createController();
