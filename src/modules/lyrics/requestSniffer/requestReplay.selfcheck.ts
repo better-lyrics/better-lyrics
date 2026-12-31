@@ -222,6 +222,45 @@ assert.deepEqual(
   "A short byline keeps the localized artist for display and English for matching"
 );
 
+// A long session must not evict a live shelf while its /browse response is in flight.
+const queue = (sequence: number, ids: string[], videoId?: string, browseId?: string) =>
+  document.dispatchEvent(
+    new CustomEvent("blyrics-send-response", {
+      detail: {
+        url: "https://music.youtube.com/youtubei/v1/next",
+        sequence,
+        queue: {
+          videoId,
+          browseId,
+          videos: ids.map(id => ({ ...added, id, counterpartVideoId: id === "pending" ? "paired" : undefined })),
+        },
+      },
+    })
+  );
+queue(3, ["old", "paired", "pending"], "paired", "delayed");
+const pending = firstSniffer.getLyrics("pending", 0);
+queue(4, [VIDEO_ID, "future"], VIDEO_ID, BROWSE_ID);
+for (let i = 0; i < 300; i++) queue(5 + i, ["continuation-" + i]);
+queue(1, ["stale"], "stale");
+document.dispatchEvent(
+  new CustomEvent("blyrics-send-response", {
+    detail: {
+      url: "https://music.youtube.com/youtubei/v1/browse",
+      browseId: "delayed",
+      shelf: { hasLyrics: true, lyrics: LYRICS, sourceText: SOURCE },
+    },
+  })
+);
+assert.equal((await pending).lyrics, LYRICS, "A waiting reader keeps its paired tab across queue pages");
+assert.equal(
+  (await firstSniffer.getLyrics(VIDEO_ID, 0)).lyrics,
+  LYRICS,
+  "A late response cannot replace the active playlist"
+);
+assert.ok(await firstSniffer.getSongMetadata("future", 0), "The rest of the active playlist is retained");
+assert.ok(await firstSniffer.getSongMetadata("inserted", 0), "The prefetched track is retained");
+assert.equal(await firstSniffer.getSongMetadata("old", 0), null, "Unrelated history is evicted");
+
 firstSnifferCleanup();
 firstInterceptorCleanup();
 

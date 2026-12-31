@@ -45,33 +45,22 @@ import { logCore } from "@core/logger";
 
 // -- Loading the renderer --------------------------
 
-let wasmDataUrl: string | null = null;
-let loadFailed = false;
 let fontBase: string | undefined;
 
 export function provideRendererWasm(dataUrl: string, stylesheetUrl: string): void {
   if (!fontBase && /^(chrome|moz)-extension:\/\//.test(stylesheetUrl))
     fontBase = new URL("/fonts/", stylesheetUrl).href;
-  wasmDataUrl ??= dataUrl;
-  ensureLoaded();
-}
-
-function ensureLoaded(): boolean {
-  if (isLoaded()) return true;
-  if (wasmDataUrl === null || loadFailed) return false;
+  if (isLoaded()) return;
   try {
     const initialize: (bytes: Uint8Array, fonts?: ReturnType<typeof rendererFonts>, webglModule?: string) => void =
       loadSync;
     initialize(
-      decodeBase64(wasmDataUrl.slice(wasmDataUrl.indexOf(",") + 1)),
+      decodeBase64(dataUrl.slice(dataUrl.indexOf(",") + 1)),
       fontBase ? rendererFonts(fontBase, async id => decodeBase64(await requestPageFont(id))) : undefined,
       fontBase && new URL("/wasm/braccato_gl.js", fontBase).href
     );
-    return true;
   } catch (error) {
-    loadFailed = true;
     logCore(RENDERER_WASM_LOAD_FAILED_LOG, error);
-    return false;
   }
 }
 
@@ -349,7 +338,7 @@ export function createLyricsView(options: ViewOptions): Omit<View, "setTheme"> &
 
   function current(): View {
     if (active !== null) return active;
-    if (ensureLoaded()) {
+    if (isLoaded()) {
       active = createLyricsRenderer(options);
     } else {
       logCore(RENDERER_UNAVAILABLE_LOG);
