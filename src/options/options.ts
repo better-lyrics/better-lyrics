@@ -43,6 +43,7 @@ import {
   type StorageCategory,
 } from "@core/storage";
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
+import { SERIAL_BAUD_RATES, SERIAL_DISPLAY_DEFAULTS } from "@modules/serialDisplay/defaults";
 import { syncTypeColors } from "@modules/ui/lyricsDock/icons";
 import { type FullscreenControlsPref, migrateFullscreenControlsPref } from "@modules/settings/fullscreenControls";
 import { mergePreferredProviders } from "@modules/lyrics/providers/providerList";
@@ -110,6 +111,8 @@ interface Options extends VideoQualitySettings {
   pipMarqueeEnabled: boolean;
   pipProgressBarEnabled: boolean;
   pipVideoEnabled: boolean;
+  isSerialDisplayEnabled: boolean;
+  serialDisplayBaudRate: number;
   isKaraokeEnabled: boolean;
   isTranslateEnabled: boolean;
   translationLanguage: string;
@@ -185,6 +188,10 @@ const getOptionsFromForm = (): Options => {
     pipMarqueeEnabled: (document.getElementById("pipMarqueeEnabled") as HTMLInputElement).checked,
     pipProgressBarEnabled: (document.getElementById("pipProgressBarEnabled") as HTMLInputElement).checked,
     pipVideoEnabled: (document.getElementById("pipVideoEnabled") as HTMLInputElement).checked,
+    isSerialDisplayEnabled: (document.getElementById("isSerialDisplayEnabled") as HTMLInputElement).checked,
+    serialDisplayBaudRate:
+      Number((document.getElementById("serialDisplayBaudRate") as HTMLInputElement).value) ||
+      SERIAL_DISPLAY_DEFAULTS.serialDisplayBaudRate,
     isKaraokeEnabled: (document.getElementById("isKaraokeEnabled") as HTMLInputElement).checked,
     isTranslateEnabled: (document.getElementById("translate") as HTMLInputElement).checked,
     translationLanguage: (document.getElementById("translationLanguage") as HTMLInputElement).value,
@@ -384,6 +391,7 @@ const restoreOptions = (): void => {
     pipMarqueeEnabled: true,
     pipProgressBarEnabled: true,
     pipVideoEnabled: true,
+    ...SERIAL_DISPLAY_DEFAULTS,
     ...KARAOKE_DEFAULTS,
     isTranslateEnabled: false,
     translationLanguage: "en",
@@ -451,6 +459,7 @@ const restoreOptions = (): void => {
   document.getElementById("clear-cache")!.addEventListener("click", () => clearTransientLyrics());
   setupUnisonActionsModal();
   initPictureInPictureModal();
+  initSerialDisplayModal();
   initBackgroundSettings();
   initOffsetModal();
 };
@@ -493,6 +502,8 @@ const setOptionsInForm = (items: Options): void => {
   (document.getElementById("pipMarqueeEnabled") as HTMLInputElement).checked = items.pipMarqueeEnabled;
   (document.getElementById("pipProgressBarEnabled") as HTMLInputElement).checked = items.pipProgressBarEnabled;
   (document.getElementById("pipVideoEnabled") as HTMLInputElement).checked = items.pipVideoEnabled;
+  (document.getElementById("isSerialDisplayEnabled") as HTMLInputElement).checked = items.isSerialDisplayEnabled;
+  setDropdownFieldValue("serialDisplayBaudRate", String(items.serialDisplayBaudRate));
   (document.getElementById("isKaraokeEnabled") as HTMLInputElement).checked = items.isKaraokeEnabled;
   (document.getElementById("translate") as HTMLInputElement).checked = items.isTranslateEnabled;
   setDropdownFieldValue("translationLanguage", items.translationLanguage);
@@ -515,6 +526,7 @@ const setOptionsInForm = (items: Options): void => {
   setDockControlsOrderInForm(items.dockControlsOrder);
   syncUnisonModalDependentState(items.isControlsDockEnabled);
   syncPictureInPictureModalDependentState(items.isPictureInPictureEnabled);
+  syncSerialDisplayModalDependentState(items.isSerialDisplayEnabled);
   romanizationDisabledLanguages = items.romanizationDisabledLanguages || [];
   translationDisabledLanguages = items.translationDisabledLanguages || [];
   updateExclusionsConfigVisibility();
@@ -713,6 +725,11 @@ function mountDropdownFields(): void {
     { value: "push", label: t("options_pipTransition_push") },
     { value: "crossfade", label: t("options_pipTransition_crossfade") },
   ]);
+  mountDropdownField(
+    "serialDisplayBaudRate",
+    t("options_display_serialDisplayBaudRate"),
+    SERIAL_BAUD_RATES.map(rate => ({ value: String(rate), label: String(rate) }))
+  );
 }
 
 // Event listeners
@@ -1722,6 +1739,33 @@ function syncPictureInPictureModalDependentState(enabled: boolean): void {
   const body = document.getElementById("pip-modal-body");
   if (!body) return;
   body.dataset.pipDisabled = enabled ? "false" : "true";
+}
+
+// Web Serial is what carries the feature, so a browser without it gets no row to open.
+function initSerialDisplayModal(): void {
+  const openBtn = document.getElementById("serial-display-settings-btn");
+  const overlay = document.getElementById("serial-display-modal-overlay");
+  if (!openBtn || !overlay) return;
+  if (!("serial" in navigator)) {
+    openBtn.hidden = true;
+    return;
+  }
+
+  const modal = createModal(overlay);
+  openBtn.addEventListener("click", () => modal.open());
+
+  for (const control of overlay.querySelectorAll("input")) {
+    control.addEventListener("change", saveOptions);
+  }
+
+  const enabledToggle = document.getElementById("isSerialDisplayEnabled") as HTMLInputElement | null;
+  enabledToggle?.addEventListener("change", () => syncSerialDisplayModalDependentState(enabledToggle.checked));
+}
+
+function syncSerialDisplayModalDependentState(enabled: boolean): void {
+  const body = document.getElementById("serial-display-modal-body");
+  if (!body) return;
+  body.dataset.serialDisplayDisabled = enabled ? "false" : "true";
 }
 
 function initOffsetModal(): void {

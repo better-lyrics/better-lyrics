@@ -1033,6 +1033,10 @@ ytmusic-player-page:not([is-mweb-modernization-enabled]) #side-panel.blyrics-has
 	animation: blyrics-spin 700ms linear infinite;
 }
 
+.blyrics-dock__control--connecting svg {
+	animation: blyrics-dock-pulse 900ms ease-in-out infinite;
+}
+
 .blyrics-dock__fx {
 	overflow: hidden;
 	transition:

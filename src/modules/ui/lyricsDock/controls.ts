@@ -3,6 +3,12 @@ import { AppState, refreshCurrentSong, reloadLyrics } from "@core/appState";
 import { attachHoldRepeat } from "@core/holdRepeat";
 import { t } from "@core/i18n";
 import { setStorage } from "@core/storage";
+import {
+  onSerialDisplayStatus,
+  type SerialDisplayStatus,
+  serialDisplayStatus,
+  toggleSerialDisplay,
+} from "@modules/serialDisplay/serialDisplay";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { pictureInPictureController } from "@modules/ui/pictureInPicture/browserController";
 import { controlIcons, parseSvgString, syncTypeColors, syncTypeIcons } from "./icons";
@@ -238,6 +244,38 @@ function buildPictureInPictureControl(): HTMLButtonElement | null {
   if (icon) btn.appendChild(icon);
 
   btn.addEventListener("click", () => pictureInPictureController.toggle());
+  return btn;
+}
+
+function serialDisplayLabel(status: SerialDisplayStatus): string {
+  if (status.phase === "connecting") return t("serial_display_connecting");
+  if (status.phase !== "connected") return t("serial_display_connect");
+  return status.device ? t("serial_display_connected", status.device) : t("serial_display_connectedUnnamed");
+}
+
+// The port opens, answers and drops on its own schedule, so the button follows the connection
+// rather than its own clicks.
+function buildSerialDisplayControl(): HTMLButtonElement | null {
+  if (serialDisplayStatus().phase === "off") return null;
+
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `${DOCK_CLASS}__control`;
+  const icon = parseSvgString(controlIcons.serialDisplay);
+  if (icon) btn.appendChild(icon);
+
+  const render = (status: SerialDisplayStatus): void => {
+    const label = serialDisplayLabel(status);
+    btn.setAttribute("aria-label", label);
+    btn.title = label;
+    btn.setAttribute("aria-pressed", String(status.phase !== "idle"));
+    btn.classList.toggle(CONTROL_ACTIVE_CLASS, status.phase === "connected");
+    btn.classList.toggle(`${DOCK_CLASS}__control--connecting`, status.phase === "connecting");
+  };
+  render(serialDisplayStatus());
+  onSerialDisplayStatus(render);
+
+  btn.addEventListener("click", toggleSerialDisplay);
   return btn;
 }
 
@@ -518,6 +556,13 @@ export function buildControlsSegment(): HTMLElement {
       sections.push(section);
       shape.push(key);
     }
+  }
+
+  // Shown by its own setting rather than the order list, so it keeps the last place.
+  const serialDisplay = buildSerialDisplayControl();
+  if (serialDisplay) {
+    sections.push(serialDisplay);
+    shape.push("serialDisplay");
   }
 
   // Used by the dock mount to animate controls in only when the set of controls changes

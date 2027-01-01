@@ -161,6 +161,9 @@ export default function initializePlayerBridge() {
             isPlaying,
             playing: isPlaying && !isBuffering && !isSeeking && !isUiSeeking,
             playbackRate: observedVideoElement?.playbackRate ?? 1,
+            // The player's own answer. The volume slider it used to mirror is not in every layout.
+            volume: typeof player.getVolume === "function" ? player.getVolume() : undefined,
+            muted: typeof player.isMuted === "function" ? player.isMuted() : undefined,
             contentRect: cachedContentRect ?? { width: 0, height: 0 },
           },
         })
@@ -304,11 +307,27 @@ export default function initializePlayerBridge() {
   };
 
   const handleSetVolume = event => {
-    const slider = document.querySelector("ytmusic-player-bar #volume-slider");
     const level = Number(event.detail);
-    if (!slider || !Number.isFinite(level)) return;
-    slider.value = Math.min(100, Math.max(0, Math.round(level)));
-    slider.dispatchEvent(new CustomEvent("change", { bubbles: true }));
+    if (!Number.isFinite(level)) return;
+    const wanted = Math.min(100, Math.max(0, Math.round(level)));
+    const slider = document.querySelector("ytmusic-player-bar #volume-slider");
+    if (slider) {
+      slider.value = wanted;
+      slider.dispatchEvent(new CustomEvent("change", { bubbles: true }));
+      return;
+    }
+    // The newer player bar has a plain range input instead, which follows input events as it
+    // would a drag, so the bar keeps showing the level it plays at.
+    const range = document.querySelector('ytmusic-miniplayer slider-shape input[type="range"][max="100"]');
+    if (range) {
+      range.value = String(wanted);
+      range.dispatchEvent(new Event("input", { bubbles: true }));
+      range.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    // Whatever the bar is made of, the player itself takes a level.
+    const player = document.getElementById("movie_player");
+    if (typeof player?.setVolume !== "function" || typeof player.getVolume !== "function") return;
+    if (Math.abs(player.getVolume() - wanted) > 1) player.setVolume(wanted);
   };
 
   document.addEventListener("blyrics-seek-to", handleSeek);

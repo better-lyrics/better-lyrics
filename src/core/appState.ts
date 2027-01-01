@@ -22,6 +22,9 @@ export interface PlayerDetails {
   isPlaying: boolean;
   playing: boolean;
   playbackRate?: number;
+  /** The player's volume, 0 to 100, and whether it is muted, when the player says. */
+  volume?: number;
+  muted?: boolean;
   contentRect: {
     width: number;
     height: number;

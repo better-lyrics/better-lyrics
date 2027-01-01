@@ -13,6 +13,8 @@ import { AppState, refreshCurrentSong, reloadLyrics } from "@core/appState";
 import { getStorage } from "@core/storage";
 import { configureLogging, logContent, logError } from "@core/logger";
 import { KARAOKE_DEFAULTS } from "@modules/karaoke/defaults";
+import { SERIAL_DISPLAY_DEFAULTS } from "@modules/serialDisplay/defaults";
+import { applySerialDisplaySettings } from "@modules/serialDisplay/serialDisplay";
 import { migrateFullscreenControlsPref } from "@modules/settings/fullscreenControls";
 import { clearCache as clearTranslationCache } from "@modules/lyrics/translation";
 import { mountDock, mountVotingSegment, reloadAlbumArt, unmountDock, updateDockPosition } from "@modules/ui/dom";
@@ -61,6 +63,7 @@ const playbackDefaults = {
   isDockRefreshEnabled: false,
   isDockPictureInPictureEnabled: true,
   dockControlsOrder: [] as string[],
+  ...SERIAL_DISPLAY_DEFAULTS,
   preferredProviderList: null as string[] | null,
 };
 
@@ -146,6 +149,7 @@ export function applyPlaybackSettings(items: PlaybackSettings): void {
     lineOffsetTrim: items.lineOffsetTrim || 0,
   });
   if (previous?.isAlbumArtEnabled !== items.isAlbumArtEnabled) reloadAlbumArt();
+  applySerialDisplaySettings(items.isSerialDisplayEnabled === true, Number(items.serialDisplayBaudRate));
   if (!previous) return;
   syncDock();
   // Presentation changes can retick the current song. Only restart selection when its inputs change.

@@ -167,6 +167,28 @@
       }
     }
   },
+  "serial_display_connect": {
+    "message": "Connect a display",
+    "description": "Accessible label and tooltip for the lyrics dock button while no external display is connected. Selecting it lets the user pick the serial port of a display that shows the current song and lyrics"
+  },
+  "serial_display_connecting": {
+    "message": "Connecting to display...",
+    "description": "Accessible label and tooltip for the lyrics dock button while the serial port of an external display is being opened or the display has not answered yet. Selecting it cancels"
+  },
+  "serial_display_connected": {
+    "message": "Connected to $DEVICE$",
+    "description": "Accessible label and tooltip for the lyrics dock button while an external display is connected. Selecting it disconnects",
+    "placeholders": {
+      "device": {
+        "content": "$1",
+        "example": "Desk display"
+      }
+    }
+  },
+  "serial_display_connectedUnnamed": {
+    "message": "Display connected",
+    "description": "Accessible label and tooltip for the lyrics dock button while an external display that did not give a name is connected. Selecting it disconnects"
+  },
   "options_display_pipEnabled": {
     "message": "Enable floating window",
     "description": "Master toggle for the floating lyrics window feature, which turns it off everywhere including the YouTube Music minimize button"
@@ -234,6 +256,26 @@
   "options_display_pipVideo": {
     "message": "Show music video",
     "description": "Toggle label, shown inside the floating lyrics window settings, for playing the music video in the floating window while YouTube Music is in video mode"
+  },
+  "options_display_serialDisplay": {
+    "message": "External display",
+    "description": "Label for the row that opens the settings for showing the current song and lyrics on a display connected by USB or a serial port. Also the title of those settings"
+  },
+  "options_display_serialDisplayEnabled": {
+    "message": "Send lyrics to a connected display",
+    "description": "Toggle label, shown inside the external display settings, for the feature that sends the current song and lyrics to a display connected by USB or a serial port"
+  },
+  "options_display_serialDisplayEnabledTooltip": {
+    "message": "Sends the song's title, artist, playback position, lyrics, album art and theme colors over USB or a serial port to the display you pick with the button this adds to the lyrics controls.",
+    "description": "Help tooltip for the external display toggle, saying which data is sent, that it goes to the device the user picks, and that the toggle adds a connect button to the lyrics controls"
+  },
+  "options_display_serialDisplayBaudRate": {
+    "message": "Baud rate",
+    "description": "Setting label, shown inside the external display settings, for the speed of the serial port in bits per second"
+  },
+  "options_display_serialDisplayBaudRateTooltip": {
+    "message": "Only matters for a display wired to a serial line, where it has to match the display's own speed.",
+    "description": "Help tooltip for the baud rate setting of the external display"
   },
   "options_display_animatedAlbumArt": {
     "message": "Animated album art",

@@ -6,6 +6,7 @@ import { initializeOffsets } from "@modules/ui/lyricsDock/offset";
 import { initProviders } from "@modules/lyrics/providers/shared";
 import { disposeKaraoke, syncKaraoke } from "@modules/karaoke/karaokeView";
 import { setupRequestSniffer } from "@modules/lyrics/requestSniffer/requestSniffer";
+import { disposeSerialDisplay } from "@modules/serialDisplay/serialDisplay";
 import { applyPlaybackSettings, listenForPopupMessages, loadInitialPlaybackSettings } from "@modules/settings/settings";
 import {
   cleanup as cleanupLyrics,
@@ -114,6 +115,7 @@ function init(): () => void {
     document.removeEventListener("DOMContentLoaded", runModify);
     cleanupRequestSniffer();
     disposePictureInPictureBrowserController();
+    disposeSerialDisplay();
     if (document.querySelector('[data-extension-root="true"]')) cleanupLyrics();
     unmountDock();
     cleanupPlayerBarReveal();

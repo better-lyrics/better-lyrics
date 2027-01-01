@@ -10,6 +10,7 @@ import { compileRicsToStyles } from "@core/lyricsTheme/compile";
 import { customCSSChanged, getAppliedStoreThemeId, loadCustomCSS } from "@core/storage";
 import { refreshInstrumentalFilter } from "@modules/lyrics/lyrics";
 import { applyKaraokeTheme } from "@modules/karaoke/karaokeView";
+import { publishSerialDisplay } from "@modules/serialDisplay/serialDisplay";
 import { mainView } from "@modules/ui/mainLyricsView";
 import { publishSecondaryViews } from "@modules/ui/secondaryViews";
 import { publishPictureInPictureLyrics } from "@modules/ui/pictureInPicture/lyricsPublisher";
@@ -41,6 +42,7 @@ function applyAlbumColors(albumColors: PlaybackTheme["albumColors"]) {
   mainView.applyProgram(theme);
   applyKaraokeTheme(theme);
   publishPictureInPictureLyrics();
+  publishSerialDisplay();
 }
 
 let hasWebGLView = false;

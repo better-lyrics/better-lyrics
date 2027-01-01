@@ -146,6 +146,10 @@
 								<span class="ui-row__label">__MSG_options_display_pipWindow__</span>
 								<span data-icon="chevron"></span>
 							</button>
+							<button class="ui-row" id="serial-display-settings-btn" type="button">
+								<span class="ui-row__label">__MSG_options_display_serialDisplay__</span>
+								<span data-icon="chevron"></span>
+							</button>
 						</div>
 						<div class="ui-panel" data-panel="background">
 							<div class="ui-row">
@@ -690,6 +694,42 @@
 							<input type="checkbox" role="switch" class="ui-switch__input" id="pipVideoEnabled" aria-labelledby="pipVideoEnabled-label">
 							<span class="ui-switch__track" aria-hidden="true"></span>
 						</label>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div id="serial-display-modal-overlay" class="ui-modal" hidden="">
+			<div class="ui-modal__surface">
+				<div class="ui-modal__head">
+					<h3 class="ui-modal__title">__MSG_options_display_serialDisplay__</h3>
+					<button id="serial-display-modal-close" type="button" class="ui-button ui-button--header ui-button--icon ui-modal__close" data-modal-close="" aria-label="__MSG_ui_close__">
+						<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+							<path d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"></path>
+						</svg>
+					</button>
+				</div>
+				<div class="ui-modal__body" id="serial-display-modal-body" data-scroll-fade="">
+					<div class="container">
+						<div class="setting-row__text">
+							<div class="setting-row__title-line">
+								<span id="isSerialDisplayEnabled-label">__MSG_options_display_serialDisplayEnabled__</span>
+								<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_serialDisplayEnabledTooltip__" aria-label="__MSG_options_display_serialDisplayEnabledTooltip__">?</span>
+							</div>
+						</div>
+						<label class="ui-switch">
+							<input type="checkbox" role="switch" class="ui-switch__input" id="isSerialDisplayEnabled" aria-labelledby="isSerialDisplayEnabled-label">
+							<span class="ui-switch__track" aria-hidden="true"></span>
+						</label>
+					</div>
+					<div class="container serial-display-modal-row--dependent">
+						<div class="setting-row__text">
+							<div class="setting-row__title-line">
+								<span>__MSG_options_display_serialDisplayBaudRate__</span>
+								<span class="setting-help" tabindex="0" data-tooltip="__MSG_options_display_serialDisplayBaudRateTooltip__" aria-label="__MSG_options_display_serialDisplayBaudRateTooltip__">?</span>
+							</div>
+						</div>
+						<div data-dropdown="serialDisplayBaudRate"></div>
 					</div>
 				</div>
 			</div>
